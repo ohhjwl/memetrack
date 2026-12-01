@@ -1,6 +1,7 @@
 import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
 import { TERMS } from "@/lib/pricing";
+import { TOKEN_PROGRAM, ATA_PROGRAM } from "@/lib/solana-programs";
 import type {
   PlanTierRow,
   RefundRow,
@@ -12,8 +13,6 @@ import type {
 
 const DAY = 86_400_000;
 const WSOL = "So11111111111111111111111111111111111111112";
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hYdzhyTpY1vzt1vgzFZGU88o8L";
 /** How many fee-account transactions are opened to add up the fee. Public RPCs rate limit hard. */
 const FEE_TX_READ = 60;
 

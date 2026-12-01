@@ -1,4 +1,5 @@
 import { USDC_MINT } from "./shared";
+import { TOKEN_PROGRAM, ATA_PROGRAM } from "@/lib/solana-programs";
 
 /**
  * Browser side of a SOL / USDC plan payment: builds one transfer to the
@@ -9,8 +10,6 @@ import { USDC_MINT } from "./shared";
  */
 
 const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 
 type Injected = {
   connect: () => Promise<{ publicKey: { toString: () => string } }>;

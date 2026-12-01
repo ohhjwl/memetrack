@@ -15,9 +15,7 @@ import {
   type WalletProfile,
   type WalletTrade,
 } from "./wallet-tracker-core";
-
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGqPVTkQ5bSbwABfM6Zd4tAqpg";
-const TOKEN_2022 = "TokenzQdBNbLqP7VpwQoCh9Q8WVuLc3kPpn6uiqAaKs";
+import { TOKEN_2022_PROGRAM as TOKEN_2022, TOKEN_PROGRAM } from "@/lib/solana-programs";
 
 /** How many coins we price per lookup. Big wallets hold thousands of dust tokens. */
 const PRICE_CAP = 90;
