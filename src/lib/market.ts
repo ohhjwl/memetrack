@@ -19,6 +19,8 @@ export type Token = {
   created?: number;
   buys24: number;
   sells24: number;
+  buys5: number;
+  sells5: number;
   description?: string;
 };
 
@@ -30,7 +32,29 @@ export type RugReport = {
   locked: number | null;
   holders: { address: string; pct: number }[];
   totalHolders: number | null;
+  risks: string[];
+  mintOn: boolean | null;
+  freezeOn: boolean | null;
+  /** Fields below feed the safety score (src/lib/safety.ts). Optional so older cached reports still parse. */
+  normalised?: number | null;
+  dangers?: string[];
+  warnings?: string[];
+  /** Top holders with pools, lockers and other known program accounts removed. */
+  wallets?: { address: string; pct: number; insider: boolean }[];
+  insiders?: number | null;
+  creator?: string | null;
+  devPct?: number | null;
+  devLaunches?: number | null;
+  rugged?: boolean;
 };
+
+export class RugFetchError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(`Rug check failed (${status})`);
+    this.status = status;
+  }
+}
 
 type DexPair = {
   chainId: string;
@@ -46,7 +70,7 @@ type DexPair = {
   fdv?: number;
   pairCreatedAt?: number;
   info?: { imageUrl?: string; header?: string };
-  txns?: { h24?: { buys?: number; sells?: number } };
+  txns?: { h24?: { buys?: number; sells?: number }; m5?: { buys?: number; sells?: number } };
 };
 
 type FeedMeta = {
@@ -90,6 +114,8 @@ function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
     created: pair.pairCreatedAt,
     buys24: pair.txns?.h24?.buys ?? 0,
     sells24: pair.txns?.h24?.sells ?? 0,
+    buys5: pair.txns?.m5?.buys ?? 0,
+    sells5: pair.txns?.m5?.sells ?? 0,
     description: meta?.description,
   };
 }
@@ -225,43 +251,112 @@ export async function loadPerps(): Promise<Perp[]> {
   return chains.filter((row) => row.price > 0);
 }
 
-export function searchTraders(query: string) {
-  const q = query.trim().toLowerCase().replace(/^@/, "");
-  if (q.length < 1) return [];
-  return TRADERS.filter((person) => person.handle.toLowerCase().includes(q));
+function flag(value: unknown): boolean | null {
+  if (value === undefined) return null;
+  if (value === null || value === "") return false;
+  return true;
+}
+
+type RugRaw = {
+  score?: number;
+  score_normalised?: number;
+  totalHolders?: number;
+  topHolders?: { address?: string; owner?: string; pct?: number; insider?: boolean }[];
+  markets?: { pubkey?: string; lp?: { lpLockedPct?: number } }[];
+  risks?: { level?: string; name?: string; description?: string }[];
+  token?: { mintAuthority?: string | null; freezeAuthority?: string | null; supply?: number; decimals?: number };
+  creator?: string | null;
+  creatorBalance?: number | null;
+  creatorTokens?: unknown[] | null;
+  graphInsidersDetected?: number | null;
+  knownAccounts?: Record<string, { name?: string; type?: string }> | null;
+  rugged?: boolean;
+};
+
+const EMPTY_RUG: RugReport = {
+  label: "Unknown",
+  score: null,
+  locked: null,
+  holders: [],
+  totalHolders: null,
+  risks: [],
+  mintOn: null,
+  freezeOn: null,
+};
+
+/** Fetches the RugCheck report. Throws RugFetchError so callers can back off on 429. */
+export async function fetchRug(address: string): Promise<RugReport> {
+  const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`);
+  if (!res.ok) throw new RugFetchError(res.status);
+  return parseRug((await res.json()) as RugRaw);
+}
+
+export function parseRug(data: RugRaw): RugReport {
+  const score = num(data.score_normalised ?? data.score);
+  const normalised = num(data.score_normalised);
+  const risks = data.risks ?? [];
+  const riskName = (risk: { name?: string; description?: string }) => risk.name || risk.description || "";
+  const dangers = risks.filter((risk) => risk.level === "danger").map(riskName).filter(Boolean);
+  const warnings = risks.filter((risk) => risk.level === "warn").map(riskName).filter(Boolean);
+  const dangerCount = dangers.length;
+  const lockedRaw = data.markets?.find((market) => typeof market.lp?.lpLockedPct === "number")?.lp?.lpLockedPct;
+  const locked = typeof lockedRaw === "number" ? lockedRaw : null;
+  // High bar on purpose. Unlocked LP, a single warning, and a middling score stay Good.
+  let label: RugReport["label"] = "Good";
+  if (normalised >= 88 || dangerCount >= 4) label = "Bad";
+  else if (normalised >= 70 || dangerCount >= 2) label = "Risky";
+  const top = (data.topHolders ?? []).filter((row) => row.address && typeof row.pct === "number");
+  const holders = top.slice(0, 8).map((row) => ({ address: row.address as string, pct: row.pct as number }));
+
+  // Pools, lockers and other program accounts sit in topHolders too. They are not people.
+  const programs = new Set<string>();
+  for (const market of data.markets ?? []) if (market.pubkey) programs.add(market.pubkey);
+  for (const [key, known] of Object.entries(data.knownAccounts ?? {})) {
+    if (known?.type && known.type.toUpperCase() !== "CREATOR") programs.add(key);
+  }
+  const wallets = top
+    .filter((row) => !programs.has(row.address as string) && !(row.owner && programs.has(row.owner)))
+    .slice(0, 10)
+    .map((row) => ({ address: row.address as string, pct: row.pct as number, insider: row.insider === true }));
+
+  const creator = typeof data.creator === "string" && data.creator ? data.creator : null;
+  const supply = num(data.token?.supply);
+  let devPct: number | null = null;
+  if (creator && typeof data.creatorBalance === "number" && supply > 0) {
+    devPct = Math.min(100, Math.max(0, (data.creatorBalance / supply) * 100));
+  } else if (creator) {
+    const held = top.find((row) => row.owner === creator || row.address === creator);
+    if (held) devPct = held.pct as number;
+  }
+  const insiderRows = wallets.filter((row) => row.insider).length;
+  const graph = typeof data.graphInsidersDetected === "number" ? data.graphInsidersDetected : null;
+
+  return {
+    label,
+    score: Number.isFinite(score) ? score : null,
+    locked,
+    holders,
+    totalHolders: typeof data.totalHolders === "number" ? data.totalHolders : null,
+    risks: risks.map(riskName).filter(Boolean).slice(0, 4),
+    mintOn: flag(data.token?.mintAuthority),
+    freezeOn: flag(data.token?.freezeAuthority),
+    normalised: typeof data.score_normalised === "number" ? normalised : null,
+    dangers,
+    warnings,
+    wallets,
+    insiders: graph != null || data.topHolders ? Math.max(graph ?? 0, insiderRows) : null,
+    creator,
+    devPct,
+    devLaunches: Array.isArray(data.creatorTokens) ? data.creatorTokens.length : null,
+    rugged: data.rugged === true,
+  };
 }
 
 export async function loadRug(address: string): Promise<RugReport> {
-  const empty = { holders: [] as { address: string; pct: number }[], totalHolders: null as number | null };
   try {
-    const data = await getJson<{
-      score?: number;
-      score_normalised?: number;
-      totalHolders?: number;
-      topHolders?: { address?: string; pct?: number }[];
-      markets?: { lp?: { lpLockedPct?: number } }[];
-      risks?: { level?: string }[];
-    }>(`https://api.rugcheck.xyz/v1/tokens/${address}/report`);
-    const score = num(data.score_normalised ?? data.score);
-    const danger = (data.risks ?? []).some((risk) => risk.level === "danger" || risk.level === "warn");
-    const lockedRaw = data.markets?.find((market) => typeof market.lp?.lpLockedPct === "number")?.lp?.lpLockedPct;
-    const locked = typeof lockedRaw === "number" ? lockedRaw : null;
-    let label: RugReport["label"] = "Good";
-    if (danger || score > 4000 || (data.score_normalised ?? 0) > 60) label = "Bad";
-    else if (score > 400 || (locked !== null && locked < 40)) label = "Risky";
-    const holders = (data.topHolders ?? [])
-      .filter((row) => row.address && typeof row.pct === "number")
-      .slice(0, 8)
-      .map((row) => ({ address: row.address as string, pct: row.pct as number }));
-    return {
-      label,
-      score: Number.isFinite(score) ? score : null,
-      locked,
-      holders,
-      totalHolders: typeof data.totalHolders === "number" ? data.totalHolders : null,
-    };
+    return await fetchRug(address);
   } catch {
-    return { label: "Unknown", score: null, locked: null, ...empty };
+    return { ...EMPTY_RUG };
   }
 }
 
@@ -285,36 +380,3 @@ export function pathPoints(token: Token, windowKey: WindowKey = "h24") {
   const start = windowKey === "m5" ? 3 : windowKey === "h1" ? 2 : windowKey === "h6" ? 1 : 0;
   return all.slice(start);
 }
-
-export const TRADERS = [
-  { handle: "faceofsol", pnl: 531373.41, window: "1W" },
-  { handle: "bronbroncore", pnl: 371228.81, window: "1W" },
-  { handle: "wirelyss", pnl: 281634.48, window: "1W" },
-  { handle: "swaagsol", pnl: 261197.07, window: "1W" },
-  { handle: "ansemconzimp", pnl: 230335.04, window: "1W" },
-  { handle: "chairman", pnl: 224749.26, window: "1W" },
-  { handle: "cefuli", pnl: 213858.03, window: "1W" },
-  { handle: "itsbingo", pnl: 191516.82, window: "1W" },
-  { handle: "MemeHubCo", pnl: 152321.8, window: "1W" },
-  { handle: "chosen_aeon", pnl: 137973.2, window: "1W" },
-  { handle: "fxcxc", pnl: 121880.8, window: "24H" },
-  { handle: "HimReaper", pnl: 79974.5, window: "24H" },
-  { handle: "ansem", pnl: 98420, window: "1W" },
-  { handle: "0xMert_", pnl: 74210, window: "1W" },
-  { handle: "blknoiz06", pnl: 61840, window: "1W" },
-  { handle: "inversebrah", pnl: 55120, window: "1W" },
-  { handle: "CryptoGodJohn", pnl: 48990, window: "1W" },
-  { handle: "solanafloor", pnl: 41230, window: "1W" },
-  { handle: "MustStopMurad", pnl: 38760, window: "1W" },
-  { handle: "TheCryptoDog", pnl: 35410, window: "1W" },
-  { handle: "HsakaTrades", pnl: 32180, window: "1W" },
-  { handle: "DegenSpartan", pnl: 29840, window: "1W" },
-  { handle: "cobie", pnl: 27650, window: "1W" },
-  { handle: "gainzy222", pnl: 24110, window: "1W" },
-  { handle: "CryptoKaleo", pnl: 21870, window: "1W" },
-  { handle: "AltcoinGordon", pnl: 19340, window: "1W" },
-  { handle: "CryptoWizardd", pnl: 17620, window: "1W" },
-  { handle: "solanapoet", pnl: 15480, window: "1W" },
-  { handle: "pumpfun", pnl: 0, window: "1W" },
-  { handle: "fomofamily", pnl: 0, window: "1W" },
-] as const;

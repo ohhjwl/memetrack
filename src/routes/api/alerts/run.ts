@@ -1,0 +1,39 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+/**
+ * Scheduled alert check. Call it every minute or two from a scheduler.
+ * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
+ * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
+ */
+async function handle(request: Request) {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return Response.json({ error: "CRON_SECRET is not set" }, { status: 503 });
+  const url = new URL(request.url);
+  const header = request.headers.get("authorization") ?? "";
+  const given = header.startsWith("Bearer ") ? header.slice(7).trim() : (url.searchParams.get("key") ?? "");
+  if (!safeEqual(given, secret)) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const { runAlerts } = await import("@/lib/alerts/engine.server");
+    const report = await runAlerts();
+    return Response.json({ ok: true, ...report });
+  } catch (err) {
+    console.error("[alerts] run failed", err);
+    return Response.json({ ok: false, error: "run failed" }, { status: 500 });
+  }
+}
+
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export const Route = createFileRoute("/api/alerts/run")({
+  server: {
+    handlers: {
+      GET: ({ request }) => handle(request),
+      POST: ({ request }) => handle(request),
+    },
+  },
+});

@@ -1,0 +1,246 @@
+import { createServerFn } from "@tanstack/react-start";
+import { getSql } from "@/lib/db";
+import { authMiddleware } from "@/lib/auth/middleware";
+import { isMoveWindow, type AlertPrefs, type AlertSetup } from "./shared";
+
+type PrefRow = {
+  push_on: boolean;
+  tg_on: boolean;
+  tg_chat_id: string | null;
+  watch: unknown;
+  move_on: boolean;
+  move_pct: string | number;
+  move_window: string;
+  grad_on: boolean;
+  grad_pct: string | number;
+  grad_scope: string;
+};
+
+const clamp = (value: unknown, min: number, max: number, fallback: number) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+};
+
+async function ensureRow(userId: string) {
+  const sql = await getSql();
+  await sql`insert into alert_prefs (user_id) values (${userId}) on conflict (user_id) do nothing`;
+  const rows = await sql<PrefRow>`
+    select push_on, tg_on, tg_chat_id, watch, move_on, move_pct, move_window, grad_on, grad_pct, grad_scope
+    from alert_prefs where user_id = ${userId}
+  `;
+  return rows[0];
+}
+
+function toPrefs(row: PrefRow): AlertPrefs {
+  return {
+    pushOn: row.push_on,
+    tgOn: row.tg_on && Boolean(row.tg_chat_id),
+    tgLinked: Boolean(row.tg_chat_id),
+    moveOn: row.move_on,
+    movePct: Number(row.move_pct) || 15,
+    moveWindow: isMoveWindow(row.move_window) ? row.move_window : "h1",
+    gradOn: row.grad_on,
+    gradPct: Number(row.grad_pct) || 90,
+    gradScope: row.grad_scope === "all" ? "all" : "watch",
+    watchCount: Array.isArray(row.watch) ? row.watch.length : 0,
+  };
+}
+
+let botName: string | null = null;
+
+async function telegramBot(): Promise<string> {
+  const fromEnv = process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "");
+  if (fromEnv) return fromEnv;
+  if (botName) return botName;
+  const { telegram, telegramConfigured } = await import("./engine.server");
+  if (!telegramConfigured()) return "";
+  try {
+    const me = (await telegram("getMe", {})) as { username?: string };
+    botName = me.username ?? "";
+  } catch {
+    botName = "";
+  }
+  return botName;
+}
+
+export const getAlertSetup = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<AlertSetup> => {
+    const { pushConfigured, telegramConfigured } = await import("./engine.server");
+    const sql = await getSql();
+    const row = await ensureRow(context.userId);
+    const devices = await sql<{ n: number }>`select count(*)::int as n from push_subs where user_id = ${context.userId}`;
+    const targets = await sql<{ id: string; symbol: string; metric: string; target: string; above: boolean; fired_at: unknown }>`
+      select id, symbol, metric, target, above, fired_at from alert_targets
+      where user_id = ${context.userId} order by created_at desc limit 50
+    `;
+    return {
+      prefs: toPrefs(row),
+      pushReady: pushConfigured(),
+      vapidKey: process.env.VAPID_PUBLIC_KEY?.trim() ?? "",
+      telegramReady: telegramConfigured(),
+      telegramBot: await telegramBot(),
+      devices: devices[0]?.n ?? 0,
+      targets: targets.map((t) => ({
+        id: t.id,
+        symbol: t.symbol,
+        metric: t.metric === "mcap" ? "mcap" : "price",
+        target: Number(t.target),
+        above: t.above,
+        firedAt: t.fired_at ? String(t.fired_at instanceof Date ? t.fired_at.toISOString() : t.fired_at) : null,
+      })),
+    };
+  });
+
+export const saveAlertPrefs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: Partial<AlertPrefs>) => ({
+    pushOn: typeof input?.pushOn === "boolean" ? input.pushOn : undefined,
+    tgOn: typeof input?.tgOn === "boolean" ? input.tgOn : undefined,
+    moveOn: typeof input?.moveOn === "boolean" ? input.moveOn : undefined,
+    movePct: input?.movePct === undefined ? undefined : clamp(input.movePct, 1, 1000, 15),
+    moveWindow: isMoveWindow(input?.moveWindow) ? input.moveWindow : undefined,
+    gradOn: typeof input?.gradOn === "boolean" ? input.gradOn : undefined,
+    gradPct: input?.gradPct === undefined ? undefined : clamp(input.gradPct, 50, 99, 90),
+    gradScope: input?.gradScope === "all" || input?.gradScope === "watch" ? input.gradScope : undefined,
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const row = await ensureRow(context.userId);
+    const next = {
+      push_on: data.pushOn ?? row.push_on,
+      tg_on: data.tgOn ?? row.tg_on,
+      move_on: data.moveOn ?? row.move_on,
+      move_pct: data.movePct ?? Number(row.move_pct),
+      move_window: data.moveWindow ?? row.move_window,
+      grad_on: data.gradOn ?? row.grad_on,
+      grad_pct: data.gradPct ?? Number(row.grad_pct),
+      grad_scope: data.gradScope ?? row.grad_scope,
+    };
+    await sql`
+      update alert_prefs set push_on = ${next.push_on}, tg_on = ${next.tg_on}, move_on = ${next.move_on},
+        move_pct = ${next.move_pct}, move_window = ${next.move_window}, grad_on = ${next.grad_on},
+        grad_pct = ${next.grad_pct}, grad_scope = ${next.grad_scope}, updated_at = now()
+      where user_id = ${context.userId}
+    `;
+    return toPrefs({ ...row, ...next });
+  });
+
+/** Mirror the starred list so the server knows which coins to watch. */
+export const syncAlertWatch = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { ids?: unknown }) => ({
+    ids: (Array.isArray(input?.ids) ? input.ids : [])
+      .filter((id): id is string => typeof id === "string" && /^[a-z0-9-]{2,20}:[A-Za-z0-9]{20,64}$/.test(id))
+      .slice(0, 200),
+  }))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await ensureRow(context.userId);
+    await sql`update alert_prefs set watch = ${JSON.stringify(data.ids)}::jsonb, updated_at = now() where user_id = ${context.userId}`;
+    return { count: data.ids.length };
+  });
+
+export const savePushSub = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { endpoint?: string; p256dh?: string; auth?: string }) => ({
+    endpoint: String(input?.endpoint ?? "").slice(0, 1000),
+    p256dh: String(input?.p256dh ?? "").slice(0, 200),
+    auth: String(input?.auth ?? "").slice(0, 100),
+  }))
+  .handler(async ({ context, data }) => {
+    if (!/^https:\/\//.test(data.endpoint) || !data.p256dh || !data.auth) return { ok: false as const };
+    const sql = await getSql();
+    await ensureRow(context.userId);
+    await sql`
+      insert into push_subs (endpoint, user_id, p256dh, auth) values (${data.endpoint}, ${context.userId}, ${data.p256dh}, ${data.auth})
+      on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth
+    `;
+    await sql`update alert_prefs set push_on = true, updated_at = now() where user_id = ${context.userId}`;
+    return { ok: true as const };
+  });
+
+export const removePushSub = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { endpoint?: string }) => ({ endpoint: String(input?.endpoint ?? "") }))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql`delete from push_subs where endpoint = ${data.endpoint} and user_id = ${context.userId}`;
+    const left = await sql<{ n: number }>`select count(*)::int as n from push_subs where user_id = ${context.userId}`;
+    if ((left[0]?.n ?? 0) === 0) await sql`update alert_prefs set push_on = false where user_id = ${context.userId}`;
+    return { devices: left[0]?.n ?? 0 };
+  });
+
+export const addAlertTarget = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { tokenId?: string; symbol?: string; metric?: string; target?: number; above?: boolean }) => ({
+    tokenId: String(input?.tokenId ?? ""),
+    symbol: String(input?.symbol ?? "?").slice(0, 24),
+    metric: input?.metric === "mcap" ? "mcap" : "price",
+    target: Number(input?.target),
+    above: input?.above === true,
+  }))
+  .handler(async ({ context, data }) => {
+    if (!/^[a-z0-9-]{2,20}:[A-Za-z0-9]{20,64}$/.test(data.tokenId) || !(data.target > 0)) return { ok: false as const };
+    const sql = await getSql();
+    const open = await sql<{ n: number }>`select count(*)::int as n from alert_targets where user_id = ${context.userId} and fired_at is null`;
+    if ((open[0]?.n ?? 0) >= 50) return { ok: false as const };
+    const id = crypto.randomUUID();
+    await sql`
+      insert into alert_targets (id, user_id, token_id, symbol, metric, target, above)
+      values (${id}, ${context.userId}, ${data.tokenId}, ${data.symbol}, ${data.metric}, ${data.target}, ${data.above})
+    `;
+    return { ok: true as const, id };
+  });
+
+export const removeAlertTarget = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id?: string }) => ({ id: String(input?.id ?? "") }))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql`delete from alert_targets where id = ${data.id} and user_id = ${context.userId}`;
+    return { ok: true as const };
+  });
+
+/** Start linking Telegram: returns a t.me link carrying a one-time code. */
+export const startTelegramLink = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const bot = await telegramBot();
+    if (!bot) return { ok: false as const, url: "" };
+    const sql = await getSql();
+    await ensureRow(context.userId);
+    const code = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    await sql`update alert_prefs set tg_code = ${code}, updated_at = now() where user_id = ${context.userId}`;
+    return { ok: true as const, url: `https://t.me/${bot}?start=${code}` };
+  });
+
+/** After the user pressed Start in Telegram: pick up the link. */
+export const checkTelegramLink = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { syncTelegramLinks } = await import("./engine.server");
+    await syncTelegramLinks().catch((err) => console.error("[alerts] telegram link sync failed", err));
+    const row = await ensureRow(context.userId);
+    return { linked: Boolean(row.tg_chat_id) };
+  });
+
+export const unlinkTelegram = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await getSql();
+    await sql`update alert_prefs set tg_chat_id = null, tg_on = false, tg_code = null where user_id = ${context.userId}`;
+    return { ok: true as const };
+  });
+
+export const sendTestAlert = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { deliver } = await import("./engine.server");
+    const row = await ensureRow(context.userId);
+    const sent = await deliver(context.userId, row, {
+      title: "MemeTrack test alert",
+      body: "Alerts are working. Tap to open the desk.",
+    });
+    return { sent };
+  });

@@ -26,12 +26,12 @@ export function price(n: number) {
 }
 
 export function pct(n: number) {
-  if (!Number.isFinite(n)) return "\u2014";
+  if (!Number.isFinite(n)) return "—";
   const sign = n > 0 ? "+" : "";
   return `${sign}${n.toFixed(2)}%`;
 }
 
 export function shortAddr(addr: string) {
   if (addr.length < 10) return addr;
-  return `${addr.slice(0, 4)}\u2026${addr.slice(-4)}`;
+  return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
 }

@@ -1,0 +1,225 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { env } from "@/lib/env.server";
+import { getSql } from "@/lib/db";
+import type { PlanId, TermId } from "@/lib/pricing";
+import { grantPaidPlan, planPrice } from "./grant.server";
+import { USDC_MINT, type CryptoCurrency } from "./shared";
+
+/**
+ * SOL / USDC plan payments, verified on-chain by the server. Each checkout gets
+ * a random "reference" public key that the payer's transfer must include
+ * (Solana Pay style), so a transaction can only ever pay for one checkout and
+ * nobody can claim someone else's transfer.
+ *
+ * Env (all public, none are secrets):
+ *   PAYMENTS_SOL_WALLET  wallet that receives plan payments (falls back to the swap fee wallet;
+ *                        with neither set, SOL/USDC checkout is turned off)
+ *   SOLANA_RPC_URL       optional paid RPC (Helius, Triton…); public RPCs are the fallback
+ */
+
+const CHECKOUT_MINUTES = 20;
+const SOL = "So11111111111111111111111111111111111111112";
+
+export function treasury() {
+  return env("PAYMENTS_SOL_WALLET") || env("VITE_JUPITER_FEE_WALLET") || env("VITE_JUPITER_FEE_ACCOUNT") || "";
+}
+
+function rpcs() {
+  const own = env("SOLANA_RPC_URL");
+  return [own, "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"].filter(Boolean) as string[];
+}
+
+async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+  let last = "Solana RPC did not answer";
+  for (const url of rpcs()) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      const body = (await res.json()) as { result?: T; error?: { message?: string } };
+      if (res.ok && !body.error) return body.result as T;
+      last = body.error?.message || `RPC ${res.status}`;
+    } catch {
+      /* try the next RPC */
+    }
+  }
+  throw new Error(last);
+}
+
+export async function solPriceUsd(): Promise<number> {
+  const tries: (() => Promise<number>)[] = [
+    async () => {
+      const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${SOL}`);
+      const body = (await res.json()) as Record<string, { usdPrice?: number }>;
+      return Number(body[SOL]?.usdPrice);
+    },
+    async () => {
+      const res = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker");
+      const body = (await res.json()) as { price?: string };
+      return Number(body.price);
+    },
+  ];
+  for (const attempt of tries) {
+    try {
+      const price = await attempt();
+      if (Number.isFinite(price) && price > 1) return price;
+    } catch {
+      /* next source */
+    }
+  }
+  throw new Error("Could not price SOL right now. Try USDC or a card.");
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function base58(bytes: Uint8Array) {
+  let n = BigInt(`0x${Buffer.from(bytes).toString("hex") || "0"}`);
+  let out = "";
+  while (n > 0n) {
+    out = B58[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = `1${out}`;
+  }
+  return out;
+}
+
+export type CryptoCheckout = {
+  id: string;
+  currency: CryptoCurrency;
+  amountRaw: string;
+  amountUi: string;
+  amountUsd: number;
+  recipient: string;
+  reference: string;
+  expiresAt: string;
+  plan: PlanId;
+  term: TermId;
+};
+
+export async function openCryptoCheckout(userId: string, plan: PlanId, term: TermId, currency: CryptoCurrency): Promise<CryptoCheckout> {
+  const { usd } = planPrice(plan, term);
+  let raw: bigint;
+  let ui: string;
+  if (currency === "usdc") {
+    raw = BigInt(Math.round(usd * 1e6));
+    ui = (Number(raw) / 1e6).toFixed(2);
+  } else {
+    const price = await solPriceUsd();
+    raw = BigInt(Math.ceil((usd / price) * 1e9));
+    ui = (Number(raw) / 1e9).toFixed(6).replace(/0+$/, "");
+  }
+  // A random 32-byte value is a valid reference key; it never needs a private key.
+  const reference = base58(randomBytes(32));
+  const id = randomUUID();
+  const expires = new Date(Date.now() + CHECKOUT_MINUTES * 60_000);
+  const recipient = treasury();
+  if (!recipient) throw new Error("SOL and USDC payments are not set up yet.");
+  const sql = await getSql();
+  await sql`
+    insert into crypto_checkouts (id, user_id, plan, term, currency, amount_raw, amount_usd, recipient, reference, expires_at)
+    values (${id}, ${userId}, ${plan}, ${term}, ${currency}, ${raw.toString()}, ${usd}, ${recipient}, ${reference}, ${expires.toISOString()})
+  `;
+  return { id, currency, amountRaw: raw.toString(), amountUi: ui, amountUsd: usd, recipient, reference, expiresAt: expires.toISOString(), plan, term };
+}
+
+type ParsedTx = {
+  blockTime?: number | null;
+  meta?: {
+    err?: unknown;
+    preBalances?: number[];
+    postBalances?: number[];
+    preTokenBalances?: { mint?: string; owner?: string; uiTokenAmount?: { amount?: string } }[];
+    postTokenBalances?: { mint?: string; owner?: string; uiTokenAmount?: { amount?: string } }[];
+  } | null;
+  transaction?: { message?: { accountKeys?: ({ pubkey?: string } | string)[] } };
+};
+
+function keysOf(tx: ParsedTx) {
+  return (tx.transaction?.message?.accountKeys ?? []).map((key) => (typeof key === "string" ? key : String(key.pubkey ?? "")));
+}
+
+function tokenAmount(rows: NonNullable<ParsedTx["meta"]>["postTokenBalances"], owner: string) {
+  let total = 0n;
+  for (const row of rows ?? []) if (row.mint === USDC_MINT && row.owner === owner) total += BigInt(row.uiTokenAmount?.amount ?? "0");
+  return total;
+}
+
+/** Pure check of one fetched transaction against a checkout. Exported for tests. */
+export function paysCheckout(tx: ParsedTx, c: { currency: string; amount_raw: string; recipient: string; reference: string; created_at?: unknown }) {
+  if (!tx.meta || tx.meta.err) return "The transaction failed on-chain.";
+  const keys = keysOf(tx);
+  if (!keys.includes(c.reference)) return "That transaction is not for this checkout.";
+  const want = BigInt(c.amount_raw);
+  if (c.currency === "sol") {
+    const i = keys.indexOf(c.recipient);
+    if (i < 0) return "That transaction did not pay MemeTrack.";
+    const got = BigInt((tx.meta.postBalances?.[i] ?? 0) - (tx.meta.preBalances?.[i] ?? 0));
+    if (got < want) return "That transaction paid less than the checkout amount.";
+  } else {
+    const got = tokenAmount(tx.meta.postTokenBalances, c.recipient) - tokenAmount(tx.meta.preTokenBalances, c.recipient);
+    if (got < want) return "That transaction paid less than the checkout amount.";
+  }
+  return null;
+}
+
+type Row = {
+  id: string; user_id: string; plan: PlanId; term: TermId; currency: string; amount_raw: string; amount_usd: string | number;
+  recipient: string; reference: string; status: string; signature: string; expires_at: unknown; created_at: unknown;
+};
+
+/**
+ * Looks for the payment by its reference key (or the signature the wallet
+ * returned) and grants the plan once it is confirmed. A transfer that lands a
+ * little after the 20 minute window still counts: the price was locked when
+ * the checkout opened, and the reference proves which checkout it pays.
+ */
+export async function checkCryptoCheckout(userId: string, id: string, signature?: string) {
+  const sql = await getSql();
+  const rows = await sql<Row>`select * from crypto_checkouts where id = ${id} and user_id = ${userId}`;
+  const c = rows[0];
+  if (!c) return { status: "missing" as const, message: "Checkout not found." };
+  if (c.status === "paid") return { status: "paid" as const, signature: c.signature };
+  let sigs: string[] = [];
+  if (signature && /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) sigs.push(signature);
+  try {
+    const found = await rpc<{ signature: string; err?: unknown }[]>("getSignaturesForAddress", [c.reference, { limit: 10, commitment: "confirmed" }]);
+    sigs = [...new Set([...sigs, ...found.filter((row) => !row.err).map((row) => row.signature)])];
+  } catch {
+    /* fall back to the signature we were handed */
+  }
+  let problem = "";
+  for (const sig of sigs) {
+    let tx: ParsedTx | null = null;
+    try {
+      tx = await rpc<ParsedTx | null>("getTransaction", [sig, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+    } catch {
+      continue;
+    }
+    if (!tx) continue;
+    const bad = paysCheckout(tx, c);
+    if (bad) {
+      problem = bad;
+      continue;
+    }
+    const claimed = await sql<{ id: string }>`
+      update crypto_checkouts set status = 'paid', signature = ${sig} where id = ${c.id} and status <> 'paid' returning id
+    `;
+    if (claimed.length === 0) return { status: "paid" as const, signature: sig };
+    const ui = c.currency === "usdc" ? Number(c.amount_raw) / 1e6 : Number(c.amount_raw) / 1e9;
+    const result = await grantPaidPlan({
+      ref: `sol:${sig}`, userId, provider: c.currency === "usdc" ? "usdc" : "sol", plan: c.plan, term: c.term,
+      amountUsd: Number(c.amount_usd), amountNative: String(ui), currency: c.currency,
+    });
+    return { status: "paid" as const, signature: sig, until: result.until };
+  }
+  const expired = new Date(String(c.expires_at)).getTime() < Date.now() - 24 * 3_600_000;
+  if (expired) {
+    await sql`update crypto_checkouts set status = 'expired' where id = ${c.id} and status = 'open'`;
+    return { status: "expired" as const, message: "This checkout expired. Start a new one." };
+  }
+  return { status: "waiting" as const, message: problem || "No confirmed payment yet." };
+}

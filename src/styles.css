@@ -1,28 +1,415 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #07070a;
-  --color-panel: #101014;
-  --color-raise: #17171d;
-  --color-chip: #1c1c24;
-  --color-line: #2a2a33;
-  --color-fg: #f4f4f6;
-  --color-muted: #9a9aa6;
-  --color-faint: #6a6a74;
+  --color-bg: #2a2d33;
+  --color-panel: #34383f;
+  --color-raise: #3e434c;
+  --color-chip: #4a505a;
+  --color-line: #5c6370;
+  --color-fg: #f4f5f7;
+  --color-muted: #c5c8ce;
+  --color-faint: #9aa0aa;
   --color-up: #3ddc84;
-  --color-down: #ff4d6d;
-  --color-hot: #ff5a36;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-down: #ff5d73;
+  --color-hot: #f0b429;
+  --color-pay: #7dd3a8;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --radius-panel: 1rem;
+  --shadow-panel: 0 1px 0 color-mix(in srgb, var(--color-fg) 4%, transparent) inset, 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 24px -12px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 1px 0 color-mix(in srgb, var(--color-fg) 6%, transparent) inset, 0 12px 40px -8px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.2);
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @layer base {
-  html, body, #root { height: 100%; }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     margin: 0;
     background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "ss01" 1, "cv11" 1;
+    letter-spacing: -0.005em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
-  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* One quiet transition for every control, so hovers and toggles feel deliberate. */
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-soft);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:active {
+    transform: translateY(0.5px);
+  }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-up) 70%, transparent);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-up) 55%, transparent), 0 0 0 4px color-mix(in srgb, var(--color-up) 16%, transparent);
+  }
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 1.6rem !important;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 0.85rem) 52%, calc(100% - 0.55rem) 52%;
+    background-size: 0.3rem 0.3rem, 0.3rem 0.3rem;
+    background-repeat: no-repeat;
+  }
+
+  select option {
+    background: var(--color-panel);
+    color: var(--color-fg);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-faint);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-up) 35%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-fg) 16%, transparent) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-fg) 16%, transparent) padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-fg) 28%, transparent);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* Elevated surfaces: every bordered panel gets the same soft depth. */
+.bg-panel.border,
+.bg-panel.border-line {
+  box-shadow: var(--shadow-panel);
+}
+
+.shadow-pop {
+  box-shadow: var(--shadow-pop);
+}
+
+/* Small uppercase label used for section and column headings. */
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Fades the end of a horizontally scrolling strip so it reads as scrollable. */
+.fade-x {
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.landing {
+  --color-bg: #07080c;
+  --color-fg: #f5f7f8;
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  background: #07080c;
+  color: #f5f7f8;
+}
+
+.landing-glow {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 5% 18% 5%;
+  height: 42vh;
+  background: radial-gradient(closest-side, rgba(61, 220, 151, 0.18), transparent 72%);
+  animation: glow 8s ease-in-out infinite;
+}
+
+.landing-stars {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.2px 1.2px at 8% 18%, rgba(255, 255, 255, 0.85) 50%, transparent 52%),
+    radial-gradient(1px 1px at 18% 62%, rgba(255, 255, 255, 0.55) 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 28% 28%, rgba(255, 255, 255, 0.7) 50%, transparent 52%),
+    radial-gradient(1px 1px at 42% 12%, rgba(255, 255, 255, 0.45) 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 56% 40%, rgba(255, 255, 255, 0.6) 50%, transparent 52%),
+    radial-gradient(1px 1px at 70% 18%, rgba(255, 255, 255, 0.75) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 82% 48%, rgba(255, 255, 255, 0.5) 50%, transparent 52%),
+    radial-gradient(1px 1px at 90% 22%, rgba(255, 255, 255, 0.65) 50%, transparent 52%),
+    radial-gradient(1px 1px at 12% 84%, rgba(255, 255, 255, 0.35) 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 64% 72%, rgba(255, 255, 255, 0.4) 50%, transparent 52%);
+  animation: twinkle 7s ease-in-out infinite;
+}
+
+.landing-horizon {
+  pointer-events: none;
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  bottom: -28vh;
+  height: 58vh;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, rgba(120, 180, 255, 0.28), rgba(30, 60, 120, 0.08) 58%, transparent 72%);
+  filter: blur(2px);
+}
+
+.landing-orbit {
+  pointer-events: none;
+  position: absolute;
+  top: 18vh;
+  left: 50%;
+  width: min(720px, 92vw);
+  height: min(720px, 92vw);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 50%;
+  transform: translateX(-50%);
+  animation: spin 48s linear infinite;
+}
+
+.landing-orbit::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3ddc97;
+  box-shadow: 0 0 18px #3ddc97;
+}
+
+.landing-card {
+  border-radius: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 10, 14, 0.72);
+  padding: 1.1rem;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+.landing-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  padding: 0.8rem 1.25rem;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.acct-chip span.font-medium:not(.grid) {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .acct-chip span.font-medium:not(.grid) {
+    display: inline;
+    max-width: 7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.landing-grid {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, black, transparent 80%);
+}
+
+.landing-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #3ddc97;
+  color: #07140e;
+  padding: 0.8rem 1.25rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.rise { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.d1 { animation-delay: 0.05s; }
+.d2 { animation-delay: 0.16s; }
+.d3 { animation-delay: 0.28s; }
+.d4 { animation-delay: 0.4s; }
+.floaty { animation: floaty 7s ease-in-out infinite; }
+.floaty.delay { animation-delay: -2s; }
+
+.candle {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(#3ddc97, rgba(61, 220, 151, 0.25));
+  transform-origin: bottom;
+  animation: candle 2.8s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes floaty {
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes glow {
+  50% { opacity: 0.65; transform: translateY(12px); }
+}
+
+@keyframes candle {
+  50% { transform: scaleY(0.82); }
+}
+
+.candle.down {
+  background: linear-gradient(#ff5d73, rgba(255, 93, 115, 0.2));
+}
+
+@keyframes spin {
+  to { transform: translateX(-50%) rotate(360deg); }
+}
+
+@keyframes twinkle {
+  50% { opacity: 0.55; }
+}
+
+.perp-mask:hover .perp-track {
+  animation-play-state: paused;
+}
+
+.perp-track {
+  display: flex;
+  width: max-content;
+  gap: 1.5rem;
+  animation: perp 55s linear infinite;
+}
+
+@keyframes perp {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Login page form fields, in the landing palette. */
+.landing-input {
+  height: 2.75rem;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  color: #f5f7f8;
+  outline: none;
+}
+
+.landing-input:focus {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.acct-chip button.font-medium {
+  display: none;
+}
+
+.acct-chip button {
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+@media (min-width: 900px) {
+  .acct-chip button.font-medium {
+    display: inline;
+    max-width: 7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+  }
+}
+
+.perp-mask {
+  mask-image: linear-gradient(to right, transparent, black 2.5rem, black calc(100% - 2.5rem), transparent);
 }

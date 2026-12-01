@@ -1,0 +1,192 @@
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { listAccounts, moderateAccount, saveProfile, type AccountRow, type Me } from "@/lib/accounts";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { FeeAccountCard } from "@/components/fee-account-card";
+
+function shrinkAvatar(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const size = 96;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        reject(new Error("no canvas"));
+        return;
+      }
+      const scale = Math.max(size / img.width, size / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      URL.revokeObjectURL(url);
+      let quality = 0.72;
+      let data = canvas.toDataURL("image/jpeg", quality);
+      while (data.length > 110_000 && quality > 0.35) {
+        quality -= 0.12;
+        data = canvas.toDataURL("image/jpeg", quality);
+      }
+      if (data.length > 120_000) {
+        reject(new Error("too big"));
+        return;
+      }
+      resolve(data);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("bad image"));
+    };
+    img.src = url;
+  });
+}
+
+export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
+  const [handle, setHandle] = useState(me.handle);
+  const [bio, setBio] = useState(me.bio);
+  const [location, setLocation] = useState(me.location);
+  const [displayName, setDisplayName] = useState(me.displayName);
+  const [avatar, setAvatar] = useState(me.avatar);
+  const save = useServerFn(saveProfile);
+
+  useEffect(() => {
+    setHandle(me.handle);
+    setBio(me.bio);
+    setLocation(me.location);
+    setDisplayName(me.displayName);
+    setAvatar(me.avatar);
+  }, [me]);
+
+  return (
+    <section className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-5">
+      <div className="flex items-center gap-3">
+        {avatar ? (
+          <img src={avatar} alt="" className="size-16 rounded-full object-cover" />
+        ) : (
+          <span className="grid size-16 place-items-center rounded-full bg-chip font-display text-2xl ring-1 ring-inset ring-fg/10">{(displayName || handle || me.name || "?").slice(0, 1).toUpperCase()}</span>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Your profile</h2>
+          <p className="truncate text-xs text-faint">{me.email || "Signed in"} · {me.role === "admin" ? "Admin" : "Member"}</p>
+          <p className="mt-1 text-xs text-muted">{me.followers} followers · {me.following} following</p>
+        </div>
+      </div>
+      <label className="mt-3 flex h-10 cursor-pointer items-center justify-center rounded-xl border border-dashed border-line text-sm text-muted hover:border-faint hover:text-fg">
+        {avatar ? "Change picture" : "Add a profile picture"}
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            void shrinkAvatar(file).then(setAvatar).catch(() => toast("Use a smaller image"));
+          }}
+        />
+      </label>
+      {avatar ? (
+        <button type="button" className="mt-2 text-xs text-faint" onClick={() => setAvatar("")}>
+          Remove picture
+        </button>
+      ) : null}
+      <input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 40))} placeholder="Display name" className="mt-3 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+      <input value={handle} onChange={(event) => setHandle(event.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24))} placeholder="Handle" className="mt-2 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+      <input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 48))} placeholder="Location" className="mt-2 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+      <textarea value={bio} onChange={(event) => setBio(event.target.value.slice(0, 280))} placeholder="Bio" rows={3} className="mt-2 w-full rounded-2xl border border-line bg-raise px-3 py-2 text-sm outline-none" />
+      <button
+        type="button"
+        onClick={() => {
+          void save({ data: { handle, bio, location, displayName, avatar } })
+            .then(() => {
+              onSaved({ ...me, handle, bio, location, displayName, avatar });
+              toast("Profile saved");
+            })
+            .catch(() => toast("Could not save the profile"));
+        }}
+        className="mt-2 h-10 rounded-full bg-fg px-4 text-sm font-semibold text-bg"
+      >
+        Save profile
+      </button>
+    </section>
+  );
+}
+
+export function AdminDesk({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<AccountRow[]>([]);
+  const [error, setError] = useState("");
+  const load = useServerFn(listAccounts);
+  const mod = useServerFn(moderateAccount);
+
+  function refresh() {
+    void load()
+      .then(setRows)
+      .catch(() => setError("Only an admin can open this."));
+  }
+
+  useEffect(() => {
+    refresh();
+  }, [load]);
+
+  function act(userId: string, patch: { banned?: boolean; plan?: string; clearBio?: boolean }) {
+    void mod({ data: { userId, ...patch } }).then(() => {
+      toast("Updated");
+      refresh();
+    }).catch(() => toast("Could not update that account"));
+  }
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Accounts</h2>
+            <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
+          </div>
+          <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
+            Done
+          </button>
+        </div>
+        {error ? <p className="text-sm text-down">{error}</p> : null}
+        {rows.length > 0 ? <FeeAccountCard /> : null}
+        {rows.map((row) => (
+          <article key={row.userId} className="rounded-2xl border border-line bg-panel p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-semibold">{row.name}</p>
+              <p className="text-xs text-faint">
+                {row.role}
+                {row.banned ? " · banned" : ""}
+                {` · ${row.plan}`}
+                {row.planUntil && row.plan !== "free"
+                  ? ` · paid by ${row.planSource === "stripe" ? "card" : "crypto"} until ${new Date(row.planUntil).toLocaleDateString()}`
+                  : ""}
+                {row.requestedPlan ? ` · asked ${row.requestedPlan} ${row.requestedTerm}` : ""}
+              </p>
+            </div>
+            <p className="text-xs text-muted">{row.email}</p>
+            <p className="mt-1 text-sm">{row.handle ? `@${row.handle}` : "No handle"}{row.bio ? ` — ${row.bio}` : ""}</p>
+            {row.role !== "admin" ? (
+              <div className="mt-2 flex flex-wrap gap-1">
+                <button type="button" onClick={() => act(row.userId, { banned: !row.banned })} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+                  {row.banned ? "Unban" : "Ban"}
+                </button>
+                {(["free", "starter", "desk", "unlimited"] as const).map((plan) => (
+                  <button key={plan} type="button" onClick={() => act(row.userId, { plan })} className={cn("h-8 rounded-full px-3 text-xs font-medium", row.plan === plan ? "bg-fg text-bg" : "border border-line hover:bg-raise")}>
+                    {plan}
+                  </button>
+                ))}
+                <button type="button" onClick={() => act(row.userId, { clearBio: true })} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+                  Clear bio
+                </button>
+              </div>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}

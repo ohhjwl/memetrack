@@ -1,0 +1,103 @@
+MemeTrack release — deploy to Vercel (memetrack.lol)
+
+This build has: original colours and home page (polish-v2), the Rising M logo,
+the fixed 0.5% swap fee, card + SOL/USDC plan payments, the real paper-trading
+leaderboard, phone/Telegram alerts, and coin safety scores.
+
+Never paste keys or secrets into a chat. Type them only into Vercel.
+
+------------------------------------------------------------------------------
+1. ENVIRONMENT VARIABLES
+   Vercel → your memetrack project → Settings → Environment Variables →
+   Production. Add or check each one, then redeploy (step 2).
+------------------------------------------------------------------------------
+
+Already set from before (leave as they are):
+  DATABASE_URL              Neon string starting postgresql://        Sensitive
+  BETTER_AUTH_SECRET        random 32+ characters                     Sensitive
+  BETTER_AUTH_URL           https://www.memetrack.lol
+  VITE_AUTH_ENABLED         true
+
+Swap fee (0.5% on real wallet swaps):
+  VITE_JUPITER_FEE_WALLET   YOUR Solana wallet address (public, not a secret)
+     There is no built-in address any more. If this is empty, swaps run with
+     no fee. IMPORTANT: if Vercel still has VITE_JUPITER_FEE_ACCOUNT set to
+     2dn92eAZ… and that wallet is not yours, delete it. The old name is still
+     read, so it would keep sending fees there.
+
+Plan payments (card):
+  STRIPE_SECRET_KEY         Stripe → Developers → API keys → Secret key  Sensitive
+  STRIPE_WEBHOOK_SECRET     Stripe → Developers → Webhooks → Add endpoint  Sensitive
+                              URL: https://www.memetrack.lol/api/stripe/webhook
+                              Events: checkout.session.completed, invoice.paid,
+                              customer.subscription.deleted, charge.refunded
+                              Then copy its Signing secret (whsec_…)
+     Also: Stripe → Settings → Billing → Customer portal → press Save once.
+     Without these, the card buttons stay hidden.
+
+Plan payments (SOL / USDC):
+  PAYMENTS_SOL_WALLET       wallet that receives plan payments (public).
+                            Optional: falls back to the fee wallet. With
+                            neither set, the SOL/USDC button stays hidden.
+  SOLANA_RPC_URL            optional paid RPC (e.g. Helius). Public RPC if unset.
+
+Alerts (phone push + Telegram):
+  VAPID_PUBLIC_KEY          run once on your computer, in the memetrack folder:
+  VAPID_PRIVATE_KEY           npx web-push generate-vapid-keys
+                            Private half is Sensitive.
+  VAPID_SUBJECT             optional, mailto: plus an email you check
+  CRON_SECRET               any long random string                     Sensitive
+  TELEGRAM_BOT_TOKEN        optional, from @BotFather → /newbot         Sensitive
+  TELEGRAM_BOT_USERNAME     optional, bot name without @
+
+Optional extras:
+  VITE_JUPITER_API_BASE     other Jupiter host (default lite-api.jup.ag, then api.jup.ag)
+  XAI_API_KEY               turns on "mentions on X" on the coin page  Sensitive
+
+VITE_ keys are baked in at build time, so change them only with a redeploy.
+
+------------------------------------------------------------------------------
+2. UPLOAD
+------------------------------------------------------------------------------
+Do not drop the .zip on Vercel. It rejects zips.
+
+1. Unzip memetrack-release.zip. You get a folder named memetrack.
+2. Open it once and check package.json is inside.
+3. Upload it to the existing memetrack project (not a new one), so the env
+   vars and the memetrack.lol domain stay attached. From a terminal:
+     cd memetrack
+     npx vercel --prod
+   and pick the existing memetrack project when asked.
+   (Dragging the folder onto vercel.com/new also works, but it makes a NEW
+   project: you then re-add every env var and move the memetrack.lol domain
+   to it under Settings → Domains.)
+4. The build applies the new database tables on its own (migrations 0006
+   payments, 0007 paper leaderboard, 0008 alerts). Watch the build log for
+   "[migrate] applied".
+
+------------------------------------------------------------------------------
+3. ALERTS SCHEDULER (works on the free Hobby plan)
+------------------------------------------------------------------------------
+Alerts are only checked when /api/alerts/run is called. Vercel Hobby only
+allows daily crons, so this build ships with no Vercel cron.
+
+  Free: make a free job at cron-job.org that calls, every 1 minute:
+    https://www.memetrack.lol/api/alerts/run?key=YOUR_CRON_SECRET
+
+  Vercel Pro instead: add this to vercel.json and redeploy:
+    "crons": [{ "path": "/api/alerts/run", "schedule": "* * * * *" }]
+  Vercel sends CRON_SECRET for you. Do NOT add this on Hobby: the deploy fails.
+
+------------------------------------------------------------------------------
+4. AFTER IT IS READY
+------------------------------------------------------------------------------
+Use https://www.memetrack.lol (a ….vercel.app link fails login).
+
+1. Sign in as admin → Admin desk → "Swap fee" card. If it says
+   "Not collecting", connect any wallet with a little SOL and press
+   "Open fee account" once (about 0.002 SOL).
+2. Pricing page: the card and/or SOL/USDC buttons show for what you set up.
+   Try one Stripe test payment if you used sk_test_ keys.
+3. Settings → "Phone and Telegram alerts": turn on push on your phone.
+   On iPhone, push works only after Add to Home Screen.
+4. Make one paper trade and check you show on the Traders board.

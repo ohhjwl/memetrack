@@ -1,0 +1,52 @@
+/** Alert constants shared by the browser and the server. */
+
+export type MoveWindow = "m5" | "h1" | "h6" | "h24";
+
+export const MOVE_WINDOWS: { id: MoveWindow; label: string }[] = [
+  { id: "m5", label: "5 min" },
+  { id: "h1", label: "1 hour" },
+  { id: "h6", label: "6 hours" },
+  { id: "h24", label: "24 hours" },
+];
+
+export const WINDOW_MS: Record<MoveWindow, number> = {
+  m5: 5 * 60_000,
+  h1: 60 * 60_000,
+  h6: 6 * 60 * 60_000,
+  h24: 24 * 60 * 60_000,
+};
+
+export function isMoveWindow(value: unknown): value is MoveWindow {
+  return value === "m5" || value === "h1" || value === "h6" || value === "h24";
+}
+
+/**
+ * Market cap, in SOL, at which a pump.fun bonding curve completes and the coin
+ * graduates. Estimated from the public curve (about 85 SOL raised, ~410 SOL
+ * market cap). Progress = market cap / (this * SOL price). An estimate, not
+ * read from the chain.
+ */
+export const GRAD_MC_SOL = 410;
+
+export type AlertPrefs = {
+  pushOn: boolean;
+  tgOn: boolean;
+  tgLinked: boolean;
+  moveOn: boolean;
+  movePct: number;
+  moveWindow: MoveWindow;
+  gradOn: boolean;
+  gradPct: number;
+  gradScope: "watch" | "all";
+  watchCount: number;
+};
+
+export type AlertSetup = {
+  prefs: AlertPrefs;
+  pushReady: boolean;
+  vapidKey: string;
+  telegramReady: boolean;
+  telegramBot: string;
+  devices: number;
+  targets: { id: string; symbol: string; metric: "price" | "mcap"; target: number; above: boolean; firedAt: string | null }[];
+};
