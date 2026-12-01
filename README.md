@@ -47,7 +47,7 @@ Then open http://localhost:8080
 - A Solana wallet in the browser can sign a Jupiter swap. If none is injected, use Open Axiom / Pump / Fomo. No keys are stored.
 - Real swaps carry a 0.5% platform fee, taken in SOL through Jupiter. Jupiter pays it into the fee wallet's wrapped SOL token account, not the wallet itself, so that account has to exist. The admin desk shows whether the fee is collecting and has an "Open fee account" button that creates it (one-time, about 0.002 SOL). Until it exists, swaps go through with no fee and the ticket says "no platform fee". Once it exists, a swap Jupiter will not build with the fee is stopped with Jupiter's reason; it is never retried without the fee. Paper trades and venue links are free.
 
-Paper trades, watchlist, theme, venue, wallets, and alerts stay on the device. Nothing in paper is a real order.
+Paper trades, watchlist, theme, venue, and alerts stay on the device. Your saved wallets (public addresses and names only) are kept on your account. Nothing in paper is a real order.
 
 Market data comes from DexScreener. Chart candles come from the pool feed when it answers; otherwise the chart draws an estimated path from the live price.
 Safety is a note only. Risky and Bad coins can still be paper-bought.

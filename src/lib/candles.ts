@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 
 export type Candle = {
   time: number;
@@ -132,13 +133,15 @@ export const loadCandles = createServerFn({ method: "POST" })
     if (!NET[chain]) throw new Error("Unsupported chain");
     if (!FRAMES.has(frame as FrameId)) throw new Error("Bad frame");
     if (!pair && !address) throw new Error("Missing pool");
+    if ((pair && !SAFE_ID.test(pair)) || (address && !SAFE_ID.test(address))) throw new Error("Bad pool");
     return { chain, pair, address, frame: frame as FrameId };
   })
   .handler(async ({ data }) => {
     const spec = CHART_FRAMES.find((frame) => frame.id === data.frame) ?? CHART_FRAMES[1];
     const key = `${data.chain}:${data.pair || data.address}:${spec.id}`;
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < 45_000) return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
+    const ttl = spec.timeframe === "minute" ? 20_000 : 60_000;
+    if (hit && Date.now() - hit.at < ttl) return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
 
     const network = NET[data.chain];
     let candles: Candle[] = [];
@@ -160,7 +163,7 @@ export const loadCandles = createServerFn({ method: "POST" })
     if (candles.length) {
       const native = NATIVE_SECONDS[`${spec.timeframe}:${spec.aggregate}`] ?? spec.bucket;
       if (spec.bucket !== native) candles = rollup(candles, spec.bucket);
-      cache.set(key, { at: Date.now(), candles });
+      cacheSet(cache, key, { at: Date.now(), candles });
     }
     return { ok: true as const, candles, live: candles.length > 0 };
   });

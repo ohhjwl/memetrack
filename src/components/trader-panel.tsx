@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useModal } from "@/lib/a11y";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { followTrader, getTraderCard, type TraderCard } from "@/lib/leaderboard";
@@ -29,6 +30,8 @@ export function TraderPanel({
   onClose: () => void;
   onLocal: (on: boolean) => void;
 }) {
+  const screenRef = useRef<HTMLDivElement>(null);
+  useModal(screenRef, true, onClose);
   const load = useServerFn(getTraderCard);
   const follow = useServerFn(followTrader);
   const [card, setCard] = useState<TraderCard | null>(null);
@@ -80,7 +83,7 @@ export function TraderPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-bg text-fg">
+    <div ref={screenRef} role="dialog" aria-modal="true" aria-label="Trader profile" tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
       <header className="flex shrink-0 items-center gap-3 border-b border-line px-3 py-3 sm:px-4">
         <button type="button" onClick={onClose} className="h-9 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           Back

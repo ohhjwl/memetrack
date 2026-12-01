@@ -21,33 +21,46 @@ import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+// Run from an empty directory so the app's own src/lib/og/site.json and public/og.jpg do not leak
+// into these generic head-injection tests. The grok.com extensions script is opt-in for this app
+// (VITE_GROK_EXTENSIONS=1) and off in these tests unless a test turns it on.
+process.chdir(mkdtempSync(join(tmpdir(), "grok-pwa-test-")));
+delete process.env.VITE_GROK_EXTENSIONS;
+
+test("the grok.com extensions script is off unless VITE_GROK_EXTENSIONS=1", () => {
+  const previous = process.env.VITE_GROK_EXTENSIONS;
+  delete process.env.VITE_GROK_EXTENSIONS;
+  try {
+    const out = injectGrokPwaHead("<html><head></head></html>");
+    assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
+    const stripped = injectGrokPwaHead(
+      '<html><head><script src="https://grok.com/grok-app-builder/extensions.js" defer></script></head></html>',
+    );
+    assert.doesNotMatch(stripped, /extensions\.js/);
+  } finally {
+    process.env.VITE_GROK_EXTENSIONS = previous;
+  }
+});
+
 test("injects before </head>", () => {
-  const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
-  assert.match(out, /rel="manifest"/);
-  assert.match(out, /apple-touch-icon/);
-  assert.match(out, /grok-app-builder\/extensions\.js/);
-  assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
+  // MemeTrack sets its own manifest and icons in __root.tsx; the builder's extras are gone.
+  const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>", { host: "www.memetrack.lol", site: { card: "custom", image: "/og.jpg" } });
+  assert.doesNotMatch(out, /__grok\/manifest/);
+  assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
+  assert.match(out, /og:image" content="https:\/\/www\.memetrack\.lol\/og\.jpg"/);
+  assert.ok(out.indexOf("og:image") < out.indexOf("</head>"));
 });
 
-test("injects the extensions script without a project id", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "",
-  });
-  assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js" defer/);
+test("never injects the Grok extensions script by default", () => {
+  const out = injectGrokPwaHead("<html><head></head></html>", { appName: "Demo", projectId: "" });
+  assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
   assert.doesNotMatch(out, /grok-project-id/);
-  assert.doesNotMatch(out, /data-project-id/);
-  assert.doesNotMatch(out, /property="grok:app_id"/);
 });
 
-test("injects project id on the script and meta when provided", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "proj-123",
-  });
+test("keeps the project id meta without the extensions script", () => {
+  const out = injectGrokPwaHead("<html><head></head></html>", { appName: "Demo", projectId: "proj-123" });
   assert.match(out, /name="grok-project-id" content="proj-123"/);
-  assert.match(out, /data-project-id="proj-123"/);
-  assert.match(out, /property="grok:app_id" content="proj-123"/);
+  assert.doesNotMatch(out, /data-project-id/);
 });
 
 test("does not duplicate grok:app_id", () => {
@@ -380,23 +393,13 @@ test("streaming injector matches </HEAD> case-insensitively", () => {
   assert.match(out, /<body>hello<\/body>/);
 });
 
-test("omits the extensions script when the deployer disables it", () => {
-  const previous = process.env.VITE_GROK_EXTENSIONS;
-  process.env.VITE_GROK_EXTENSIONS = "0";
-  try {
-    const baked =
-      '<html><head><script src="https://grok.com/grok-app-builder/extensions.js" data-project-id="old" defer></script></head></html>';
-    const out = injectGrokPwaHead(baked, { appName: "Demo", projectId: "proj-123" });
-    assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
-    assert.match(out, /name="grok-project-id" content="proj-123"/);
-    assert.match(out, /property="grok:app_id" content="proj-123"/);
-    assert.match(out, /rel="manifest"/);
-    const twice = injectGrokPwaHead(out, { appName: "Demo", projectId: "proj-123" });
-    assert.equal(out, twice);
-  } finally {
-    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
-    else process.env.VITE_GROK_EXTENSIONS = previous;
-  }
+test("strips a baked extensions script", () => {
+  const baked =
+    '<html><head><script src="https://grok.com/grok-app-builder/extensions.js" data-project-id="old" defer></script></head></html>';
+  const out = injectGrokPwaHead(baked, { appName: "Demo", projectId: "proj-123" });
+  assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
+  const twice = injectGrokPwaHead(out, { appName: "Demo", projectId: "proj-123" });
+  assert.equal(out, twice);
 });
 
 test("keeps the extensions script on commercial when the deployer enables it", () => {
@@ -415,12 +418,11 @@ test("keeps the extensions script on commercial when the deployer enables it", (
   }
 });
 
-test("does not duplicate the extensions script", () => {
+test("does not duplicate the project id meta", () => {
   const ctx = { appName: "Demo", projectId: "proj-123" };
   const once = injectGrokPwaHead("<html><head></head></html>", ctx);
   const twice = injectGrokPwaHead(once, ctx);
   assert.equal(once, twice);
-  assert.equal(twice.split("extensions.js").length - 1, 1);
 });
 
 test("is idempotent", () => {
@@ -430,19 +432,21 @@ test("is idempotent", () => {
 });
 
 test("uses the app name in the injected title tag", () => {
+  // MemeTrack's own apple-mobile-web-app-title lives in __root.tsx; the injector only sets OG tags.
   const out = injectGrokPwaHead("<html><head></head></html>", { appName: "Wild Race" });
-  assert.match(out, /apple-mobile-web-app-title" content="Wild Race"/);
+  assert.match(out, /og:title" content="Wild Race"/);
+  assert.doesNotMatch(out, /apple-mobile-web-app-title/);
 });
 
 test("streaming injector handles </head> split across chunks", () => {
-  const injector = createHeadInjector({ appName: "Wild Race" });
+  const injector = createHeadInjector({ host: "www.memetrack.lol", site: { card: "custom", image: "/og.jpg" } });
   const chunks = [
     ...injector.push("<html><head><title>x</title></he"),
     ...injector.push("ad><body>hello</body></html>"),
   ];
   const out = Buffer.concat(chunks).toString("utf8");
-  assert.match(out, /rel="manifest"/);
-  assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
+  assert.match(out, /og:image/);
+  assert.ok(out.indexOf("og:image") < out.indexOf("</head>"));
   assert.match(out, /<body>hello<\/body>/);
   assert.deepEqual(injector.flush(), []);
 });
@@ -455,18 +459,14 @@ test("streaming injector passes post-head chunks through untouched", () => {
 });
 
 test("streaming injector falls back when no </head> is seen", () => {
-  const injector = createHeadInjector();
+  const injector = createHeadInjector({ host: "www.memetrack.lol", site: { card: "custom", image: "/og.jpg" } });
   assert.deepEqual(injector.push("<html><head>"), []);
   const out = Buffer.concat(injector.flush()).toString("utf8");
-  assert.match(out, /rel="manifest"/);
+  assert.match(out, /og:image/);
 });
 
-test("detects install query", () => {
-  assert.equal(isInstallQuery("/?install=1&platform=ios"), true);
-  assert.equal(isInstallQuery("/app?foo=1&install=true&platform=ios"), true);
-  assert.equal(isInstallQuery("/?install=1"), false);
-  assert.equal(isInstallQuery("/?install=1&platform=android"), false);
-  assert.equal(isInstallQuery("/?install=0&platform=ios"), false);
+test("the Grok install tutorial is off", () => {
+  assert.equal(isInstallQuery("/?install=1&platform=ios"), false);
   assert.equal(isInstallQuery("/"), false);
 });
 
@@ -483,15 +483,14 @@ test("strips install params from the app link", () => {
   assert.equal(stripInstallParams("/app?install=1&platform=ios&tab=2"), "/app?tab=2");
 });
 
-test("names the install page from host slug", () => {
-  assert.equal(appNameFromHost("localhost:8080"), "Grok App");
-  assert.equal(appNameFromHost("172.17.154.217:8080"), "Grok App");
-  assert.equal(appNameFromHost("wild-race.grok.me"), "Wild Race");
+test("names the app MemeTrack outside grok.me", () => {
+  assert.equal(appNameFromHost("localhost:8080"), "MemeTrack");
+  assert.equal(appNameFromHost("www.memetrack.lol"), "MemeTrack");
 });
 
 test("rejects hosts that are not plain slugs", () => {
-  assert.equal(appNameFromHost("<script>alert(1)</script>"), "Grok App");
-  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "Grok App");
+  assert.equal(appNameFromHost("<script>alert(1)</script>"), "MemeTrack");
+  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "MemeTrack");
 });
 
 test("renders install page markup", () => {
@@ -508,11 +507,10 @@ test("escapes host-derived values in the install page", () => {
   assert.equal(html.includes("<script>alert(1)</script>"), false);
 });
 
-test("renders the manifest with the per-app name", () => {
-  const manifest = JSON.parse(renderWebManifest("wild-race.grok.me"));
-  assert.equal(manifest.name, "Wild Race");
-  assert.equal(manifest.short_name, "Wild Race");
-  assert.equal(manifest.icons[0].src, "/__grok/icon-180.png");
+test("old manifest URL serves the MemeTrack manifest", () => {
+  const manifest = JSON.parse(renderWebManifest("anything.example"));
+  assert.equal(manifest.name, "MemeTrack");
+  assert.equal(manifest.icons[0].src, "/icon-192.png");
 });
 
 // Tripwires: the deployed-app path only works if Nitro scans server/ — an

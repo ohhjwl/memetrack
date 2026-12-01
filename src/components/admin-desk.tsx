@@ -63,7 +63,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
   }, [me]);
 
   return (
-    <section className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-5">
+    <section className="w-full rounded-2xl border border-line bg-panel p-5">
       <div className="flex items-center gap-3">
         {avatar ? (
           <img src={avatar} alt="" className="size-16 rounded-full object-cover" />
@@ -76,7 +76,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
           <p className="mt-1 text-xs text-muted">{me.followers} followers · {me.following} following</p>
         </div>
       </div>
-      <label className="mt-3 flex h-10 cursor-pointer items-center justify-center rounded-xl border border-dashed border-line text-sm text-muted hover:border-faint hover:text-fg">
+      <label className="mt-3 flex h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-line text-sm text-muted focus-within:border-up focus-within:text-fg hover:border-faint hover:text-fg">
         {avatar ? "Change picture" : "Add a profile picture"}
         <input
           type="file"
@@ -91,25 +91,46 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
         />
       </label>
       {avatar ? (
-        <button type="button" className="mt-2 text-xs text-faint" onClick={() => setAvatar("")}>
+        <button type="button" className="mt-1 h-8 px-1 text-xs text-faint hover:text-fg" onClick={() => setAvatar("")}>
           Remove picture
         </button>
       ) : null}
-      <input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 40))} placeholder="Display name" className="mt-3 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
-      <input value={handle} onChange={(event) => setHandle(event.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24))} placeholder="Handle" className="mt-2 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
-      <input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 48))} placeholder="Location" className="mt-2 h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
-      <textarea value={bio} onChange={(event) => setBio(event.target.value.slice(0, 280))} placeholder="Bio" rows={3} className="mt-2 w-full rounded-2xl border border-line bg-raise px-3 py-2 text-sm outline-none" />
+      <div className="mt-3 grid gap-2.5">
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">Display name</span>
+          <input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 40))} placeholder="Shown on the leaderboard" maxLength={40} className="h-11 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">Handle</span>
+          <input value={handle} onChange={(event) => setHandle(event.target.value.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24))} placeholder="letters, numbers and _" autoCapitalize="none" spellCheck={false} className="h-11 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">Location</span>
+          <input value={location} onChange={(event) => setLocation(event.target.value.slice(0, 48))} placeholder="Optional" className="h-11 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none" />
+        </label>
+        <label className="block">
+          <span className="mb-1 flex justify-between text-xs font-medium text-muted">
+            <span>Bio</span>
+            <span className="tabular-nums text-faint" aria-hidden>{bio.length}/280</span>
+          </span>
+          <textarea value={bio} onChange={(event) => setBio(event.target.value.slice(0, 280))} placeholder="Optional" rows={3} className="w-full rounded-2xl border border-line bg-raise px-3 py-2 text-sm outline-none" />
+        </label>
+      </div>
       <button
         type="button"
         onClick={() => {
           void save({ data: { handle, bio, location, displayName, avatar } })
-            .then(() => {
+            .then((result) => {
+              if (!result.ok) {
+                toast(result.reason);
+                return;
+              }
               onSaved({ ...me, handle, bio, location, displayName, avatar });
               toast("Profile saved");
             })
             .catch(() => toast("Could not save the profile"));
         }}
-        className="mt-2 h-10 rounded-full bg-fg px-4 text-sm font-semibold text-bg"
+        className="mt-3 h-11 rounded-full bg-fg px-5 text-sm font-semibold text-bg"
       >
         Save profile
       </button>

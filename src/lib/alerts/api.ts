@@ -25,8 +25,10 @@ async function ensureRow(userId: string) {
   const sql = await getSql();
   await sql`insert into alert_prefs (user_id) values (${userId}) on conflict (user_id) do nothing`;
   const rows = await sql<PrefRow>`
-    select push_on, tg_on, tg_chat_id, watch, move_on, move_pct, move_window, grad_on, grad_pct, grad_scope
-    from alert_prefs where user_id = ${userId}
+    select p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct, p.move_window,
+      p.grad_on, p.grad_pct, p.grad_scope
+    from alert_prefs p left join watchlists w on w.user_id = p.user_id
+    where p.user_id = ${userId}
   `;
   return rows[0];
 }
@@ -126,7 +128,11 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
     return toPrefs({ ...row, ...next });
   });
 
-/** Mirror the starred list so the server knows which coins to watch. */
+/**
+ * Old mirror of a browser's starred list. The desk now saves stars with
+ * `changeWatchlist` (src/lib/watchlist.ts); this stays so a tab still running
+ * the previous build doesn't error. Alerts read the `watchlists` table first.
+ */
 export const syncAlertWatch = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { ids?: unknown }) => ({

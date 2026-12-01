@@ -195,6 +195,16 @@ export async function searchTokens(query: string): Promise<Token[]> {
     .slice(0, 8);
 }
 
+/** One pair, fresh from DexScreener. Used by the open chart to keep price and market cap live. */
+export async function loadPairLive(chain: string, pair: string): Promise<Token | null> {
+  if (!chain || !pair) return null;
+  const data = await getJson<{ pairs?: DexPair[] | null; pair?: DexPair | null }>(
+    `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(chain)}/${encodeURIComponent(pair)}`,
+  );
+  const row = data.pairs?.[0] ?? data.pair ?? null;
+  return row ? toToken(row) : null;
+}
+
 export async function loadMajors(): Promise<Major[]> {
   const products = [
     ["SOL", "SOL-USD"],
@@ -379,4 +389,40 @@ export function pathPoints(token: Token, windowKey: WindowKey = "h24") {
   ];
   const start = windowKey === "m5" ? 3 : windowKey === "h1" ? 2 : windowKey === "h6" ? 1 : 0;
   return all.slice(start);
+}
+
+/**
+ * Re-price a set of known tokens in place (DexScreener tokens endpoint, 30 addresses
+ * per call). Keeps the feed-only fields (description, header) from the old token,
+ * since the pair data doesn't carry them. Tokens that come back empty keep their old row.
+ */
+export async function refreshTokens(tokens: Token[]): Promise<Token[]> {
+  const byChain = new Map<string, string[]>();
+  for (const token of tokens) {
+    const list = byChain.get(token.chain) ?? [];
+    if (!list.includes(token.address)) list.push(token.address);
+    byChain.set(token.chain, list);
+  }
+  const calls: Promise<DexPair[]>[] = [];
+  for (const [chain, addresses] of byChain) {
+    for (let i = 0; i < addresses.length; i += 30) {
+      const chunk = addresses.slice(i, i + 30).join(",");
+      calls.push(getJson<DexPair[]>(`https://api.dexscreener.com/tokens/v1/${chain}/${chunk}`).catch(() => []));
+    }
+  }
+  const fresh = new Map<string, Token>();
+  for (const pair of bestByToken((await Promise.all(calls)).flat())) {
+    const token = toToken(pair);
+    if (token) fresh.set(token.id, token);
+  }
+  return tokens.map((old) => {
+    const next = fresh.get(old.id);
+    if (!next) return old;
+    return {
+      ...next,
+      image: next.image || old.image,
+      header: next.header || old.header,
+      description: old.description,
+    };
+  });
 }

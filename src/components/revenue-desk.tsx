@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getRevenue, type Revenue, type RevenueBucket, type RevenueRange } from "@/lib/revenue";
 import { PLANS, TERMS } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
+import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
 
 /** Fixed series colours (validated for colour-blind separation on the panel colour). */
 const SERIES = {
@@ -147,7 +148,7 @@ function Columns({
   return (
     <div className="relative">
       <div className="flex gap-2">
-        <div className="flex h-40 w-10 shrink-0 flex-col justify-between text-right text-[11px] tabular-nums text-faint">
+        <div className="flex h-40 w-10 shrink-0 flex-col justify-between text-right text-[0.6875rem] tabular-nums text-faint">
           {ticks.map((t) => (
             <span key={t} className="-translate-y-1/2 first:translate-y-0 last:translate-y-0">
               {axisFormat(t)}
@@ -209,7 +210,7 @@ function Columns({
               {empty}
             </p>
           ) : null}
-          <div className="mt-1.5 flex text-[11px] text-faint">
+          <div className="mt-1.5 flex text-[0.6875rem] text-faint">
             {buckets.map((b, i) => (
               <span
                 key={b.at}
@@ -553,7 +554,7 @@ function SwapFeeCard({
       <span className="font-medium text-hot">● Could not check</span>
     );
   return (
-    <Card title="Swap fee (0.5% in SOL)" aside={status}>
+    <Card title={`Swap fee (${SWAP_FEE_LABEL} in SOL)`} aside={status}>
       {fee.state === "ready" ? (
         <>
           <div className="grid grid-cols-2 gap-3">
@@ -577,10 +578,10 @@ function SwapFeeCard({
               </p>
             </div>
           </div>
-          {fee.collectedSol > 0 ? (
+          {fee.collectedSol > 0 && SWAP_FEE_BPS > 0 ? (
             <p className="mt-3 text-xs text-muted">
-              That fee comes from about {sol(fee.collectedSol / 0.005)} of real swaps through the
-              site.
+              That fee comes from about {sol(fee.collectedSol / (SWAP_FEE_BPS / 10_000))} of real
+              swaps through the site.
             </p>
           ) : null}
           {fee.capped ? (

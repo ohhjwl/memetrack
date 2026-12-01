@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Switch } from "@/components/controls";
 import { cn, money, price } from "@/lib/utils";
 import { MOVE_WINDOWS, type AlertPrefs, type AlertSetup } from "@/lib/alerts/shared";
 import { checkTelegramLink, getAlertSetup, removeAlertTarget, saveAlertPrefs, sendTestAlert, startTelegramLink, unlinkTelegram } from "@/lib/alerts/api";
@@ -154,7 +155,7 @@ export function AlertsCard() {
       <p className="mt-1 text-sm text-muted">Sent from our server, so they reach you when the app is closed. Saved to your account.</p>
 
       <Row title="Push on this device" note={pushNote}>
-        <Toggle on={deviceOn} disabled={!setup.pushReady || busy === "push"} onClick={() => void toggleDevice()} />
+        <Toggle label="Push on this device" on={deviceOn} disabled={!setup.pushReady || busy === "push"} onClick={() => void toggleDevice()} />
       </Row>
 
       <Row
@@ -174,7 +175,7 @@ export function AlertsCard() {
             <button type="button" onClick={() => void unlinkTelegram().then(refresh)} className="h-8 rounded-full px-2.5 text-xs font-medium text-faint hover:text-fg">
               Unlink
             </button>
-            <Toggle on={prefs.tgOn} onClick={() => void save({ tgOn: !prefs.tgOn })} />
+            <Toggle label="Telegram alerts" on={prefs.tgOn} onClick={() => void save({ tgOn: !prefs.tgOn })} />
           </div>
         ) : tgPending ? (
           <button type="button" disabled={busy === "tg"} onClick={() => void confirmTelegram()} className="h-8 shrink-0 rounded-full bg-fg px-3.5 text-xs font-semibold text-bg disabled:opacity-60">
@@ -195,12 +196,12 @@ export function AlertsCard() {
               When a starred coin moves this much. {prefs.watchCount ? `${prefs.watchCount} starred.` : "Star a coin to watch it."}
             </p>
           </div>
-          <Toggle on={prefs.moveOn} onClick={() => void save({ moveOn: !prefs.moveOn })} />
+          <Toggle label="Starred coin moves" on={prefs.moveOn} onClick={() => void save({ moveOn: !prefs.moveOn })} />
         </div>
         {prefs.moveOn ? (
           <>
-            <Chips options={MOVE_PCTS.map((value) => ({ id: value, label: `±${value}%` }))} value={prefs.movePct} onPick={(movePct) => void save({ movePct })} />
-            <Chips options={MOVE_WINDOWS.map((item) => ({ id: item.id, label: `in ${item.label}` }))} value={prefs.moveWindow} onPick={(moveWindow) => void save({ moveWindow })} />
+            <Chips label="Move size" options={MOVE_PCTS.map((value) => ({ id: value, label: `±${value}%` }))} value={prefs.movePct} onPick={(movePct) => void save({ movePct })} />
+            <Chips label="Time window" options={MOVE_WINDOWS.map((item) => ({ id: item.id, label: `in ${item.label}` }))} value={prefs.moveWindow} onPick={(moveWindow) => void save({ moveWindow })} />
           </>
         ) : null}
       </div>
@@ -211,12 +212,13 @@ export function AlertsCard() {
             <p className="text-sm font-semibold">About to graduate</p>
             <p className="text-xs text-faint">When a pump.fun coin's bonding curve is nearly full. Estimated from market cap.</p>
           </div>
-          <Toggle on={prefs.gradOn} onClick={() => void save({ gradOn: !prefs.gradOn })} />
+          <Toggle label="About to graduate" on={prefs.gradOn} onClick={() => void save({ gradOn: !prefs.gradOn })} />
         </div>
         {prefs.gradOn ? (
           <>
-            <Chips options={GRAD_PCTS.map((value) => ({ id: value, label: `${value}% full` }))} value={prefs.gradPct} onPick={(gradPct) => void save({ gradPct })} />
+            <Chips label="Bonding curve progress" options={GRAD_PCTS.map((value) => ({ id: value, label: `${value}% full` }))} value={prefs.gradPct} onPick={(gradPct) => void save({ gradPct })} />
             <Chips
+              label="Which coins"
               options={[
                 { id: "watch" as const, label: "Starred coins" },
                 { id: "all" as const, label: "All trending bonding coins" },
@@ -244,9 +246,9 @@ export function AlertsCard() {
                   type="button"
                   aria-label={`Remove ${target.symbol} alert`}
                   onClick={() => void removeAlertTarget({ data: { id: target.id } }).then(refresh)}
-                  className="ml-auto grid size-7 place-items-center rounded-full text-base leading-none text-faint hover:bg-panel hover:text-fg"
+                  className="tap ml-auto grid size-8 place-items-center rounded-full text-base leading-none text-faint hover:bg-panel hover:text-fg"
                 >
-                  ×
+                  <span aria-hidden>×</span>
                 </button>
               </div>
             ))}
@@ -281,32 +283,22 @@ function Row({ title, note, children }: { title: string; note: string; children:
   );
 }
 
-function Toggle({ on, disabled, onClick }: { on: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold disabled:opacity-50",
-        on ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg",
-      )}
-    >
-      {on ? "On" : "Off"}
-    </button>
-  );
+function Toggle({ on, disabled, onClick, label }: { on: boolean; disabled?: boolean; onClick: () => void; label: string }) {
+  return <Switch on={on} disabled={disabled} onChange={() => onClick()} label={label} />;
 }
 
-function Chips<T extends string | number>({ options, value, onPick }: { options: { id: T; label: string }[]; value: T; onPick: (id: T) => void }) {
+function Chips<T extends string | number>({ options, value, onPick, label }: { options: { id: T; label: string }[]; value: T; onPick: (id: T) => void; label: string }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={label} className="mt-2 flex flex-wrap gap-1.5">
       {options.map((option) => (
         <button
           key={String(option.id)}
           type="button"
+          role="radio"
+          aria-checked={value === option.id}
           onClick={() => onPick(option.id)}
           className={cn(
-            "h-8 shrink-0 rounded-full px-3 text-xs font-semibold tabular-nums",
+            "h-9 shrink-0 rounded-full px-3 text-xs font-semibold tabular-nums",
             value === option.id ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg",
           )}
         >

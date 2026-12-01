@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { GROK_PROVIDERS, authClient, signIn, signOut } from "@/lib/auth/client";
+import { authClient, signOut } from "@/lib/auth/client";
 import { InstagramSupport } from "@/components/ig-support";
 import { LogoMark } from "@/components/logo";
 import { LegalLinks } from "@/components/legal";
@@ -44,12 +44,6 @@ function seenInstagram() {
   }
 }
 
-function grokHost() {
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return host.endsWith(".grok-sandbox.com") || host.endsWith(".grok.me") || host === "localhost" || host === "127.0.0.1";
-}
-
 function Login() {
   const navigate = useNavigate();
   const search = Route.useSearch();
@@ -66,7 +60,6 @@ function Login() {
   );
   const [busy, setBusy] = useState(false);
   const [igOpen, setIgOpen] = useState(() => !seenInstagram());
-  const [showSocial] = useState(grokHost);
   const creating = mode === "create";
 
   function dismissIg() {
@@ -123,7 +116,7 @@ function Login() {
         <div className="landing-card mt-8 p-6 sm:p-8">
         <h1 className="font-display text-[2.25rem] font-normal leading-tight tracking-[-0.02em]">{creating ? "Create an account" : "Welcome back"}</h1>
         <p className="mt-2 text-sm leading-relaxed text-white/60">
-          {showSocial ? "Paper, the rug check, and the tape are waiting." : "Use email and a password. Google and X only work on the Grok preview."}
+          Paper, the rug check, and the tape are waiting.
         </p>
         <form onSubmit={submit} className="mt-7 space-y-2.5">
           {creating ? (
@@ -169,20 +162,6 @@ function Login() {
         >
           {creating ? "Already have an account? Log in" : "Need an account? Create one"}
         </button>
-        {showSocial ? (
-          <div className="mt-6 space-y-2 border-t border-white/10 pt-6">
-            {GROK_PROVIDERS.map((provider) => (
-              <button
-                key={provider.providerId}
-                type="button"
-                onClick={() => signIn(provider.providerId, { callbackURL: "/app" })}
-                className="h-11 w-full rounded-full border border-white/15 text-sm"
-              >
-                Continue with {provider.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
         </div>
         <p className="mt-6 text-center text-xs text-white/40">Non-custodial. MemeTrack never holds your keys.</p>
         <LegalLinks tone="dark" className="mt-3 justify-center" />

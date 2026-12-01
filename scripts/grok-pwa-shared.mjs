@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const DEFAULT_APP_NAME = "Grok App";
+export const DEFAULT_APP_NAME = "MemeTrack";
 export const OG_SERVICE_URL_DEFAULT = "https://og.grok.me";
 export const OG_SITE_REL_PATH = "src/lib/og/site.json";
 
@@ -116,12 +116,10 @@ export function resolvePublicHost(hostHeader) {
   );
 }
 
-export function isInstallQuery(url) {
-  const query = String(url ?? "").split("?", 2)[1] ?? "";
-  const params = new URLSearchParams(query);
-  const install = params.get("install");
-  const platform = (params.get("platform") ?? "").toLowerCase();
-  return (install === "1" || install === "true") && platform === "ios";
+export function isInstallQuery(_url) {
+  // The builder's "?install=1&platform=ios" tutorial was Grok-branded. MemeTrack's own
+  // install help lives in the desk (install banner + Settings > MemeTrack app).
+  return false;
 }
 
 /** Paths that can carry an app document (vs assets / API / internals). */
@@ -157,24 +155,22 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
     .replaceAll("{{APP_URL}}", escapeHtml(stripInstallParams(url)));
 }
 
-export function renderWebManifest(hostHeader) {
-  const name = appNameFromHost(hostHeader);
+export function renderWebManifest(_hostHeader) {
+  // Kept for old links to /__grok/manifest.webmanifest; mirrors public/manifest.webmanifest.
   return JSON.stringify(
     {
-      name,
-      short_name: name,
+      name: "MemeTrack",
+      short_name: "MemeTrack",
       id: "/",
-      start_url: "/",
+      start_url: "/app?source=pwa",
       scope: "/",
       display: "standalone",
-      background_color: "#000000",
-      theme_color: "#000000",
+      background_color: "#07070a",
+      theme_color: "#07070a",
       icons: [
-        {
-          src: "/__grok/icon-180.png",
-          sizes: "180x180",
-          type: "image/png",
-        },
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
     null,
@@ -182,22 +178,13 @@ export function renderWebManifest(hostHeader) {
   );
 }
 
-export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
-  return [
-    // Standalone display comes from the manifest ("display": "standalone");
-    // the legacy *-web-app-capable metas it replaces are deliberately absent.
-    ["manifest", '<link rel="manifest" href="/__grok/manifest.webmanifest">'],
-    ["apple-touch-icon", '<link rel="apple-touch-icon" href="/__grok/icon-180.png">'],
-    [
-      "apple-mobile-web-app-title",
-      `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appName)}">`,
-    ],
-    [
-      "apple-mobile-web-app-status-bar-style",
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black">',
-    ],
-    ["theme-color", '<meta name="theme-color" content="#000000">'],
-  ];
+/**
+ * MemeTrack sets its own manifest, icons and app meta tags in src/routes/__root.tsx.
+ * The old builder injected a second manifest ("Grok App", black, its own icon) on
+ * every page, which made installs pick the wrong name and icon. Nothing to add here.
+ */
+export function grokPwaHeadTags(_appName = DEFAULT_APP_NAME) {
+  return [];
 }
 
 export const GROK_EXTENSIONS_SCRIPT_SRC = "https://grok.com/grok-app-builder/extensions.js";
@@ -207,9 +194,12 @@ export function readGrokProjectId() {
   return String(fromProcess ?? "").trim();
 }
 
+// Off unless VITE_GROK_EXTENSIONS=1. The script is third-party code from grok.com, and this site
+// asks wallets to sign transactions, so it must never be injected into every page by default.
 export function readGrokExtensionsEnabled() {
+  // Off unless explicitly turned on: the "Created with Grok" banner script has no place on memetrack.lol.
   const fromProcess = typeof process !== "undefined" ? process.env?.VITE_GROK_EXTENSIONS : "";
-  return String(fromProcess ?? "").trim() !== "0";
+  return String(fromProcess ?? "").trim() === "1";
 }
 
 export function readXCreator() {

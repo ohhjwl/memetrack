@@ -331,7 +331,7 @@ function ModuleView({
             ["rule", "I followed the rule, or I stopped"],
           ].map(([id, label]) => (
             <button key={id} type="button" onClick={() => onReview(id, !review[id])} className="flex w-full items-start gap-2 rounded-xl bg-chip px-3 py-2 text-left text-sm">
-              <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-line text-[10px]", review[id] && "bg-up text-bg")}>
+              <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded border border-line text-[0.625rem]", review[id] && "bg-up text-bg")}>
                 {review[id] ? "ok" : ""}
               </span>
               {label}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { Switch } from "@/components/controls";
 import { followTrader, getLeaderboard, getLeaderboardPrivacy, setLeaderboardHidden, type Board, type BoardWindow, type LeaderRow } from "@/lib/leaderboard";
 import { cn, pnl } from "@/lib/utils";
 
@@ -92,7 +93,7 @@ export function TraderBoard({
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">Traders</h2>
-          <p className="truncate text-[11px] text-faint" title="Ranked by paper-trading results on MemeTrack. Every account starts with $10,000 of paper cash.">
+          <p className="truncate text-[0.6875rem] text-faint" title="Ranked by paper-trading results on MemeTrack. Every account starts with $10,000 of paper cash.">
             {range === "all" ? "Paper P&L, all time" : "Closed paper P&L, 7 days"}
           </p>
         </div>
@@ -153,14 +154,14 @@ export function TraderBoard({
                 }}
                 className={cn("group flex w-full cursor-pointer items-center gap-2.5 border-b border-line/60 px-3 py-2.5 text-left hover:bg-raise", row.me && "bg-raise/60")}
               >
-                <span className="w-5 shrink-0 text-center text-[11px] tabular-nums text-faint">{row.rank}</span>
+                <span className="w-5 shrink-0 text-center text-[0.6875rem] tabular-nums text-faint">{row.rank}</span>
                 <Face name={row.name} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[13px] font-medium">{row.name}</span>
-                    {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
+                    <span className="truncate text-[0.8125rem] font-medium">{row.name}</span>
+                    {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
                   </span>
-                  <span className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                  <span className="flex items-center gap-1.5 text-[0.6875rem] tabular-nums">
                     <span className={cn("font-semibold", row.pnl >= 0 ? "text-up" : "text-down")}>{pnl(row.pnl)}</span>
                     <span className="text-faint">{signedPct(row.returnPct)}</span>
                   </span>
@@ -175,7 +176,7 @@ export function TraderBoard({
                       void follow({ data: { id: row.id, on: !on } }).catch(() => {});
                     }}
                     className={cn(
-                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium",
+                      "shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium",
                       on ? "bg-fg text-bg" : "border border-line text-muted hover:border-faint hover:text-fg",
                     )}
                   >
@@ -188,7 +189,7 @@ export function TraderBoard({
         )}
       </div>
       {showMine ? (
-        <div className="flex items-center gap-2.5 border-t border-line px-3 py-2 text-[11px]">
+        <div className="flex items-center gap-2.5 border-t border-line px-3 py-2 text-[0.6875rem]">
           <span className="font-semibold text-fg">You</span>
           <span className="min-w-0 flex-1 truncate text-faint">
             {mine.hidden ? "Hidden from the board" : mine.rank ? `Rank ${mine.rank}` : "Not ranked yet"} · {mine.trades}{" "}
@@ -216,7 +217,7 @@ export function LeaderboardPrivacyCard({ nameKey }: { nameKey: string }) {
 
   if (!state) return null;
   return (
-    <section className="mx-auto mt-3 w-full max-w-xl rounded-2xl border border-line bg-panel p-5">
+    <section className="w-full rounded-2xl border border-line bg-panel p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">Trader leaderboard</h2>
@@ -227,18 +228,16 @@ export function LeaderboardPrivacyCard({ nameKey }: { nameKey: string }) {
               <>
                 Others see you as <span className="font-semibold text-fg">{state.shownAs}</span> with your paper P&amp;L, win
                 rate and recent paper trades. Your email, account name and real wallets are never shown.{" "}
-                {state.named ? "Change the name with Display name above." : "Set a Display name above to use a name of your own."}
+                {state.named ? "Change it with Display name under Account." : "Set a Display name under Account to use a name of your own."}
               </>
             )}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={!state.hidden}
-          aria-label="Show me on the leaderboard"
+        <Switch
+          on={!state.hidden}
+          label="Show me on the leaderboard"
           disabled={busy}
-          onClick={() => {
+          onChange={() => {
             const hidden = !state.hidden;
             setBusy(true);
             void save({ data: hidden })
@@ -249,10 +248,7 @@ export function LeaderboardPrivacyCard({ nameKey }: { nameKey: string }) {
               .catch(() => toast("Couldn't save that. Try again."))
               .finally(() => setBusy(false));
           }}
-          className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", state.hidden ? "bg-line" : "bg-up")}
-        >
-          <span className={cn("absolute top-0.5 size-5 rounded-full bg-bg shadow transition-[left]", state.hidden ? "left-0.5" : "left-[1.375rem]")} />
-        </button>
+        />
       </div>
     </section>
   );

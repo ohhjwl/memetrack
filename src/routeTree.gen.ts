@@ -20,6 +20,7 @@ import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 
@@ -78,6 +79,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiJupiterSplatRoute = ApiJupiterSplatRouteImport.update({
+  id: '/api/jupiter/$',
+  path: '/api/jupiter/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiShareImageIdRoute = ApiShareImageIdRouteImport.update({
   id: '/api/share-image/$id',
   path: '/api/share-image/$id',
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
 }
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
 }
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
 }
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -164,6 +174,7 @@ export interface FileRouteTypes {
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
   id:
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
   fileRoutesById: FileRoutesById
@@ -195,6 +207,7 @@ export interface RootRouteChildren {
   SIdRoute: typeof SIdRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
@@ -278,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/jupiter/$': {
+      id: '/api/jupiter/$'
+      path: '/api/jupiter/$'
+      fullPath: '/api/jupiter/$'
+      preLoaderRoute: typeof ApiJupiterSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/share-image/$id': {
       id: '/api/share-image/$id'
       path: '/api/share-image/$id'
@@ -307,6 +327,7 @@ const rootRouteChildren: RootRouteChildren = {
   SIdRoute: SIdRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }

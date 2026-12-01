@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
 import { LogoMark } from "@/components/logo";
 import { LegalLinks } from "@/components/legal";
+import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
 
 const BARS = [22, 38, 30, 58, 36, 72, 44, 86, 40, 64, 28, 90, 48, 76];
 
@@ -41,7 +42,7 @@ export function Landing() {
           <span className="rise d2 block text-white/75">without leaving.</span>
         </h1>
         <p className="rise d3 mx-auto mt-6 max-w-xl text-base leading-relaxed text-white/65 sm:text-lg">
-          Connect Phantom, Solflare, or Backpack. Add SOL to that wallet, then buy or sell a Solana coin on the ticket. You sign every swap. A 0.5% fee is taken in SOL. Paper trading stays free.
+          Connect Phantom, Solflare, or Backpack. Add SOL to that wallet, then buy or sell a Solana coin on the ticket. You sign every swap.{SWAP_FEE_BPS > 0 ? ` A ${SWAP_FEE_LABEL} fee is taken in SOL.` : ""} Paper trading stays free.
         </p>
         <div className="rise d4 mt-8 flex flex-wrap items-center justify-center gap-3">
           <SignedOut>

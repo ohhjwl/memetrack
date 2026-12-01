@@ -1,3 +1,6 @@
+import { withContrast } from "@/lib/a11y";
+import { setThemeColor } from "@/lib/pwa";
+
 export type Theme = {
   bg: string;
   panel: string;
@@ -248,9 +251,21 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
   },
 ];
 
+let lastTheme: Theme | null = null;
+
 export function applyTheme(theme: Theme) {
+  lastTheme = theme;
   const root = document.documentElement;
-  (Object.keys(theme) as (keyof Theme)[]).forEach((key) => {
-    root.style.setProperty(`--color-${key}`, theme[key]);
+  // "Higher contrast" (Settings > Display) lifts only the colours that fall short of WCAG AA.
+  const shown = root.dataset.contrast === "more" ? withContrast(theme) : theme;
+  (Object.keys(shown) as (keyof Theme)[]).forEach((key) => {
+    root.style.setProperty(`--color-${key}`, shown[key]);
   });
+  // Phone status bar and app switcher match the desk background.
+  setThemeColor(theme.bg);
+}
+
+/** Re-applies the current theme after a display preference changes. */
+export function reapplyTheme() {
+  if (lastTheme) applyTheme(lastTheme);
 }

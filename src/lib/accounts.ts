@@ -65,11 +65,20 @@ export const getMe = createServerFn({ method: "GET" })
       select id, name, email from "user" where id = ${context.userId} limit 1
     `;
     const user = users[0] ?? { id: context.userId, name: "Trader", email: "" };
-    const admins = await sql<{ n: number }>`select count(*)::int as n from profiles where role = 'admin'`;
-    const role = (admins[0]?.n ?? 0) === 0 ? "admin" : "member";
+    // "First account is admin" means the oldest account, not whoever loads the desk first while
+    // no admin profile exists (the old check let any later sign-up race the owner to admin).
     await sql`
       insert into profiles (user_id, handle, role)
-      values (${user.id}, ${slug(user.name, user.id)}, ${role})
+      values (
+        ${user.id},
+        ${slug(user.name, user.id)},
+        case
+          when not exists (select 1 from profiles where role = 'admin')
+            and ${user.id} = (select id from "user" order by "createdAt" asc, id asc limit 1)
+          then 'admin'
+          else 'member'
+        end
+      )
       on conflict (user_id) do nothing
     `;
     const rows = await sql<{
@@ -167,6 +176,13 @@ export const saveProfile = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const sql = await getSql();
+    if (!data.handle) return { ok: false as const, reason: "Pick a handle (letters, numbers, _)" };
+    // Handles are how people find and follow each other, so two accounts can't share one.
+    const taken = await sql<{ n: number }>`
+      select count(*)::int as n from profiles
+      where lower(handle) = lower(${data.handle}) and user_id <> ${context.userId}
+    `;
+    if ((taken[0]?.n ?? 0) > 0) return { ok: false as const, reason: "That handle is taken" };
     await sql`
       update profiles
       set handle = ${data.handle}, bio = ${data.bio}, location = ${data.location}, display_name = ${data.displayName}, avatar = ${data.avatar}

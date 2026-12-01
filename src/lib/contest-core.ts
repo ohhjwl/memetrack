@@ -1,0 +1,276 @@
+/**
+ * Weekly paper-trading contest rules. Pure functions only, so the browser, the
+ * server and `node --experimental-strip-types --test` can all use them.
+ */
+
+export const CONTEST_START_CASH = 10_000;
+/** Plan days for 1st, 2nd and 3rd place. */
+export const CONTEST_PRIZES = [14, 7, 3] as const;
+/** Closed trades needed in the week to win a prize. */
+export const CONTEST_MIN_SELLS = 3;
+/** The account must be this old when the week ends to win a prize. Stops throwaway accounts. */
+export const CONTEST_MIN_ACCOUNT_DAYS = 3;
+/** Standings kept for each finished week (prize winners are always kept). */
+export const CONTEST_RESULTS_KEPT = 10;
+/** Smallest contest buy. Matches the leaderboard ledger. */
+export const CONTEST_MIN_BUY = 5;
+
+const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
+
+function num(value: unknown) {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Monday 00:00 UTC of the week holding `time`, as YYYY-MM-DD. */
+export function weekOf(time: number) {
+  const day = Math.floor(time / DAY_MS);
+  // 1970-01-01 was a Thursday; shift so Monday is 0.
+  const monday = day - ((day + 3) % 7);
+  return new Date(monday * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function isWeekKey(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && weekOf(Date.parse(`${value}T00:00:00Z`)) === value;
+}
+
+export function weekStartMs(week: string) {
+  return Date.parse(`${week}T00:00:00Z`);
+}
+
+export function weekEndMs(week: string) {
+  return weekStartMs(week) + WEEK_MS;
+}
+
+export function previousWeek(week: string) {
+  return weekOf(weekStartMs(week) - DAY_MS);
+}
+
+/** "Dec 1 – Dec 7" for a week key. */
+export function weekLabel(week: string) {
+  const start = new Date(weekStartMs(week));
+  const end = new Date(weekEndMs(week) - DAY_MS);
+  const fmt = (date: Date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
+/** Plan days for a 1-based prize place, 0 past the last prize. */
+export function prizeFor(place: number) {
+  return CONTEST_PRIZES[place - 1] ?? 0;
+}
+
+/**
+ * How much of a buy the contest book takes. The contest book can be smaller
+ * than the main paper book (it starts over each week), so a buy is capped at
+ * the contest cash left. Returns 0 when it's too small to count.
+ */
+export function contestSpend(requested: number, cash: number) {
+  const spend = Math.min(num(requested), num(cash));
+  return spend >= CONTEST_MIN_BUY ? Math.round(spend * 100) / 100 : 0;
+}
+
+export type ContestEntry = {
+  userId: string;
+  /** Opaque public id, the same one the leaderboard uses. */
+  id: string;
+  name: string;
+  hidden: boolean;
+  /** Who the account belongs to, for one prize per person (lower-cased email with aliases folded). */
+  identity: string;
+  createdAt: number;
+  cash: number;
+  positions: { tokenId: string; qty: number; lastPrice: number }[];
+  trades: number;
+  sells: number;
+  wins: number;
+};
+
+export type ContestRow = {
+  rank: number;
+  id: string;
+  name: string;
+  pnl: number;
+  returnPct: number;
+  trades: number;
+  winRate: number | null;
+  me: boolean;
+  /** Plan days this place would win if the week ended now (0 when it wouldn't). */
+  prize: number;
+};
+
+export type Scored = {
+  entry: ContestEntry;
+  pnl: number;
+  returnPct: number;
+  winRate: number | null;
+};
+
+export function contestEquity(entry: Pick<ContestEntry, "cash" | "positions">, mark: (tokenId: string) => number) {
+  let value = 0;
+  for (const position of entry.positions) {
+    const px = mark(position.tokenId);
+    value += position.qty * (px > 0 ? px : position.lastPrice > 0 ? position.lastPrice : 0);
+  }
+  return entry.cash + value;
+}
+
+/** Everyone who traded this week, best first. Open positions are marked to market. */
+export function scoreContest(entries: ContestEntry[], mark: (tokenId: string) => number): Scored[] {
+  return entries
+    .filter((entry) => entry.trades > 0)
+    .map((entry) => {
+      const pnl = Math.round((contestEquity(entry, mark) - CONTEST_START_CASH) * 100) / 100;
+      return {
+        entry,
+        pnl,
+        returnPct: Math.round((pnl / CONTEST_START_CASH) * 1000) / 10,
+        winRate: entry.sells > 0 ? Math.round((entry.wins / entry.sells) * 100) : null,
+      };
+    })
+    .sort((a, b) => b.pnl - a.pnl || b.entry.sells - a.entry.sells || a.entry.id.localeCompare(b.entry.id));
+}
+
+export type Ineligible = "hidden" | "few_trades" | "no_profit" | "new_account" | "same_person";
+
+/**
+ * Why a trader can't take a prize, or null when they can. `weekEnd` is when
+ * the week closes; `taken` holds the identities that already won this week.
+ */
+export function prizeBlock(row: Scored, weekEnd: number, taken: Set<string>): Ineligible | null {
+  if (row.entry.hidden) return "hidden";
+  if (row.entry.sells < CONTEST_MIN_SELLS) return "few_trades";
+  if (!(row.pnl > 0)) return "no_profit";
+  if (!(row.entry.createdAt > 0) || weekEnd - row.entry.createdAt < CONTEST_MIN_ACCOUNT_DAYS * DAY_MS) return "new_account";
+  if (row.entry.identity && taken.has(row.entry.identity)) return "same_person";
+  return null;
+}
+
+/**
+ * Prize days per user id. Places go to the best eligible traders in order, so
+ * a hidden or too-new account in 1st hands 1st place to the next one down.
+ */
+export function awardPrizes(scored: Scored[], weekEnd: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const taken = new Set<string>();
+  for (const row of scored) {
+    if (out.size >= CONTEST_PRIZES.length) break;
+    if (prizeBlock(row, weekEnd, taken)) continue;
+    out.set(row.entry.userId, prizeFor(out.size + 1));
+    if (row.entry.identity) taken.add(row.entry.identity);
+  }
+  return out;
+}
+
+export type ContestMine = {
+  rank: number | null;
+  pnl: number;
+  returnPct: number;
+  trades: number;
+  sells: number;
+  hidden: boolean;
+  /** Why they wouldn't win a prize right now, if anything. */
+  block: Ineligible | null;
+};
+
+/** Public board for the live week. Hidden traders are left out of the rows but still see themselves in `mine`. */
+export function rankContest(
+  scored: Scored[],
+  weekEnd: number,
+  viewerId: string | null,
+  limit = 50,
+): { rows: ContestRow[]; mine: ContestMine | null; entrants: number } {
+  const prizes = awardPrizes(scored, weekEnd);
+  const visible = scored.filter((row) => !row.entry.hidden);
+  const rows: ContestRow[] = visible.slice(0, limit).map((row, index) => ({
+    rank: index + 1,
+    id: row.entry.id,
+    name: row.entry.name,
+    pnl: row.pnl,
+    returnPct: row.returnPct,
+    trades: row.entry.trades,
+    winRate: row.winRate,
+    me: row.entry.userId === viewerId,
+    prize: prizes.get(row.entry.userId) ?? 0,
+  }));
+  let mine: ContestMine | null = null;
+  if (viewerId) {
+    const own = scored.find((row) => row.entry.userId === viewerId);
+    if (own) {
+      const at = visible.findIndex((row) => row.entry.userId === viewerId);
+      const taken = new Set<string>();
+      for (const row of scored) {
+        if (row === own) break;
+        if (prizes.has(row.entry.userId) && row.entry.identity) taken.add(row.entry.identity);
+      }
+      mine = {
+        rank: at >= 0 ? at + 1 : null,
+        pnl: own.pnl,
+        returnPct: own.returnPct,
+        trades: own.entry.trades,
+        sells: own.entry.sells,
+        hidden: own.entry.hidden,
+        block: prizeBlock(own, weekEnd, taken),
+      };
+    }
+  }
+  return { rows, mine, entrants: scored.length };
+}
+
+/** Rows kept as history for a finished week: the top finishers and every prize winner. */
+export function resultsToKeep(scored: Scored[], prizes: Map<string, number>) {
+  return scored
+    .map((row, index) => ({ row, rank: index + 1, prize: prizes.get(row.entry.userId) ?? 0 }))
+    .filter((item) => item.rank <= CONTEST_RESULTS_KEPT || item.prize > 0);
+}
+
+export function blockMessage(block: Ineligible | null, sells: number) {
+  switch (block) {
+    case "hidden":
+      return "You're hidden from the leaderboard, so you can't win a prize. Turn it back on in Settings.";
+    case "few_trades": {
+      const left = Math.max(1, CONTEST_MIN_SELLS - sells);
+      return `Close ${left} more paper ${left === 1 ? "trade" : "trades"} this week to qualify for a prize.`;
+    }
+    case "no_profit":
+      return "Prizes go to traders who finish the week up.";
+    case "new_account":
+      return `Accounts need to be ${CONTEST_MIN_ACCOUNT_DAYS} days old by the end of the week to win a prize.`;
+    case "same_person":
+      return "Another of your accounts is already in a prize place.";
+    default:
+      return "";
+  }
+}
+
+export type ContestWinner = { place: number; id: string; name: string; pnl: number; returnPct: number; prize: number; me: boolean };
+export type ContestWeek = { week: string; entrants: number; winners: ContestWinner[] };
+
+export type Contest = {
+  week: string;
+  endsAt: number;
+  prizes: readonly number[];
+  minSells: number;
+  rows: ContestRow[];
+  mine: ContestMine | null;
+  entrants: number;
+  /** Finished weeks, newest first. */
+  history: ContestWeek[];
+  /** The viewer's prize from the last finished week, if they won one. */
+  myLastWin: { week: string; place: number; prize: number; appliedAs: string } | null;
+  updatedAt: number;
+};
+
+export function placeLabel(place: number) {
+  return place === 1 ? "1st" : place === 2 ? "2nd" : place === 3 ? "3rd" : `${place}th`;
+}
+
+export function timeLeft(ms: number) {
+  if (ms <= 0) return "ending now";
+  const minutes = Math.floor(ms / 60_000);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  if (days > 0) return `${days}d ${hours}h left`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m left`;
+  return `${Math.max(1, minutes)}m left`;
+}

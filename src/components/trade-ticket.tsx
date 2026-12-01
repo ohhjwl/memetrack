@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import type { Token } from "@/lib/market";
 import type { Safety } from "@/lib/paper";
 import { cn, money, price } from "@/lib/utils";
-import { feeAccountStatus } from "@/lib/jupiter";
+import { feeAccountStatus, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL } from "@/lib/jupiter";
+import { OrderForm, type OrderMode, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
 
 const DOLLAR_PRESETS = [10, 100, 500, 1000];
 const SOL_PRESETS = [0.01, 0.1, 1, 10];
@@ -26,6 +27,7 @@ export function TradeTicket({
   slippageBps = 150,
   onSlippage,
   seedSol,
+  orders,
 }: {
   token: Token;
   venueLabel: string;
@@ -61,7 +63,13 @@ export function TradeTicket({
   slippageBps?: number;
   onSlippage?: (bps: number) => void;
   seedSol?: number | null;
+  orders?: {
+    signedIn: boolean;
+    onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
+    onWallet: (input: WalletOrderInput) => Promise<boolean>;
+  };
 }) {
+  const [mode, setMode] = useState<OrderMode>("market");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [localQuick, setLocalQuick] = useState(false);
@@ -87,7 +95,7 @@ export function TradeTicket({
 
   const walletFill = fill === "wallet" && token.chain === "solana";
   const walletLive = walletFill && Boolean(live?.connected);
-  // Whether real swaps will carry the 0.5% fee. Null while unknown; the label only changes when
+  // Whether real swaps will carry the platform fee. Null while unknown; the label only changes when
   // the fee account is known to be missing, so the trader is never told a fee is taken when it is not.
   const [feeOn, setFeeOn] = useState<boolean | null>(null);
   useEffect(() => {
@@ -207,15 +215,17 @@ export function TradeTicket({
       </div>
       <div className="flex items-center gap-2">
         <div className="grid h-11 flex-1 grid-cols-2 rounded-xl border border-line bg-raise p-1">
-          <button type="button" onClick={() => { setSide("buy"); setAmount(""); }} className={cn("rounded-lg text-sm font-semibold", side === "buy" ? "bg-up text-bg shadow-sm" : "text-muted hover:text-fg")}>
+          <button type="button" aria-pressed={side === "buy"} onClick={() => { setSide("buy"); setAmount(""); }} className={cn("rounded-lg text-sm font-semibold", side === "buy" ? "bg-up text-bg shadow-sm" : "text-muted hover:text-fg")}>
             Buy
           </button>
-          <button type="button" onClick={() => { setSide("sell"); setAmount(""); }} className={cn("rounded-lg text-sm font-semibold", side === "sell" ? "bg-down text-fg shadow-sm" : "text-muted hover:text-fg")}>
+          <button type="button" aria-pressed={side === "sell"} onClick={() => { setSide("sell"); setAmount(""); }} className={cn("rounded-lg text-sm font-semibold", side === "sell" ? "bg-down text-bg shadow-sm" : "text-muted hover:text-fg")}>
             Sell
           </button>
         </div>
         <button
           type="button"
+          aria-pressed={quickOn}
+          title="Size chips trade immediately"
           onClick={() => setQuick(!quickOn)}
           className={cn("h-11 rounded-xl border px-3 text-xs font-semibold", quickOn ? "border-up bg-up text-bg" : "border-line bg-raise text-muted hover:text-fg")}
         >
@@ -224,24 +234,59 @@ export function TradeTicket({
         <button
           type="button"
           aria-label="Order settings"
+          aria-expanded={gear}
           onClick={() => setGear((open) => !open)}
           className={cn("grid size-11 place-items-center rounded-xl border", gear ? "border-fg bg-fg text-bg" : "border-line bg-raise text-muted hover:text-fg")}
         >
-          <Settings className="size-4" />
+          <Settings aria-hidden className="size-4" />
         </button>
       </div>
 
       {token.chain === "solana" ? (
         <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-line p-1">
-          <button type="button" onClick={() => setFill("wallet")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "wallet" ? "bg-pay text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
+          <button type="button" aria-pressed={fill === "wallet"} onClick={() => setFill("wallet")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "wallet" ? "bg-pay text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
             Wallet
           </button>
-          <button type="button" onClick={() => setFill("paper")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "paper" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
+          <button type="button" aria-pressed={fill === "paper"} onClick={() => setFill("paper")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "paper" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
             Paper
           </button>
         </div>
       ) : null}
 
+      {orders ? (
+        <div role="tablist" aria-label="Order type" className="mt-2 flex gap-1">
+          {(["market", "limit", "stop"] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={mode === item}
+              onClick={() => setMode(item)}
+              className={cn(
+                "h-8 flex-1 rounded-lg text-xs font-semibold",
+                mode === item ? "bg-chip text-fg ring-1 ring-inset ring-faint/40" : "text-muted hover:bg-raise hover:text-fg",
+              )}
+            >
+              {item === "market" ? "Market" : item === "limit" ? (side === "sell" ? "Take profit" : "Limit") : side === "sell" ? "Stop loss" : "Breakout"}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {orders && mode !== "market" ? (
+        <OrderForm
+          token={token}
+          side={side}
+          kind={mode}
+          fill={walletFill ? "wallet" : "paper"}
+          signedIn={orders.signedIn}
+          paper={paper ? { on: paper.on, cash: paper.cash, qty: paper.qty } : undefined}
+          wallet={live ? { connected: live.connected, sol: live.sol, solUsd: live.solUsd, holding: live.holding, onConnect: live.onConnect } : undefined}
+          onPaper={orders.onPaper}
+          onWallet={orders.onWallet}
+        />
+      ) : (
+      <>
       <label className="mt-2 flex items-center rounded-2xl border border-line bg-raise px-4 py-4 focus-within:border-faint">
         {walletSell || walletBuy ? null : <span className="text-3xl font-medium tabular-nums text-faint">$</span>}
         <input
@@ -321,8 +366,8 @@ export function TradeTicket({
         onClick={confirm}
         disabled={live?.busy || (!(walletFill && !live?.connected) && !(spend > 0 || (walletBuy && raw > 0) || (walletSell && raw > 0)))}
         className={cn(
-          "mt-3 h-12 w-full rounded-xl text-[15px] font-semibold shadow-sm hover:brightness-105 disabled:opacity-40",
-          side === "sell" && !(walletFill && !live?.connected) ? "bg-down text-fg" : "bg-pay text-bg",
+          "mt-3 h-12 w-full rounded-xl text-[0.9375rem] font-semibold shadow-sm hover:brightness-105 disabled:opacity-40",
+          side === "sell" && !(walletFill && !live?.connected) ? "bg-down text-bg" : "bg-pay text-bg",
         )}
       >
         {quickOn && live?.connected ? `Quick ${action.toLowerCase()}` : action}
@@ -330,7 +375,7 @@ export function TradeTicket({
       <p className="mt-2 text-center text-xs leading-relaxed text-faint">
         {walletFill
           ? live?.connected
-            ? `${(slippageBps / 100).toFixed(slippageBps % 100 === 0 ? 0 : 1)}% slippage · ${feeOn === false ? "no platform fee" : "0.5% fee in SOL"} · ${live.sol.toFixed(3)} SOL`
+            ? `${(slippageBps / 100).toFixed(slippageBps % 100 === 0 ? 0 : 1)}% slippage · ${feeOn === false || PLATFORM_FEE_BPS <= 0 ? "no platform fee" : `${PLATFORM_FEE_LABEL} fee in SOL`} · ${live.sol.toFixed(3)} SOL`
             : "Connect a wallet to buy and sell this coin here."
           : paper?.on
             ? `Paper cash ${money(paper.cash)}. Nothing is charged.`
@@ -340,6 +385,8 @@ export function TradeTicket({
       {paper?.safety && paper.safety.reasons.length > 0 && !walletFill ? (
         <p className="mt-1 text-center text-xs text-muted">{paper.safety.reasons.join(" · ")}. Buy is still open.</p>
       ) : null}
+      </>
+      )}
 
       {gear ? (
         <div className="mt-3 space-y-2.5 rounded-2xl border border-line bg-raise p-3">
@@ -349,6 +396,7 @@ export function TradeTicket({
               <button
                 key={bps}
                 type="button"
+                aria-pressed={slippageBps === bps}
                 onClick={() => onSlippage?.(bps)}
                 className={cn("h-8 rounded-lg text-xs font-semibold tabular-nums", slippageBps === bps ? "bg-fg text-bg" : "bg-panel text-muted hover:text-fg")}
               >
@@ -361,16 +409,6 @@ export function TradeTicket({
               <button type="button" onClick={paper.onCard} className="h-9 rounded-xl bg-panel px-3 text-xs font-medium hover:bg-chip">
                 PnL card
               </button>
-              {[50, 100].map((tp) => (
-                <button key={tp} type="button" onClick={() => paper.onStops(paper.tp === tp ? null : tp, paper.sl)} className={cn("h-8 rounded-lg px-2.5 text-xs font-medium", paper.tp === tp ? "bg-up text-bg" : "bg-panel text-muted hover:text-fg")}>
-                  TP +{tp}%
-                </button>
-              ))}
-              {[20, 35].map((sl) => (
-                <button key={sl} type="button" onClick={() => paper.onStops(paper.tp, paper.sl === sl ? null : sl)} className={cn("h-8 rounded-lg px-2.5 text-xs font-medium", paper.sl === sl ? "bg-down text-fg" : "bg-panel text-muted hover:text-fg")}>
-                  SL -{sl}%
-                </button>
-              ))}
             </div>
           ) : null}
           <form

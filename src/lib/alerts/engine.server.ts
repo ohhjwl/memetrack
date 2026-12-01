@@ -300,17 +300,51 @@ export async function syncTelegramLinks(): Promise<void> {
 
 // ---------------------------------------------------------------- the run
 
-export type RunReport = { users: number; coins: number; sent: number; skipped?: string };
+export type RunReport = { users: number; coins: number; sent: number; wallets?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
+
+/** Fill paper orders whose trigger crossed, and tell their owners (push / Telegram, if on). */
+async function runOrders(): Promise<RunReport["orders"]> {
+  const sql = await getSql();
+  const { runPaperOrders } = await import("@/lib/paper-orders.server");
+  const { orderLabel } = await import("@/lib/orders-core");
+  const report = await runPaperOrders(sql);
+  if (report.filled.length) {
+    const users = [...new Set(report.filled.map((fill) => fill.userId))];
+    const prefs = await sql<PrefRow>`
+      select user_id, push_on, tg_on, tg_chat_id, watch, move_on, move_pct, move_window, grad_on, grad_pct, grad_scope
+      from alert_prefs where user_id = any(${users})
+    `;
+    const byUser = new Map(prefs.map((pref) => [pref.user_id, pref]));
+    for (const { userId, order } of report.filled) {
+      const pref = byUser.get(userId);
+      if (!pref || !(await claim(userId, `order:${order.id}`))) continue;
+      const pnlText = order.side === "sell" && order.fillPnl != null ? ` · P&L ${order.fillPnl >= 0 ? "+" : "-"}$${Math.abs(order.fillPnl).toFixed(2)}` : "";
+      await deliver(userId, pref, {
+        title: `Paper ${orderLabel(order).toLowerCase()} filled: ${order.symbol}`,
+        body: `${order.side === "buy" ? "Bought" : "Sold"} $${(order.fillUsd ?? 0).toFixed(2)} at ${priceText(order.fillPrice ?? 0)}${pnlText}`,
+        tokenId: order.tokenId,
+      }).catch((err) => console.error("[orders] notify failed", err));
+    }
+  }
+  return { checked: report.checked, filled: report.filled.length, failed: report.failed };
+}
 
 export async function runAlerts(now = Date.now()): Promise<RunReport> {
   const sql = await getSql();
+  // Orders run first and on their own: they trade even for people with alerts off.
+  const orders = await runOrders().catch((err) => {
+    console.error("[orders] run failed", err);
+    return undefined;
+  });
   await syncTelegramLinks().catch((err) => console.error("[alerts] telegram link sync failed", err));
 
   const prefs = await sql<PrefRow>`
-    select user_id, push_on, tg_on, tg_chat_id, watch, move_on, move_pct, move_window, grad_on, grad_pct, grad_scope
-    from alert_prefs where push_on = true or (tg_on = true and tg_chat_id is not null)
+    select p.user_id, p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct,
+      p.move_window, p.grad_on, p.grad_pct, p.grad_scope
+    from alert_prefs p left join watchlists w on w.user_id = p.user_id
+    where p.push_on = true or (p.tg_on = true and p.tg_chat_id is not null)
   `;
-  if (prefs.length === 0) return { users: 0, coins: 0, sent: 0, skipped: "nobody has alerts on" };
+  if (prefs.length === 0) return { users: 0, coins: 0, sent: 0, skipped: "nobody has alerts on", orders };
 
   const targets = await sql<TargetRow>`
     select t.id, t.user_id, t.token_id, t.symbol, t.metric, t.target, t.above
@@ -404,11 +438,28 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
     });
   }
 
+  // Followed wallets that just bought something.
+  let wallets = 0;
+  try {
+    const { runWalletAlerts } = await import("./wallets.server");
+    const report = await runWalletAlerts(
+      prefs.map((pref) => pref.user_id),
+      (userId, key, message) => {
+        const pref = byUser.get(userId);
+        return pref ? send(pref, key, message) : Promise.resolve(false);
+      },
+      now,
+    );
+    wallets = report.wallets;
+  } catch (err) {
+    console.error("[alerts] wallet alerts failed", err);
+  }
+
   // Keep the log small: move keys only matter for one window, the rest for a month.
   await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
   await sql`delete from alert_log where key like 'move:%' and sent_at < now() - interval '2 days'`;
 
-  return { users: prefs.length, coins: quotes.size + bonding.length, sent };
+  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets };
 }
 
 function windowLabel(window: MoveWindow) {

@@ -104,6 +104,16 @@ async function ensureAccount(sql: Sql, userId: string) {
   await sql`insert into paper_accounts (user_id, cash) values (${userId}, ${BOARD_START_CASH}) on conflict (user_id) do nothing`;
 }
 
+/** Copy an accepted fill into this week's contest book. A contest problem never fails the fill. */
+async function mirrorToContest(sql: Sql, userId: string, fill: import("@/lib/contest.server").ContestFill) {
+  try {
+    const { recordContestFill } = await import("@/lib/contest.server");
+    await recordContestFill(sql, userId, fill);
+  } catch (err) {
+    console.error("[contest] mirror failed", err);
+  }
+}
+
 export type SyncResult = { accepted: string[]; skipped: { id: string; reason: string }[] };
 
 /**
@@ -147,91 +157,96 @@ export async function applyFills(sql: Sql, userId: string, fills: SyncFill[]): P
       result.skipped.push({ id: fill.id, reason: "no price" });
       continue;
     }
-    if (fill.side === "buy") {
-      const spend = fill.usd;
-      if (!(spend >= 5)) {
-        result.skipped.push({ id: fill.id, reason: "under $5" });
-        continue;
-      }
-      const qty = spend / price;
-      // Claim the fill id first so a duplicate request can't debit twice.
-      const claimed = await sql<{ id: number }>`
-        insert into paper_trades (user_id, client_id, side, token_id, chain, address, symbol, price, qty, usd, pnl, source)
-        values (${userId}, ${fill.id}, 'buy', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, ${qty}, ${spend}, 0, ${fill.source})
-        on conflict (user_id, client_id) do nothing
-        returning id
-      `;
-      if (!claimed.length) {
-        result.accepted.push(fill.id);
-        continue;
-      }
-      const debited = await sql<{ cash: number }>`
-        update paper_accounts set cash = cash - ${spend}, updated_at = now()
-        where user_id = ${userId} and cash >= ${spend - 0.001}
-        returning cash
-      `;
-      if (!debited.length) {
-        await sql`delete from paper_trades where id = ${claimed[0].id}`;
-        result.skipped.push({ id: fill.id, reason: "not enough cash" });
-        continue;
-      }
-      await sql`
-        insert into paper_positions (user_id, token_id, chain, address, symbol, qty, cost, last_price)
-        values (${userId}, ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${qty}, ${spend}, ${price})
-        on conflict (user_id, token_id) do update
-          set qty = paper_positions.qty + excluded.qty,
-              cost = paper_positions.cost + excluded.cost,
-              last_price = excluded.last_price
-      `;
-      result.accepted.push(fill.id);
-      continue;
-    }
-
-    const held = await sql<{ qty: number; cost: number }>`
-      select qty, cost from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}
-    `;
-    const position = held[0];
-    if (!position || !(num(position.qty) > 0)) {
-      // Bought before the server ledger existed, or on another device.
-      result.skipped.push({ id: fill.id, reason: "no server position" });
-      continue;
-    }
-    const part = fill.fraction >= 0.999 ? 1 : fill.fraction;
-    if (!(part > 0)) {
-      result.skipped.push({ id: fill.id, reason: "empty sell" });
-      continue;
-    }
-    const qty = num(position.qty) * part;
-    const cost = num(position.cost) * part;
-    const proceeds = qty * price;
-    const pnl = proceeds - cost;
-    const claimed = await sql<{ id: number }>`
-      insert into paper_trades (user_id, client_id, side, token_id, chain, address, symbol, price, qty, usd, pnl, source)
-      values (${userId}, ${fill.id}, 'sell', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, ${qty}, ${proceeds}, ${pnl}, ${fill.source})
-      on conflict (user_id, client_id) do nothing
-      returning id
-    `;
-    if (!claimed.length) {
-      result.accepted.push(fill.id);
-      continue;
-    }
-    if (part === 1) {
-      await sql`delete from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}`;
-    } else {
-      await sql`
-        update paper_positions set qty = qty - ${qty}, cost = cost - ${cost}, last_price = ${price}
-        where user_id = ${userId} and token_id = ${fill.tokenId}
-      `;
-    }
-    await sql`update paper_accounts set cash = cash + ${proceeds}, updated_at = now() where user_id = ${userId}`;
-    result.accepted.push(fill.id);
+    const done = await applyPricedFill(sql, userId, fill, price);
+    if (done.ok) result.accepted.push(fill.id);
+    else result.skipped.push({ id: fill.id, reason: done.reason });
   }
   cache.boards.clear();
   return result;
 }
 
+export type PricedFill =
+  | { ok: true; duplicate: boolean; qty: number; usd: number; pnl: number }
+  | { ok: false; reason: string };
+
+/**
+ * Apply one paper fill at a price the server got itself. Used for browser fills
+ * (after re-pricing) and for server-side order fills. The fill id is claimed
+ * first, so the same id can never debit or credit twice.
+ */
+export async function applyPricedFill(sql: Sql, userId: string, fill: SyncFill, price: number): Promise<PricedFill> {
+  if (!(price > 0)) return { ok: false, reason: "no price" };
+  await ensureAccount(sql, userId);
+  if (fill.side === "buy") {
+    const spend = fill.usd;
+    if (!(spend >= 5)) return { ok: false, reason: "under $5" };
+    const qty = spend / price;
+    const claimed = await sql<{ id: number }>`
+      insert into paper_trades (user_id, client_id, side, token_id, chain, address, symbol, price, qty, usd, pnl, source)
+      values (${userId}, ${fill.id}, 'buy', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, ${qty}, ${spend}, 0, ${fill.source})
+      on conflict (user_id, client_id) do nothing
+      returning id
+    `;
+    if (!claimed.length) return { ok: true, duplicate: true, qty: 0, usd: 0, pnl: 0 };
+    const debited = await sql<{ cash: number }>`
+      update paper_accounts set cash = cash - ${spend}, updated_at = now()
+      where user_id = ${userId} and cash >= ${spend - 0.001}
+      returning cash
+    `;
+    if (!debited.length) {
+      await sql`delete from paper_trades where id = ${claimed[0].id}`;
+      return { ok: false, reason: "not enough cash" };
+    }
+    await sql`
+      insert into paper_positions (user_id, token_id, chain, address, symbol, qty, cost, last_price)
+      values (${userId}, ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${qty}, ${spend}, ${price})
+      on conflict (user_id, token_id) do update
+        set qty = paper_positions.qty + excluded.qty,
+            cost = paper_positions.cost + excluded.cost,
+            last_price = excluded.last_price
+    `;
+    await mirrorToContest(sql, userId, { side: "buy", tokenId: fill.tokenId, price, usd: spend });
+    cache.boards.clear();
+    return { ok: true, duplicate: false, qty, usd: spend, pnl: 0 };
+  }
+
+  const held = await sql<{ qty: number; cost: number }>`
+    select qty, cost from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}
+  `;
+  const position = held[0];
+  // Bought before the server ledger existed, or on another device.
+  if (!position || !(num(position.qty) > 0)) return { ok: false, reason: "no server position" };
+  const part = fill.fraction >= 0.999 ? 1 : fill.fraction;
+  if (!(part > 0)) return { ok: false, reason: "empty sell" };
+  const qty = num(position.qty) * part;
+  const cost = num(position.cost) * part;
+  const proceeds = qty * price;
+  const pnl = proceeds - cost;
+  const claimed = await sql<{ id: number }>`
+    insert into paper_trades (user_id, client_id, side, token_id, chain, address, symbol, price, qty, usd, pnl, source)
+    values (${userId}, ${fill.id}, 'sell', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, ${qty}, ${proceeds}, ${pnl}, ${fill.source})
+    on conflict (user_id, client_id) do nothing
+    returning id
+  `;
+  if (!claimed.length) return { ok: true, duplicate: true, qty: 0, usd: 0, pnl: 0 };
+  if (part === 1) {
+    await sql`delete from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}`;
+  } else {
+    await sql`
+      update paper_positions set qty = qty - ${qty}, cost = cost - ${cost}, last_price = ${price}
+      where user_id = ${userId} and token_id = ${fill.tokenId}
+    `;
+  }
+  await sql`update paper_accounts set cash = cash + ${proceeds}, updated_at = now() where user_id = ${userId}`;
+  await mirrorToContest(sql, userId, { side: "sell", tokenId: fill.tokenId, price, fraction: part });
+  cache.boards.clear();
+  return { ok: true, duplicate: false, qty, usd: proceeds, pnl };
+}
+
 export async function resetLedger(sql: Sql, userId: string) {
   await sql`delete from paper_positions where user_id = ${userId}`;
+  // Open orders belong to the old account.
+  await sql`update paper_orders set status = 'cancelled', reason = 'paper account reset', updated_at = now() where user_id = ${userId} and status = 'open'`;
   await sql`delete from paper_trades where user_id = ${userId}`;
   await sql`
     insert into paper_accounts (user_id, cash, started_at, updated_at) values (${userId}, ${BOARD_START_CASH}, now(), now())

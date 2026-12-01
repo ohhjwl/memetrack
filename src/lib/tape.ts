@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 
 export type Snap = {
   address: string;
@@ -40,7 +41,7 @@ function num(value: unknown) {
 export const loadSnaps = createServerFn({ method: "POST" })
   .validator((input: { addresses?: string[] }) => {
     const addresses = [...new Set((input?.addresses ?? []).map((item) => String(item).trim()))]
-      .filter((item) => item.length >= 20 && item.length <= 80)
+      .filter((item) => SAFE_ID.test(item))
       .slice(0, 8);
     if (!addresses.length) throw new Error("No tokens");
     return { addresses };
@@ -85,6 +86,6 @@ export const loadSnaps = createServerFn({ method: "POST" })
       if (!prev || row.liquidity > prev.liquidity) best.set(address, row);
     }
     const rows = [...best.values()];
-    cache.set(key, { at: Date.now(), rows });
+    cacheSet(cache, key, { at: Date.now(), rows });
     return { ok: true as const, rows };
   });

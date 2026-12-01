@@ -1,10 +1,29 @@
-MemeTrack release — deploy to Vercel (memetrack.lol)
+MemeTrack release v3 — deploy to Vercel (memetrack.lol)
 
-This build has: original colours and home page (polish-v2), the Rising M logo,
-the fixed 0.5% swap fee, card + SOL/USDC plan payments, the real paper-trading
-leaderboard, phone/Telegram alerts, coin safety scores, and (new in v2)
-Terms/Privacy/Risk pages, invite-a-friend referrals, share cards for X, and
-an admin Revenue tab. No Sentry and no email in this build.
+This build is release-v2 (original colours and home page, Rising M logo, card +
+SOL/USDC plans, real paper leaderboard, phone/Telegram alerts, safety scores,
+Terms/Privacy/Risk, referrals, share cards, admin Revenue tab) plus all twelve
+v3 pieces in one build:
+
+  - Grok fixes: security (no grok.com script, email/password sign-in only,
+    admin = oldest account, unique handles, frame/sniff headers) and bug fixes
+    (positions no longer vanish, exact realized P&L, swaps followed to confirmed)
+  - Swap fee: 0.5% collected and checked; rate set by VITE_SWAP_FEE_BPS
+  - Charts: MC/price axis, your buys/sells as markers, entry lines with live
+    P&L, a live MC line, and dashed lines for every open order
+  - Orders: limit buy, take profit, stop loss and breakout (paper on the
+    server; wallet limit/TP on Jupiter Trigger; wallet stops watched by the desk)
+  - Wallets: add, rename and delete wallets, saved to your account (one
+    Wallets manager in the header dialog and in Settings > Wallets)
+  - Wallet tracker: follow wallets and get "<wallet> bought <coin>" alerts
+  - Launch feed (Launches tab) and an always-refreshing Callouts feed
+  - Settings in tabs, text size / higher contrast / reduce motion, keyboard
+    and screen-reader fixes
+  - Installable phone app: bottom tab bar, install banner, splash screens
+  - Starred coins synced to your account
+  - Weekly paper-trading contests with plan-day prizes
+
+No Sentry and no email in this build.
 
 Never paste keys or secrets into a chat. Type them only into Vercel.
 
@@ -14,6 +33,12 @@ Never paste keys or secrets into a chat. Type them only into Vercel.
    Production. Add or check each one, then redeploy (step 2).
 ------------------------------------------------------------------------------
 
+NEW in v3 (both optional):
+  VITE_SWAP_FEE_BPS         fee in basis points. Leave unset for 0.5%.
+  JUPITER_API_KEY           free key from portal.jup.ag. Recommended. Sensitive
+  Nothing else is new. No new env var is needed for orders, wallets, the
+  tracker, contests, the launch feed, callouts or the app install.
+
 Already set from before (leave as they are):
   DATABASE_URL              Neon string starting postgresql://        Sensitive
   BETTER_AUTH_SECRET        random 32+ characters                     Sensitive
@@ -22,10 +47,21 @@ Already set from before (leave as they are):
 
 Swap fee (0.5% on real wallet swaps):
   VITE_JUPITER_FEE_WALLET   YOUR Solana wallet address (public, not a secret)
+     Tick Production AND Preview so test deploys charge the fee too.
      There is no built-in address any more. If this is empty, swaps run with
      no fee. IMPORTANT: if Vercel still has VITE_JUPITER_FEE_ACCOUNT set to
      2dn92eAZ… and that wallet is not yours, delete it. The old name is still
      read, so it would keep sending fees there.
+     After deploying, sign in as admin → Admin desk → Accounts → "Swap fee".
+     It must say "Collecting". If it says "Not collecting", press
+     "Open fee account" once (about 0.002 SOL, any wallet can pay). Jupiter
+     can only pay the fee into that wrapped SOL account, never the wallet.
+  VITE_SWAP_FEE_BPS         optional. Fee in basis points: 50 = 0.5% (default),
+                            25 = 0.25%, 0 = no fee. Capped at 200 (2%).
+  JUPITER_API_KEY           optional but recommended. Free key from
+                            portal.jup.ag. Swaps then go through the site's
+                            own relay with the key, which keeps working if
+                            Jupiter retires its keyless hosts.        Sensitive
 
 Plan payments (card):
   STRIPE_SECRET_KEY         Stripe → Developers → API keys → Secret key  Sensitive
@@ -53,7 +89,9 @@ Alerts (phone push + Telegram):
   TELEGRAM_BOT_USERNAME     optional, bot name without @
 
 Optional extras:
-  VITE_JUPITER_API_BASE     other Jupiter host (default lite-api.jup.ag, then api.jup.ag)
+  VITE_JUPITER_API_BASE     other Jupiter host (default: the site relay if
+                            JUPITER_API_KEY is set, then lite-api.jup.ag,
+                            then api.jup.ag)
   XAI_API_KEY               turns on "mentions on X" on the coin page  Sensitive
 
 VITE_ keys are baked in at build time, so change them only with a redeploy.
@@ -61,27 +99,35 @@ VITE_ keys are baked in at build time, so change them only with a redeploy.
 ------------------------------------------------------------------------------
 2. UPLOAD
 ------------------------------------------------------------------------------
-Do not drop the .zip on Vercel. It rejects zips.
+Your Vercel project is not linked to GitHub yet, so pushing to GitHub does not
+deploy. Use one of these:
 
-1. Unzip memetrack-release-v2.zip. You get a folder named memetrack.
-2. Open it once and check package.json is inside.
-3. Upload it to the existing memetrack project (not a new one), so the env
-   vars and the memetrack.lol domain stay attached. From a terminal:
-     cd memetrack
-     npx vercel --prod
-   and pick the existing memetrack project when asked.
-   (Dragging the folder onto vercel.com/new also works, but it makes a NEW
-   project: you then re-add every env var and move the memetrack.lol domain
-   to it under Settings → Domains.)
-4. The build applies the new database tables on its own (migrations 0006
-   payments, 0007 paper leaderboard, 0008 alerts, 0009 referrals). Watch the build log for
-   "[migrate] applied".
+  A. From a terminal (keeps your env vars and the memetrack.lol domain):
+       1. Unzip memetrack-release-v3.zip. You get a folder named memetrack.
+       2. cd memetrack
+       3. npx vercel --prod
+          and pick the existing memetrack project when asked.
+
+  B. Or link GitHub once, then every push deploys by itself:
+       Vercel → memetrack project → Settings → Git → Connect Git Repository
+       → ohhjwl/memetrack, production branch main. Then press Redeploy (or
+       push any commit). This is the easiest from now on.
+
+  Do not drop the .zip on Vercel. It rejects zips. Dragging the folder onto
+  vercel.com/new makes a NEW project: you then re-add every env var and move
+  the memetrack.lol domain to it under Settings → Domains.
+
+The build adds the new database tables on its own. New in v3:
+  0010 orders, 0011 saved wallets, 0012 wallet follows, 0013 watchlists,
+  0014 weekly contests.
+Watch the build log for "[migrate] applied".
 
 ------------------------------------------------------------------------------
-3. ALERTS SCHEDULER (works on the free Hobby plan)
+3. SCHEDULER (works on the free Hobby plan) — needed more than before
 ------------------------------------------------------------------------------
-Alerts are only checked when /api/alerts/run is called. Vercel Hobby only
-allows daily crons, so this build ships with no Vercel cron.
+/api/alerts/run now does four jobs: price/MC alerts, paper orders (limit,
+stop loss, take profit fill with the desk closed), followed-wallet buy alerts,
+and settling the weekly contest. It only runs when something calls it.
 
   Free: make a free job at cron-job.org that calls, every 1 minute:
     https://www.memetrack.lol/api/alerts/run?key=YOUR_CRON_SECRET
@@ -91,37 +137,41 @@ allows daily crons, so this build ships with no Vercel cron.
   Vercel sends CRON_SECRET for you. Do NOT add this on Hobby: the deploy fails.
 
 ------------------------------------------------------------------------------
-4. AFTER IT IS READY
+4. AFTER IT IS READY (about 10 minutes of checks)
 ------------------------------------------------------------------------------
 Use https://www.memetrack.lol (a ….vercel.app link fails login).
 
-1. Sign in as admin → Admin desk → "Swap fee" card. If it says
-   "Not collecting", connect any wallet with a little SOL and press
-   "Open fee account" once (about 0.002 SOL).
-2. Pricing page: the card and/or SOL/USDC buttons show for what you set up.
-   Try one Stripe test payment if you used sk_test_ keys.
-3. Settings → "Phone and Telegram alerts": turn on push on your phone.
-   On iPhone, push works only after Add to Home Screen.
-4. Make one paper trade and check you show on the Traders board.
-5. Portfolio → Share: check the card, then paste your /s/... link into a
-   new post on X. The big image card shows in the post preview.
-   No new env vars or tables are needed.
-6. Settings → "Invite friends": copy your /r/... link and open it in a
-   private window to check it lands on sign-up.
-7. Admin desk → Revenue tab: sign-ups, plans and revenue show.
-8. Footer → Terms / Privacy / Risk open.
+ 1. Admin desk → Accounts → "Swap fee" must say "Collecting". If it says
+    "Not collecting", connect any wallet with a little SOL and press
+    "Open fee account" once (about 0.002 SOL).
+ 2. Wallets (header chip): connect Phantom or paste an address, rename it,
+    delete it (Undo shows). Sign in on your phone: the same list is there.
+ 3. Open a coin → Paper → Buy $100. The chart shows a B marker and an amber
+    entry line with live P&L.
+ 4. Same coin → Sell → "Take profit": place one above the price. It shows in
+    the Orders list and as a dashed line on the chart.
+ 5. Star a coin, then check it is starred on your phone too.
+ 6. Wallets view (tracker): follow any busy wallet. With alerts on, you get
+    a note when it buys.
+ 7. Contest (header): you appear after your first paper trade this week.
+ 8. Launches tab and the Callouts panel update on their own.
+ 9. Settings → Display: try Text size Large and Higher contrast.
+10. Phone: open memetrack.lol in Safari → Share → Add to Home Screen. It opens
+    full screen with the bottom tab bar.
+11. Pricing page, Traders board, Share card, Invite link and the Revenue tab
+    work as before.
 
 ------------------------------------------------------------------------------
 5. CLEAN-UP AND BEFORE GOING LIVE
 ------------------------------------------------------------------------------
 Sentry and Resend email are NOT in this build. If you added any of these in
-Vercel, they do nothing now and you can delete them:
+Vercel, they do nothing and you can delete them:
   VITE_SENTRY_DSN, SENTRY_DSN, SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT,
   VITE_VERCEL_ANALYTICS, RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
   EMAIL_SITE_URL
 
-The Terms/Privacy/Risk pages are drafts, not legal advice. Fill in the
-three values at the top of src/components/legal.tsx and redeploy:
-  OPERATOR       your legal name or company
-  GOVERNING_LAW  your country/state
-  CONTACT_EMAIL  a support email you check (empty = links to Instagram)
+Sign-in is email and password only. Google/X buttons went through Grok's
+login server and are gone for good.
+
+Legal pages still have placeholders to fill before you take real money:
+OPERATOR, GOVERNING_LAW and CONTACT_EMAIL in src/components/legal.tsx.

@@ -40,7 +40,7 @@ export function SafetyBreakdown({ safety, loading, chain }: { safety: Safety; lo
               <div className={cn("h-full rounded-full", TONE_BG[tone])} style={{ width: `${part.score ?? 0}%` }} />
             </div>
             {part.notes.length > 0 ? (
-              <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-faint">
+              <ul className="mt-1 space-y-0.5 text-[0.6875rem] leading-snug text-faint">
                 {part.notes.slice(0, 3).map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -186,7 +186,7 @@ export function SafetyBadge({
           if (!pinned) hoverTimer.current = setTimeout(() => setOpen(false), 150);
         }}
         className={cn(
-          "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full text-[10px] font-bold tabular-nums ring-1 ring-inset transition-colors",
+          "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
           compact ? "w-[18px] justify-center" : "px-1.5",
           TONE_PILL[tone],
           !solana && "opacity-60",
@@ -216,7 +216,7 @@ export function SafetyBadge({
               <div className="mt-2.5">
                 <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
               </div>
-              <p className="mt-2.5 border-t border-line/60 pt-2 text-[10px] leading-snug text-faint">
+              <p className="mt-2.5 border-t border-line/60 pt-2 text-[0.625rem] leading-snug text-faint">
                 From RugCheck. A quick read, not a guarantee. Open the coin for the full picture.
               </p>
             </div>,
@@ -239,7 +239,7 @@ function SafetyHead({ safety, symbol, solana }: { safety: Safety; symbol: string
         <div className="text-right">
           <span className={cn("text-xl font-semibold tabular-nums", TONE_TEXT[tone])}>{safety.score}</span>
           <span className="text-xs text-faint">/100</span>
-          <p className={cn("text-[11px] font-semibold", TONE_TEXT[tone])}>{safety.grade}</p>
+          <p className={cn("text-[0.6875rem] font-semibold", TONE_TEXT[tone])}>{safety.grade}</p>
         </div>
       ) : null}
     </div>
@@ -256,7 +256,7 @@ export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain"
       {safety.flags.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1">
           {safety.flags.map((flag) => (
-            <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[11px] font-medium text-down ring-1 ring-inset ring-down/20">
+            <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
               {flag}
             </span>
           ))}

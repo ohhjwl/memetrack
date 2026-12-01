@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { searchTokens, type Token } from "@/lib/market";
-import { savePushSub, removePushSub, syncAlertWatch, addAlertTarget } from "./api";
+import { savePushSub, removePushSub, addAlertTarget } from "./api";
 
 export function pushSupported() {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -63,27 +63,6 @@ export async function disablePush(): Promise<number | null> {
   await sub.unsubscribe().catch(() => undefined);
   const res = await removePushSub({ data: { endpoint } });
   return res.devices;
-}
-
-/**
- * Keep the server's copy of the starred list in step with this browser, so
- * move and graduation alerts reach you when the app is closed.
- */
-export function useAlertWatchSync(signedIn: boolean, ready: boolean, watch: string[]) {
-  const last = useRef<string>("");
-  useEffect(() => {
-    if (!signedIn || !ready) return;
-    const ids = [...watch].sort();
-    const key = ids.join(",");
-    if (key === last.current) return;
-    const timer = window.setTimeout(() => {
-      last.current = key;
-      syncAlertWatch({ data: { ids } }).catch(() => {
-        last.current = "";
-      });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [signedIn, ready, watch]);
 }
 
 /** Copy an armed alert from the chart bell to the server so it can fire while the app is closed. */

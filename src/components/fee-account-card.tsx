@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import {
   feeAccountStatus,
   openFeeAccount,
-  PLATFORM_FEE_BPS,
+  PLATFORM_FEE_LABEL,
   type FeeAccountStatus,
 } from "@/lib/jupiter";
 
@@ -32,7 +32,7 @@ export function FeeAccountCard() {
     } else toast(result.reason);
   }
 
-  const pct = `${PLATFORM_FEE_BPS / 100}%`;
+  const pct = PLATFORM_FEE_LABEL;
   return (
     <article className="rounded-2xl border border-line bg-panel p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
