@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  confirmSignature,
   feeAccountStatus,
   openFeeAccount,
   PLATFORM_FEE_LABEL,
@@ -25,11 +26,19 @@ export function FeeAccountCard() {
   async function open() {
     setBusy(true);
     const result = await openFeeAccount();
+    if (!result.ok) {
+      setBusy(false);
+      toast(result.reason);
+      return;
+    }
+    // A signature only means it was sent; wait for the chain before saying it worked.
+    toast("Sent. Waiting for Solana to confirm…");
+    const outcome = await confirmSignature(result.signature);
     setBusy(false);
-    if (result.ok) {
-      toast("Fee account opened. Checking again in a few seconds.");
-      setTimeout(check, 4000);
-    } else toast(result.reason);
+    if (outcome === "failed") toast("The transaction failed on chain. Nothing was opened. Try again.");
+    else if (outcome === "unknown") toast("Not confirmed yet. Press Check again in a minute.");
+    else toast("Fee account opened.");
+    check();
   }
 
   const pct = PLATFORM_FEE_LABEL;

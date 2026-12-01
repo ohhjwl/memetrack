@@ -1,4 +1,5 @@
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
+import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
 
 const SOL = "So11111111111111111111111111111111111111112";
 // Set by VITE_SWAP_FEE_BPS (see swap-fee.ts). 0 means no platform fee.
@@ -22,9 +23,6 @@ const FEE_WALLET =
   (import.meta.env.VITE_JUPITER_FEE_WALLET as string | undefined)?.trim() ||
   (import.meta.env.VITE_JUPITER_FEE_ACCOUNT as string | undefined)?.trim() ||
   "";
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hYdzhyTpY1vzt1vgzFZGU88o8L";
-const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 // Jupiter hosts, tried in order. "/api/jupiter" is this site's own relay: when JUPITER_API_KEY is
 // set in Vercel it forwards to api.jup.ag with the key (higher rate limits, and it keeps working if
 // the keyless hosts are retired). Without the key it answers 404 and is skipped for the rest of
