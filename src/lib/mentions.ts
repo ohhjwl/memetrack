@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { authMiddleware } from "@/lib/auth/middleware";
+import { cacheSet } from "@/lib/bounded-cache";
 
 export type Mention = {
   handle: string;
@@ -35,7 +37,9 @@ function parseMentions(text: string): Mention[] {
     .slice(0, 5);
 }
 
+// Signed-in only: every uncached call spends the paid XAI_API_KEY, so it can't be open to the web.
 export const loadMentions = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
   .validator((input: { query: string }) => {
     const query = String(input?.query ?? "")
       .replace(/[\r\n]/g, " ")
@@ -45,7 +49,7 @@ export const loadMentions = createServerFn({ method: "POST" })
     return { query };
   })
   .handler(async ({ data }) => {
-    const hit = cache.get(data.query);
+    const hit = cache.get(data.query.toLowerCase());
     if (hit && Date.now() - hit.at < 10 * 60 * 1000) return { ok: true as const, rows: hit.rows };
 
     const apiKey = process.env.XAI_API_KEY;
@@ -84,6 +88,6 @@ export const loadMentions = createServerFn({ method: "POST" })
         .map((part) => part.text)
         .join("\n") ?? "";
     const rows = parseMentions(text);
-    cache.set(data.query, { at: Date.now(), rows });
+    cacheSet(cache, data.query.toLowerCase(), { at: Date.now(), rows });
     return { ok: true as const, rows };
   });

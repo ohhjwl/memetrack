@@ -171,13 +171,73 @@
   mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
 }
 
+/* Reduced motion: the OS setting, or Settings > Display > Reduce motion (html[data-motion="reduce"]).
+   Looping animations stop outright instead of spinning at 0.01ms, which used to make the ticker flicker. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+}
+
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Text size (Settings > Display). Everything is sized in rem, so the whole desk scales with it. */
+html[data-text="large"] {
+  font-size: 112.5%;
+}
+
+html[data-text="larger"] {
+  font-size: 125%;
+}
+
+/* "Skip to content" link: hidden until it gets keyboard focus. */
+.skip-link {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  border-radius: 999px;
+  background: var(--color-fg);
+  color: var(--color-bg);
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Bigger hit area for small icon buttons on touch screens, without changing how they look. */
+.tap {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .tap::after {
+    content: "";
+    position: absolute;
+    inset: -0.375rem;
+  }
+}
+
+/* Higher contrast also makes keyboard focus impossible to miss. */
+html[data-contrast="more"] :focus-visible {
+  outline: 3px solid var(--color-fg);
+  outline-offset: 2px;
 }
 
 .landing {
@@ -358,8 +418,28 @@
   50% { opacity: 0.55; }
 }
 
-.perp-mask:hover .perp-track {
+.perp-mask:hover .perp-track,
+.perp-mask:focus-within .perp-track {
   animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perp-track {
+    animation: none !important;
+  }
+  .perp-mask {
+    overflow-x: auto !important;
+    scrollbar-width: none;
+  }
+}
+
+html[data-motion="reduce"] .perp-track {
+  animation: none !important;
+}
+
+html[data-motion="reduce"] .perp-mask {
+  overflow-x: auto !important;
+  scrollbar-width: none;
 }
 
 .perp-track {
@@ -412,4 +492,130 @@
 
 .perp-mask {
   mask-image: linear-gradient(to right, transparent, black 2.5rem, black calc(100% - 2.5rem), transparent);
+}
+
+/* Launch feed: a new coin slides in with a brief green wash. Reduced motion keeps only the colour. */
+@keyframes launch-in {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+    background-color: color-mix(in srgb, var(--color-up) 22%, transparent);
+  }
+  25% {
+    transform: none;
+    opacity: 1;
+    background-color: color-mix(in srgb, var(--color-up) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.launch-in {
+  animation: launch-in 2.4s ease-out both;
+}
+
+@keyframes live-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+
+/* Callouts feed: a new callout slides in with a warm tint that fades out. */
+.callout-fresh {
+  animation: callout-in 0.5s var(--ease-out-soft) both, callout-tint 12s ease-out both;
+  box-shadow: inset 3px 0 0 var(--color-hot);
+}
+
+@keyframes callout-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes callout-tint {
+  from { background-color: color-mix(in srgb, var(--color-hot) 16%, transparent); }
+  to { background-color: transparent; }
+}
+/* The pay green is the same in every theme, so text on it is always dark (light themes used to put near-white text on it). */
+.bg-pay.text-bg {
+  color: #08130d;
+}
+
+/* Settings section tabs fade at the edge only while they are a sideways strip on phones. */
+@media (min-width: 48rem) {
+  .settings-tabs {
+    mask-image: none;
+  }
+}
+
+/* ---- Installed app (PWA) ------------------------------------------------ */
+
+/* Height the mobile bottom tab bar takes, including the home indicator. 0 on wider screens. */
+:root {
+  --bottom-nav-h: 0px;
+}
+
+@media (max-width: 1023.98px) {
+  .has-bottom-nav {
+    --bottom-nav-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Notch, status bar and home indicator padding. */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Feel like an app: no rubber-band page bounce, no grey tap flash, no long-press callouts on controls. */
+html.standalone,
+html.standalone body {
+  overscroll-behavior: none;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.standalone button,
+html.standalone [role="button"],
+html.standalone nav a {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.bottom-nav {
+  height: var(--bottom-nav-h);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* iOS zooms the page when a field under 16px gets focus; the desk search stays at 16px on phones. */
+@media (max-width: 767.98px) {
+  .desk-search {
+    font-size: 16px;
+  }
+}
+
+/* Phones: the header keeps the avatar; Sign out moves to the bottom of Settings. */
+@media (max-width: 639.98px) {
+  .acct-chip button:not(.font-medium) {
+    display: none;
+  }
 }

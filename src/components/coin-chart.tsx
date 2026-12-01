@@ -1,34 +1,80 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useModal } from "@/lib/a11y";
 import { Bell } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
+import type {
+  CandlestickData,
+  HistogramData,
+  IChartApi,
+  IPriceLine,
+  ISeriesApi,
+  ISeriesMarkersPluginApi,
+  LineData,
+  SeriesMarker,
+  Time,
+  UTCTimestamp,
+} from "lightweight-charts";
 import { CHART_FRAMES, estimateCandles, loadCandles, type Candle, type FrameId } from "@/lib/candles";
-import type { RugReport, Token } from "@/lib/market";
+import { loadPairLive, type RugReport, type Token } from "@/lib/market";
 import type { Safety } from "@/lib/paper";
 import { cn, money, pct, price, shortAddr } from "@/lib/utils";
 import { buyUrl, venueLabel, type VenueId } from "@/lib/venues";
 import { bondingEstimate } from "@/lib/pulse";
 import { ChartStudio, type PlotApi } from "@/components/chart-draw";
 import { TradeTicket } from "@/components/trade-ticket";
+import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 
-type PlacedMark = {
+/** A fill you made on this coin, drawn as a marker on its candle. */
+export type ChartTrade = {
   id: string;
-  x: number;
-  y: number;
-  tag: string;
-  fill: string;
-  ink: string;
-  size: number;
-  z: number;
+  time: number;
+  side: "buy" | "sell";
+  price: number;
+  usd: number;
+  source: "paper" | "wallet";
 };
 
-const MARK_FILLS = ["#f5c518", "#22c55e", "#60a5fa", "#a78bfa", "#fb923c", "#f472b6", "#34d399", "#38bdf8", "#facc15", "#fb7185"];
-const MARK_TAGS = ["SB", "DB", "MJ", "KR", "AX", "NV", "LT", "WM", "HC", "JR", "PL", "QK"];
+/** What you hold right now, drawn as an entry line with live P&L. */
+export type ChartPosition = {
+  source: "paper" | "wallet";
+  entry: number;
+  qty: number;
+  cost: number;
+  /** Wallet entries use the price when the swap was sent, so they are close, not exact. */
+  approx?: boolean;
+};
+
+/**
+ * A resting order drawn as a dashed line. Paper take-profit and stop-loss are added by the chart
+ * itself; limit orders from the order ticket pass in here.
+ */
+export type ChartOrderLine = {
+  id: string;
+  price: number;
+  kind: "take-profit" | "stop-loss" | "limit-buy" | "limit-sell";
+  label?: string;
+};
+
+type Axis = "mc" | "price";
+type Palette = { up: string; down: string; fg: string; faint: string; hot: string; pay: string; well: string; grid: string; chip: string };
+
+const AXIS_KEY = "mt-chart-axis";
+const LIVE_MS = 5_000;
+const REFRESH_MS = 30_000;
 
 function cssColor(name: string, fallback: string) {
   if (typeof document === "undefined") return fallback;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
+}
+
+function readAxis(): Axis {
+  try {
+    return localStorage.getItem(AXIS_KEY) === "price" ? "price" : "mc";
+  } catch {
+    return "mc";
+  }
 }
 
 export function CoinChart({
@@ -43,10 +89,14 @@ export function CoinChart({
   onAlert,
   onSwap,
   onInbox,
+  onLive,
   unread = 0,
   children,
   paper,
   wallet,
+  trades = [],
+  positions = [],
+  orders = [],
   flags = [],
   journal = [],
   onNote,
@@ -57,6 +107,8 @@ export function CoinChart({
   slippageBps,
   onSlippage,
   seedSol,
+  orderTicket,
+  ordersPanel,
 }: {
   token: Token;
   venue: VenueId;
@@ -69,6 +121,8 @@ export function CoinChart({
   onAlert: (target: number) => void;
   onSwap: (usd: number) => void;
   onInbox?: () => void;
+  /** Called with fresh price, market cap and flow every few seconds while the chart is open. */
+  onLive?: (token: Token) => void;
   unread?: number;
   children?: ReactNode;
   wallet?: {
@@ -93,6 +147,9 @@ export function CoinChart({
     onStops: (tp: number | null, sl: number | null) => void;
     onCard: () => void;
   };
+  trades?: ChartTrade[];
+  positions?: ChartPosition[];
+  orders?: ChartOrderLine[];
   flags?: string[];
   journal?: { id: string; side: string; note?: string }[];
   onNote?: (fillId: string, note: string) => void;
@@ -103,19 +160,45 @@ export function CoinChart({
   slippageBps?: number;
   onSlippage?: (bps: number) => void;
   seedSol?: number | null;
+  orderTicket?: {
+    signedIn: boolean;
+    onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
+    onWallet: (input: WalletOrderInput) => Promise<boolean>;
+  };
+  ordersPanel?: ReactNode;
 }) {
+  const screenRef = useRef<HTMLDivElement>(null);
+  useModal(screenRef, true, onClose);
   const [frame, setFrame] = useState<FrameId>("1m");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hover, setHover] = useState<Candle | null>(null);
+  const [axis, setAxisState] = useState<Axis>("mc");
   const [showMa, setShowMa] = useState(false);
   const [showVol, setShowVol] = useState(true);
-  const [showMarks, setShowMarks] = useState(true);
-  const [marks, setMarks] = useState<PlacedMark[]>([]);
+  const [showTrades, setShowTrades] = useState(true);
+  const [showLines, setShowLines] = useState(true);
+  const [stale, setStale] = useState(false);
+  const [ready, setReady] = useState(0);
   const [plotRev, setPlotRev] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const plotRef = useRef<PlotApi | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const maFastRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const maSlowRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const linesRef = useRef<IPriceLine[]>([]);
+  const nowLineRef = useRef<IPriceLine | null>(null);
+  const paletteRef = useRef<Palette | null>(null);
+  const candlesRef = useRef<Candle[]>([]);
+  const tokenRef = useRef(token);
+  const onLiveRef = useRef(onLive);
+  candlesRef.current = candles;
+  tokenRef.current = token;
+  onLiveRef.current = onLive;
   const run = useServerFn(loadCandles);
   const label = venueLabel(venue);
   const href = buyUrl(venue, token);
@@ -126,160 +209,233 @@ export function CoinChart({
   const last = candles[candles.length - 1];
   const shown = hover ?? last;
   const up = shown ? shown.close >= shown.open : token.change.h24 >= 0;
+  // Supply is fixed for these coins, so market cap is price times one number.
   const mcScale = token.price > 0 && token.marketCap > 0 ? token.marketCap / token.price : 0;
+  const scale = axis === "mc" ? mcScale : 0;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const fmt = (value: number) => (scale > 0 ? compactUsd(value * scale) : axisPrice(value));
+  const spec = CHART_FRAMES.find((item) => item.id === frame) ?? CHART_FRAMES[0];
+  const lastPrice = token.price > 0 ? token.price : (last?.close ?? 0);
 
+  function setAxis(next: Axis) {
+    setAxisState(next);
+    try {
+      localStorage.setItem(AXIS_KEY, next);
+    } catch {
+      /* the choice just won't stick */
+    }
+  }
+
+  useEffect(() => {
+    setAxisState(readAxis());
+  }, []);
+
+  // Paper take-profit / stop-loss become order lines, priced off the paper entry.
+  const paperPos = positions.find((row) => row.source === "paper");
+  const allOrders = useMemo(() => {
+    const rows: ChartOrderLine[] = [...orders];
+    if (paperPos && paper?.tp) rows.push({ id: "paper-tp", kind: "take-profit", price: paperPos.entry * (1 + paper.tp / 100), label: `Paper TP +${paper.tp}%` });
+    if (paperPos && paper?.sl) rows.push({ id: "paper-sl", kind: "stop-loss", price: paperPos.entry * (1 - paper.sl / 100), label: `Paper SL −${paper.sl}%` });
+    return rows.filter((row) => row.price > 0);
+  }, [orders, paperPos, paper?.tp, paper?.sl]);
+
+  // Candles: load on coin/frame change, then refresh quietly every 30s.
   useEffect(() => {
     let stop = false;
     setLoading(true);
     setHover(null);
-    run({ data: { chain: token.chain, pair: token.pair, address: token.address, frame } })
-      .then((result) => {
-        if (stop) return;
-        if (result.candles.length) {
-          setCandles(result.candles);
-          setLive(result.live);
-        } else {
-          setCandles(estimateCandles(token.price, token.change.h24));
-          setLive(false);
-        }
-      })
-      .catch(() => {
-        if (stop) return;
-        setCandles(estimateCandles(token.price, token.change.h24));
-        setLive(false);
-      })
-      .finally(() => {
-        if (!stop) setLoading(false);
-      });
+    setCandles([]);
+    const pull = (first: boolean) => {
+      run({ data: { chain: token.chain, pair: token.pair, address: token.address, frame } })
+        .then((result) => {
+          if (stop) return;
+          if (result.candles.length) {
+            setCandles(mergeLive(result.candles, tokenRef.current.price, spec.bucket));
+            setLive(result.live);
+            setStale(false);
+          } else if (first) {
+            setCandles(estimateCandles(tokenRef.current.price, tokenRef.current.change.h24));
+            setLive(false);
+          }
+        })
+        .catch(() => {
+          if (stop) return;
+          if (first) {
+            setCandles(estimateCandles(tokenRef.current.price, tokenRef.current.change.h24));
+            setLive(false);
+          } else setStale(true);
+        })
+        .finally(() => {
+          if (!stop && first) setLoading(false);
+        });
+    };
+    pull(true);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") pull(false);
+    }, REFRESH_MS);
     return () => {
       stop = true;
+      window.clearInterval(id);
     };
-  }, [run, token.id, token.chain, token.pair, token.address, token.price, token.change.h24, frame]);
+  }, [run, token.id, token.chain, token.pair, token.address, frame, spec.bucket]);
 
+  // Live price and market cap from DexScreener every few seconds.
+  useEffect(() => {
+    if (!token.pair) return;
+    let stop = false;
+    let misses = 0;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      loadPairLive(token.chain, token.pair)
+        .then((fresh) => {
+          if (stop || !fresh || fresh.address !== tokenRef.current.address) return;
+          misses = 0;
+          setStale(false);
+          onLiveRef.current?.({
+            ...tokenRef.current,
+            price: fresh.price,
+            marketCap: fresh.marketCap || tokenRef.current.marketCap,
+            liquidity: fresh.liquidity,
+            volume: fresh.volume,
+            change: fresh.change,
+            buys24: fresh.buys24,
+            sells24: fresh.sells24,
+            buys5: fresh.buys5,
+            sells5: fresh.sells5,
+          });
+        })
+        .catch(() => {
+          misses += 1;
+          if (!stop && misses >= 3) setStale(true);
+        });
+    };
+    const id = window.setInterval(tick, LIVE_MS);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [token.chain, token.pair]);
+
+  // Fold each live price into the last candle (or open a new one when the bucket rolls over).
+  useEffect(() => {
+    if (!(token.price > 0)) return;
+    setCandles((rows) => (rows.length ? mergeLive(rows, token.price, spec.bucket) : rows));
+  }, [token.price, spec.bucket]);
+
+  const hasCandles = candles.length > 0;
+
+  // Build the chart once per coin, frame and axis. Data, lines and markers update in place below.
   useEffect(() => {
     const node = host.current;
-    if (!node || candles.length === 0) return;
+    if (!node || !hasCandles) return;
     let dead = false;
-    let chart: { remove: () => void } | null = null;
     let watcher: ResizeObserver | null = null;
 
     void import("lightweight-charts").then((lib) => {
       if (dead || !host.current) return;
-      const rawBg = cssColor("--color-bg", "#07070a");
-      const text = cssColor("--color-faint", "#6a6a74");
-      const well = chartWell(rawBg);
-      const grid = luminance(well) > 150 ? "rgba(15, 23, 42, 0.16)" : "rgba(244, 245, 247, 0.22)";
-      const upColor = cssColor("--color-up", "#3ddc84");
-      const downColor = cssColor("--color-down", "#ff4d6d");
+      const bg = cssColor("--color-bg", "#2a2d33");
+      const fg = cssColor("--color-fg", "#f4f5f7");
+      const light = luminance(bg) > 150;
+      const palette: Palette = {
+        up: cssColor("--color-up", "#3ddc84"),
+        down: cssColor("--color-down", "#ff5d73"),
+        fg,
+        faint: cssColor("--color-faint", "#9aa0aa"),
+        hot: cssColor("--color-hot", "#f0b429"),
+        pay: cssColor("--color-pay", "#7dd3a8"),
+        chip: cssColor("--color-chip", "#4a505a"),
+        well: chartWell(bg),
+        grid: light ? "rgba(15, 23, 42, 0.07)" : "rgba(244, 245, 247, 0.06)",
+      };
+      paletteRef.current = palette;
       const instance = lib.createChart(host.current, {
         autoSize: true,
         layout: {
-          background: { type: lib.ColorType.Solid, color: well },
-          textColor: cssColor("--color-fg", "#e7e7ee"),
+          background: { type: lib.ColorType.Solid, color: palette.well },
+          textColor: palette.faint,
           fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
-          fontSize: 12,
+          fontSize: 11,
+          attributionLogo: false,
         },
         grid: {
-          vertLines: { color: grid, style: lib.LineStyle.SparseDotted },
-          horzLines: { color: grid, style: lib.LineStyle.SparseDotted },
+          vertLines: { color: palette.grid },
+          horzLines: { color: palette.grid },
         },
         rightPriceScale: {
-          borderVisible: true,
-          borderColor: grid,
-          minimumWidth: 112,
-          scaleMargins: { top: 0.12, bottom: showVol ? 0.20 : 0.08 },
-          textColor: text,
+          borderVisible: false,
+          minimumWidth: 84,
+          scaleMargins: { top: 0.1, bottom: 0.2 },
         },
         timeScale: {
           borderVisible: false,
           timeVisible: frame !== "1D" && frame !== "3D" && frame !== "1W",
           secondsVisible: false,
-          rightOffset: 6,
+          rightOffset: 8,
+          barSpacing: 8,
+          minBarSpacing: 2,
         },
         localization: {
-          priceFormatter: (value: number) => {
-            if (mcScale > 0) return compactUsd(value * mcScale);
-            return axisPrice(value);
-          },
+          priceFormatter: (value: number) => (scaleRef.current > 0 ? compactUsd(value * scaleRef.current) : axisPrice(value)),
         },
         crosshair: {
           mode: lib.CrosshairMode.Normal,
-          vertLine: { color: text, style: lib.LineStyle.Dashed, labelBackgroundColor: grid, width: 1 },
-          horzLine: { color: text, style: lib.LineStyle.Dashed, labelBackgroundColor: grid, width: 1 },
+          vertLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
+          horzLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
         },
         handleScroll: true,
         handleScale: true,
       });
-      chart = instance;
       if (dead) {
         instance.remove();
         return;
       }
+      chartRef.current = instance;
+      lib.createTextWatermark(instance.panes()[0], {
+        horzAlign: "center",
+        vertAlign: "center",
+        lines: [{ text: tokenRef.current.symbol.slice(0, 12).toUpperCase(), color: fade(palette.fg, 0.05), fontSize: 64, fontStyle: "600" }],
+      });
       const series = instance.addSeries(lib.CandlestickSeries, {
-        upColor,
-        downColor,
-        wickUpColor: upColor,
-        wickDownColor: downColor,
-        borderUpColor: upColor,
-        borderDownColor: downColor,
-        borderVisible: true,
-        priceLineVisible: true,
-        priceLineStyle: lib.LineStyle.Dashed,
-        priceLineColor: cssColor("--color-fg", "#f4f5f7"),
-        lastValueVisible: true,
+        upColor: palette.up,
+        downColor: palette.down,
+        wickUpColor: palette.up,
+        wickDownColor: palette.down,
+        borderVisible: false,
+        priceLineVisible: false,
+        lastValueVisible: false,
         priceFormat: {
           type: "custom",
           minMove: 0.000000000001,
-          formatter: (value: number) => (mcScale > 0 ? compactUsd(value * mcScale) : axisPrice(value)),
+          formatter: (value: number) => (scaleRef.current > 0 ? compactUsd(value * scaleRef.current) : axisPrice(value)),
         },
       });
-      if (showVol) {
-        const volume = instance.addSeries(lib.HistogramSeries, {
-          priceFormat: { type: "volume" },
-          priceScaleId: "volume",
-        });
-        instance.priceScale("volume").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
-        volume.setData(
-          candles.map((bar) => ({
-            time: bar.time as import("lightweight-charts").UTCTimestamp,
-            value: bar.volume,
-            color: fade(bar.close >= bar.open ? upColor : downColor, 0.35),
-          })),
-        );
-      }
-      series.setData(
-        candles.map((bar) => ({
-          time: bar.time as import("lightweight-charts").UTCTimestamp,
-          open: bar.open,
-          high: bar.high,
-          low: bar.low,
-          close: bar.close,
-        })),
-      );
-      if (showMa) {
-        const fast = movingAverage(candles, 7);
-        const slow = movingAverage(candles, 21);
-        const ma7 = instance.addSeries(lib.LineSeries, {
-          color: cssColor("--color-hot", "#ff5a36"),
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        });
-        const ma21 = instance.addSeries(lib.LineSeries, {
-          color: cssColor("--color-muted", "#9a9aa6"),
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        });
-        ma7.setData(fast);
-        ma21.setData(slow);
-      }
+      seriesRef.current = series;
+      volRef.current = instance.addSeries(lib.HistogramSeries, {
+        priceFormat: { type: "volume" },
+        priceScaleId: "volume",
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
+      instance.priceScale("volume").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+      const maLine = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+      maFastRef.current = instance.addSeries(lib.LineSeries, { ...maLine, color: palette.hot });
+      maSlowRef.current = instance.addSeries(lib.LineSeries, { ...maLine, color: fade(palette.fg, 0.55) });
+      markersRef.current = lib.createSeriesMarkers(series, []);
+      nowLineRef.current = series.createPriceLine({
+        price: candlesRef.current[candlesRef.current.length - 1]?.close ?? 0,
+        color: palette.fg,
+        lineWidth: 1,
+        lineStyle: lib.LineStyle.Dotted,
+        axisLabelVisible: true,
+        axisLabelColor: palette.up,
+        axisLabelTextColor: "#0b0d10",
+        title: "",
+      });
       instance.timeScale().fitContent();
       plotRef.current = {
         timeToX: (time) => {
-          const x = instance.timeScale().timeToCoordinate(time as import("lightweight-charts").UTCTimestamp);
+          const x = instance.timeScale().timeToCoordinate(time as UTCTimestamp);
           return x == null ? null : x;
         },
         priceToY: (value) => {
@@ -295,32 +451,11 @@ export function CoinChart({
           return value == null ? null : value;
         },
       };
-      if (dead) return;
-      setPlotRev((n) => n + 1);
-      const flow = flowMarks(candles, token.address);
-      const redraw = () => {
-        if (dead || !showMarks) {
-          setMarks([]);
-          return;
-        }
-        const next: PlacedMark[] = [];
-        for (const mark of flow) {
-          const x = instance.timeScale().timeToCoordinate(mark.time as import("lightweight-charts").UTCTimestamp);
-          const y = series.priceToCoordinate(mark.price);
-          if (x == null || y == null) continue;
-          next.push({ ...mark, x, y });
-        }
-        setMarks(next);
-      };
       const bump = () => {
         if (!dead) setPlotRev((n) => n + 1);
       };
-      redraw();
-      instance.timeScale().subscribeVisibleLogicalRangeChange(() => {
-        redraw();
-        bump();
-      });
-      watcher = new ResizeObserver(() => redraw());
+      instance.timeScale().subscribeVisibleLogicalRangeChange(bump);
+      watcher = new ResizeObserver(bump);
       if (host.current) watcher.observe(host.current);
       instance.subscribeCrosshairMove((param) => {
         const stamp = typeof param.time === "number" ? param.time : 0;
@@ -329,7 +464,7 @@ export function CoinChart({
           setHover(null);
           return;
         }
-        const match = candles.find((item) => item.time === stamp);
+        const match = candlesRef.current.find((item) => item.time === stamp);
         setHover({
           time: stamp,
           open: "open" in bar && typeof bar.open === "number" ? bar.open : (match?.open ?? bar.close),
@@ -339,50 +474,152 @@ export function CoinChart({
           volume: match?.volume ?? 0,
         });
       });
+      setReady((n) => n + 1);
     });
 
     return () => {
       dead = true;
       plotRef.current = null;
       watcher?.disconnect();
-      chart?.remove();
-      setMarks([]);
+      chartRef.current?.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
+      volRef.current = null;
+      maFastRef.current = null;
+      maSlowRef.current = null;
+      markersRef.current = null;
+      nowLineRef.current = null;
+      linesRef.current = [];
     };
-  }, [candles, frame, showMa, showVol, showMarks, token.address, token.marketCap, token.price, mcScale]);
+  }, [hasCandles, token.id, frame, axis]);
+
+  // Candle, volume and MA data.
+  useEffect(() => {
+    const series = seriesRef.current;
+    const palette = paletteRef.current;
+    if (!series || !palette || !candles.length) return;
+    series.setData(
+      candles.map((bar): CandlestickData<Time> => ({ time: bar.time as UTCTimestamp, open: bar.open, high: bar.high, low: bar.low, close: bar.close })),
+    );
+    volRef.current?.setData(
+      showVol
+        ? candles.map((bar): HistogramData<Time> => ({
+            time: bar.time as UTCTimestamp,
+            value: bar.volume,
+            color: fade(bar.close >= bar.open ? palette.up : palette.down, 0.3),
+          }))
+        : [],
+    );
+    chartRef.current?.priceScale("right").applyOptions({ scaleMargins: { top: 0.1, bottom: showVol ? 0.2 : 0.06 } });
+    maFastRef.current?.setData(showMa ? movingAverage(candles, 7) : []);
+    maSlowRef.current?.setData(showMa ? movingAverage(candles, 21) : []);
+    const close = candles[candles.length - 1];
+    const rising = close.close >= (candles[candles.length - 2]?.close ?? close.open);
+    nowLineRef.current?.applyOptions({
+      price: close.close,
+      axisLabelColor: rising ? palette.up : palette.down,
+      color: fade(rising ? palette.up : palette.down, 0.8),
+    });
+    setPlotRev((n) => n + 1);
+  }, [candles, showVol, showMa, ready]);
+
+  // Your fills as markers on the bar they landed in.
+  useEffect(() => {
+    const plugin = markersRef.current;
+    const palette = paletteRef.current;
+    if (!plugin || !palette) return;
+    plugin.setMarkers(showTrades ? tradeMarkers(trades, candles, spec.bucket, palette) : []);
+  }, [trades, candles, spec.bucket, showTrades, ready]);
+
+  // Entry and order lines.
+  useEffect(() => {
+    const series = seriesRef.current;
+    const palette = paletteRef.current;
+    if (!series || !palette) return;
+    for (const line of linesRef.current) series.removePriceLine(line);
+    linesRef.current = [];
+    if (!showLines) return;
+    for (const pos of positions) {
+      if (!(pos.entry > 0)) continue;
+      const color = pos.source === "paper" ? palette.hot : palette.pay;
+      linesRef.current.push(
+        series.createPriceLine({
+          price: pos.entry,
+          color,
+          lineWidth: 2,
+          lineStyle: 0,
+          axisLabelVisible: true,
+          axisLabelColor: color,
+          axisLabelTextColor: "#0b0d10",
+          title: pos.source === "paper" ? "Paper entry" : pos.approx ? "Wallet entry ≈" : "Wallet entry",
+        }),
+      );
+    }
+    for (const order of allOrders) {
+      const color = order.kind === "stop-loss" ? palette.down : order.kind === "take-profit" ? palette.up : palette.fg;
+      linesRef.current.push(
+        series.createPriceLine({
+          price: order.price,
+          color: fade(color, 0.9),
+          lineWidth: 1,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          axisLabelColor: color,
+          axisLabelTextColor: "#0b0d10",
+          title: order.label ?? orderTitle(order.kind),
+        }),
+      );
+    }
+  }, [positions, allOrders, showLines, ready]);
+
+  const pnlRows = positions
+    .filter((pos) => pos.entry > 0 && pos.qty > 0)
+    .map((pos) => {
+      const value = pos.qty * lastPrice;
+      const pnl = value - pos.cost;
+      return { ...pos, value, pnl, pnlPct: pos.cost > 0 ? (pnl / pos.cost) * 100 : 0 };
+    });
+  const toggles: { id: string; label: string; on: boolean; set: (on: boolean) => void; tone: string }[] = [
+    { id: "trades", label: "My trades", on: showTrades, set: setShowTrades, tone: "border-fg bg-fg text-bg" },
+    { id: "lines", label: "Lines", on: showLines, set: setShowLines, tone: "border-fg bg-fg text-bg" },
+    { id: "ma", label: "MA", on: showMa, set: setShowMa, tone: "border-hot bg-hot text-bg" },
+    { id: "vol", label: "Vol", on: showVol, set: setShowVol, tone: "border-fg bg-fg text-bg" },
+  ];
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-bg text-fg">
+    <div ref={screenRef} role="dialog" aria-modal="true" aria-label={`${token.symbol} chart and trade`} tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 sm:px-4">
         <button type="button" onClick={onClose} className="h-9 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           Back
         </button>
         <div className="min-w-0">
-          <div className="truncate text-base font-semibold tracking-tight">
+          <h2 className="truncate text-base font-semibold tracking-tight">
             {token.symbol} <span className="ml-0.5 text-sm font-normal text-faint">{token.name}</span>
-          </div>
+          </h2>
           <div className="flex items-center gap-1.5 text-xs text-faint">
             {token.chain} · {shortAddr(token.address)}
             <SafetyBadge token={token} />
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="text-right">
-            <div className="text-lg font-semibold tracking-tight tabular-nums">{price(shown?.close ?? token.price)}</div>
-            <div className={cn("text-xs font-medium tabular-nums", token.change.h24 >= 0 ? "text-up" : "text-down")}>
-              {pct(token.change.h24)} 24h
+          <div className="text-right" aria-live="off">
+            <div className="text-lg font-semibold tracking-tight tabular-nums">{money(token.marketCap)} <span className="text-xs font-medium text-faint">MC</span></div>
+            <div className="flex items-center justify-end gap-1.5 text-xs tabular-nums">
+              <span className="text-faint">{price(token.price)}</span>
+              <span className={cn("font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>{pct(token.change.h24)} 24h</span>
             </div>
           </div>
           <div className="hidden text-right text-xs text-faint sm:block">
-            <div className="tabular-nums text-fg">MC {money(mcScale > 0 && shown ? shown.close * mcScale : token.marketCap)}</div>
             <div className="tabular-nums">Liq {money(token.liquidity)}</div>
+            <div className="tabular-nums">Vol {money(token.volume)}</div>
           </div>
           <button
             type="button"
-            aria-label="Notifications"
+            aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
             onClick={onInbox}
             className="relative grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
           >
-            <Bell className="size-4" />
+            <Bell className="size-4" aria-hidden="true" />
             {unread > 0 ? <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
           </button>
           <a
@@ -397,13 +634,15 @@ export function CoinChart({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <section className="flex h-[min(64dvh,32rem)] min-w-0 shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
-          <div className="flex items-center gap-2 border-b border-line px-2 py-2">
-            <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <section aria-label="Chart" className="flex h-[min(68dvh,34rem)] min-w-0 shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-2">
+            <div role="radiogroup" aria-label="Candle interval" className="no-scrollbar flex min-w-0 basis-full items-center gap-0.5 overflow-x-auto sm:basis-0 sm:flex-1">
               {CHART_FRAMES.map((item) => (
                 <button
                   key={item.id}
                   type="button"
+                  role="radio"
+                  aria-checked={frame === item.id}
                   onClick={() => setFrame(item.id)}
                   className={cn(
                     "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium tabular-nums",
@@ -414,38 +653,48 @@ export function CoinChart({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowMa((on) => !on)}
-              className={cn("h-7 shrink-0 rounded-full border px-3 text-xs font-medium", showMa ? "border-hot bg-hot text-bg" : "border-line text-muted hover:text-fg")}
-            >
-              MA
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowVol((on) => !on)}
-              className={cn("h-7 shrink-0 rounded-full border px-3 text-xs font-medium", showVol ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg")}
-            >
-              Vol
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMarks((on) => !on)}
-              className={cn("h-7 shrink-0 rounded-full border px-3 text-xs font-medium", showMarks ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg")}
-            >
-              Bubbles
-            </button>
+            <div role="radiogroup" aria-label="Right axis" className="flex shrink-0 items-center rounded-full border border-line p-0.5">
+              {(["mc", "price"] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={axis === id}
+                  disabled={id === "mc" && mcScale <= 0}
+                  onClick={() => setAxis(id)}
+                  className={cn(
+                    "h-6 rounded-full px-2.5 text-xs font-medium disabled:opacity-40",
+                    axis === id ? "bg-fg text-bg" : "text-muted hover:text-fg",
+                  )}
+                >
+                  {id === "mc" ? "MC" : "Price"}
+                </button>
+              ))}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {toggles.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={item.on}
+                  onClick={() => item.set(!item.on)}
+                  className={cn("h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium", item.on ? item.tone : "border-line text-muted hover:text-fg")}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
           {shown ? (
-            <div className="grid grid-cols-4 gap-px border-b border-line bg-line text-[11px] sm:grid-cols-8">
-              <Stat label={mcScale > 0 ? "MC" : "Last"} value={mcScale > 0 ? compactUsd(shown.close * mcScale) : axisPrice(shown.close)} tone={up ? "up" : "down"} />
-              <Stat label="Open" value={mcScale > 0 ? compactUsd(shown.open * mcScale) : axisPrice(shown.open)} />
-              <Stat label="High" value={mcScale > 0 ? compactUsd(shown.high * mcScale) : axisPrice(shown.high)} tone="up" />
-              <Stat label="Low" value={mcScale > 0 ? compactUsd(shown.low * mcScale) : axisPrice(shown.low)} tone="down" />
+            <div className="grid grid-cols-4 gap-px border-b border-line bg-line text-[0.6875rem] sm:grid-cols-8">
+              <Stat label={hover ? (scale > 0 ? "MC" : "Close") : scale > 0 ? "MC now" : "Last"} value={fmt(shown.close)} tone={up ? "up" : "down"} />
+              <Stat label="Open" value={fmt(shown.open)} />
+              <Stat label="High" value={fmt(shown.high)} tone="up" />
+              <Stat label="Low" value={fmt(shown.low)} tone="down" />
               <Stat label="Change" value={pct(((shown.close - shown.open) / shown.open) * 100)} tone={up ? "up" : "down"} />
               <Stat label="Vol" value={shown.volume > 0 ? money(shown.volume) : "—"} />
-              <Stat label="Buys" value={String(token.buys24)} />
-              <Stat label="Sells" value={String(token.sells24)} />
+              <Stat label="5m buys" value={String(token.buys5 || 0)} tone="up" />
+              <Stat label="5m sells" value={String(token.sells5 || 0)} tone="down" />
             </div>
           ) : null}
           <div className="flex min-h-52 flex-1 overflow-hidden lg:min-h-0">
@@ -454,35 +703,40 @@ export function CoinChart({
                 <div className="absolute inset-0 grid place-items-center text-sm text-muted">Loading chart…</div>
               ) : null}
               <div ref={host} className="absolute inset-0" />
-              <p className="pointer-events-none absolute right-3 top-2 z-10 rounded-md border border-line bg-bg/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted backdrop-blur">MC</p>
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {marks.map((mark) => (
-                  <span
-                    key={mark.id}
-                    className="absolute grid place-items-center rounded-full font-bold leading-none"
-                    style={{
-                      left: mark.x,
-                      top: mark.y,
-                      width: mark.size,
-                      height: mark.size,
-                      fontSize: mark.size > 30 ? 11 : 9,
-                      transform: "translate(-50%, -50%)",
-                      background: mark.fill,
-                      color: mark.ink,
-                      boxShadow: "0 1px 2px rgba(0,0,0,0.45)",
-                      zIndex: mark.z,
-                    }}
-                  >
-                    {mark.tag}
-                  </span>
-                ))}
-              </div>
-              <p className="pointer-events-none absolute bottom-2 left-2 text-xs text-faint">
-                {live ? "Pool candles" : loading ? "Loading candles…" : "Estimated path"} · {token.symbol}/USD · {frame}
+              {pnlRows.length > 0 && showLines ? (
+                <div className="pointer-events-none absolute left-2 top-12 z-10 flex max-w-[calc(100%-6rem)] flex-col gap-1 lg:top-2">
+                  {pnlRows.map((row) => (
+                    <div
+                      key={row.source}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-line/70 bg-bg/85 px-2 py-1 text-[0.6875rem] tabular-nums shadow-sm backdrop-blur"
+                    >
+                      <span className={cn("size-2 rounded-full", row.source === "paper" ? "bg-hot" : "bg-pay")} aria-hidden="true" />
+                      <span className="font-semibold">{row.source === "paper" ? "Paper" : "Wallet"}</span>
+                      <span className="text-faint">
+                        in at {fmt(row.entry)}
+                        {row.approx ? " ≈" : ""}
+                      </span>
+                      <span className="text-muted">{money(row.value)}</span>
+                      <span className={cn("font-semibold", row.pnl >= 0 ? "text-up" : "text-down")}>
+                        {row.pnl >= 0 ? "+" : "−"}
+                        {money(Math.abs(row.pnl))} ({pct(row.pnlPct)})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <p className="pointer-events-none absolute bottom-9 left-2 z-10 flex items-center gap-1.5 rounded-md bg-bg/60 px-1.5 py-0.5 text-[0.6875rem] text-faint backdrop-blur">
+                <span
+                  className={cn("size-1.5 rounded-full", stale ? "bg-down" : live ? "bg-up motion-safe:animate-pulse" : "bg-hot")}
+                  aria-hidden="true"
+                />
+                {stale ? "Feed paused, retrying" : live ? "Live" : loading ? "Loading candles…" : "Estimated path, no pool candles yet"} · {token.symbol}/
+                {scale > 0 ? "MC" : "USD"} · {frame}
               </p>
             </ChartStudio>
           </div>
         </section>
+
 
         <aside className="flex shrink-0 flex-col border-t border-line bg-panel/40 lg:w-[24rem] lg:border-t-0 lg:border-l">
           <TradeTicket
@@ -500,7 +754,9 @@ export function CoinChart({
             slippageBps={slippageBps}
             onSlippage={onSlippage}
             seedSol={seedSol}
+            orders={orderTicket}
           />
+          {ordersPanel}
           <div className="min-h-0 flex-1 overflow-y-auto">
           <SafetyCard token={token} rug={rug} loading={rugLoading} />
           <div className="grid grid-cols-3 gap-2 p-3 text-center">
@@ -531,7 +787,7 @@ export function CoinChart({
           {flags.length > 0 ? (
             <div className="flex flex-wrap gap-1 px-3">
               {flags.map((flag) => (
-                <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[11px] font-medium text-down ring-1 ring-inset ring-down/20">
+                <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
                   {flag}
                 </span>
               ))}
@@ -640,12 +896,12 @@ function ago(ts?: number) {
 }
 
 function movingAverage(candles: Candle[], length: number) {
-  const rows: { time: import("lightweight-charts").UTCTimestamp; value: number }[] = [];
+  const rows: LineData<Time>[] = [];
   let sum = 0;
   for (let i = 0; i < candles.length; i += 1) {
     sum += candles[i].close;
     if (i >= length) sum -= candles[i - length].close;
-    if (i >= length - 1) rows.push({ time: candles[i].time as import("lightweight-charts").UTCTimestamp, value: sum / length });
+    if (i >= length - 1) rows.push({ time: candles[i].time as UTCTimestamp, value: sum / length });
   }
   return rows;
 }
@@ -689,7 +945,7 @@ function compactUsd(n: number) {
 function Cell({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" | "hot" }) {
   return (
     <div className="rounded-xl border border-line/60 bg-raise px-2 py-2">
-      <div className="text-[11px] text-faint">{label}</div>
+      <div className="text-[0.6875rem] text-faint">{label}</div>
       <div className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down", tone === "hot" && "text-hot")}>{value}</div>
     </div>
   );
@@ -730,69 +986,62 @@ function mixHex(from: string, to: string, amount: number) {
   return `#${[r, g, bl].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** The plot sits a touch darker than the page so candles read clearly, in the theme's own hue. */
 function chartWell(bg: string) {
-  if (luminance(bg) > 150) return bg;
-  return mixHex(bg, "#243044", 0.78);
+  if (luminance(bg) > 150) return mixHex(bg, "#ffffff", 0.5);
+  return mixHex(bg, "#000000", 0.28);
 }
 
-function inkFor(fill: string) {
-  return luminance(fill) > 160 ? "#141418" : "#ffffff";
-}
-
-function hashSeed(seed: string) {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-function mulberry(seed: number) {
-  let h = seed || 1;
-  return () => {
-    h = Math.imul(h ^ (h >>> 16), 2246822507);
-    h = Math.imul(h ^ (h >>> 13), 3266489909);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-  };
-}
-
-function flowMarks(candles: Candle[], seed: string) {
-  if (candles.length < 4) return [];
-  const rand = mulberry(hashSeed(seed));
-  const marks: { id: string; time: number; price: number; tag: string; fill: string; ink: string; size: number; z: number }[] = [];
-  let z = 1;
-  const push = (bar: Candle, price: number, tag: string, fill: string, k: number, size: number) => {
-    const span = Math.max(bar.high - bar.low, bar.close * 0.004);
-    const clamped = Math.min(bar.high + span * 0.85, Math.max(bar.low, price));
-    marks.push({ id: `${bar.time}-${k}-${tag}-${marks.length}`, time: bar.time, price: clamped, tag, fill, ink: inkFor(fill), size, z });
-    z += 1;
-  };
-
-  const stackAt = Math.min(candles.length - 8, Math.max(4, Math.floor(candles.length * (0.32 + rand() * 0.08))));
-  const stackBar = candles[stackAt];
-  const stackTag = MARK_TAGS[Math.floor(rand() * 4)];
-  const stackFill = "#f5c518";
-  for (let k = 0; k < 9; k += 1) {
-    const t = k / 8;
-    push(stackBar, stackBar.low + (stackBar.high - stackBar.low) * (0.15 + t * 1.15), stackTag, stackFill, k, 28);
+/** Put a live price into the candle it belongs to, opening a new candle when the bucket rolls over. */
+function mergeLive(rows: Candle[], live: number, bucket: number): Candle[] {
+  if (!rows.length || !(live > 0) || !(bucket > 0)) return rows;
+  const last = rows[rows.length - 1];
+  const now = Math.floor(Date.now() / 1000 / bucket) * bucket;
+  if (now < last.time) return rows;
+  if (now === last.time) {
+    if (last.close === live && last.high >= live && last.low <= live) return rows;
+    const next = rows.slice();
+    next[next.length - 1] = { ...last, close: live, high: Math.max(last.high, live), low: Math.min(last.low, live) };
+    return next;
   }
+  // Skip filling long gaps: a quiet pool shows its gap, and only the current bucket is opened.
+  return [...rows, { time: now, open: last.close, high: Math.max(last.close, live), low: Math.min(last.close, live), close: live, volume: 0 }];
+}
 
-  candles.forEach((bar, i) => {
-    if (i === stackAt) return;
-    const t = i / (candles.length - 1);
-    const rising = bar.close >= bar.open;
-    let count = 0;
-    if (t > 0.78) count = 5 + Math.floor(rand() * 5);
-    else if (t > 0.58) count = 2 + Math.floor(rand() * 3);
-    else if (t > 0.35 && rand() < 0.5) count = 1;
-    else if (rand() < 0.12) count = 1;
-    const span = Math.max(bar.high - bar.low, bar.close * 0.01);
-    for (let k = 0; k < count; k += 1) {
-      const fill = rising ? MARK_FILLS[Math.floor(rand() * MARK_FILLS.length)] : "#f43f5e";
-      const tag = MARK_TAGS[Math.floor(rand() * MARK_TAGS.length)];
-      const along = bar.close + (rand() - 0.35) * span * (t > 0.7 ? 1.4 : 0.6);
-      const size = t > 0.8 && rand() < 0.35 ? 34 : 22 + Math.floor(rand() * 10);
-      push(bar, along, tag, fill, k + 20, size);
-    }
-  });
-  return marks.slice(-150);
+function orderTitle(kind: ChartOrderLine["kind"]) {
+  if (kind === "take-profit") return "Take profit";
+  if (kind === "stop-loss") return "Stop loss";
+  if (kind === "limit-buy") return "Limit buy";
+  return "Limit sell";
+}
+
+/** One marker per side per candle, sized by how much you traded there. */
+function tradeMarkers(trades: ChartTrade[], candles: Candle[], bucket: number, palette: Palette): SeriesMarker<Time>[] {
+  if (!trades.length || !candles.length) return [];
+  const first = candles[0].time;
+  const groups = new Map<string, { time: number; side: "buy" | "sell"; usd: number; count: number; wallet: boolean; paper: boolean }>();
+  for (const trade of trades) {
+    const seconds = Math.floor(trade.time / 1000);
+    const time = Math.floor(seconds / bucket) * bucket;
+    if (time < first) continue;
+    const key = `${time}:${trade.side}`;
+    const row = groups.get(key) ?? { time, side: trade.side, usd: 0, count: 0, wallet: false, paper: false };
+    row.usd += trade.usd;
+    row.count += 1;
+    if (trade.source === "wallet") row.wallet = true;
+    else row.paper = true;
+    groups.set(key, row);
+  }
+  const times = new Set(candles.map((bar) => bar.time));
+  return [...groups.values()]
+    .filter((row) => times.has(row.time))
+    .sort((a, b) => a.time - b.time)
+    .map((row) => ({
+      time: row.time as UTCTimestamp,
+      position: row.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
+      shape: row.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
+      color: row.side === "buy" ? palette.up : palette.down,
+      size: row.usd >= 1000 ? 1.6 : 1.1,
+      text: `${row.side === "buy" ? "B" : "S"} ${compactUsd(row.usd)}${row.wallet && !row.paper ? " · W" : ""}`,
+    }));
 }

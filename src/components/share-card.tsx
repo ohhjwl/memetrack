@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useModal } from "@/lib/a11y";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getMyShare, type ShareStats } from "@/lib/share";
@@ -62,13 +63,8 @@ function ShareSheet({ onClose }: { onClose: () => void }) {
     };
   }, [load]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useModal(sheetRef, true, onClose);
 
   const stats = data?.stats;
   const hasTrades = Boolean(stats?.found && stats.trades > 0);
@@ -116,11 +112,13 @@ function ShareSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
+        ref={sheetRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Share your results"
         onClick={(event) => event.stopPropagation()}
-        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-line bg-panel p-4 text-fg shadow-pop sm:rounded-3xl sm:p-5"
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-line bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-fg shadow-pop sm:rounded-3xl sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -199,7 +197,7 @@ function ShareSheet({ onClose }: { onClose: () => void }) {
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{link}</span>
           </div>
         ) : null}
-        <p className="mt-3 text-[11px] leading-relaxed text-faint">
+        <p className="mt-3 text-[0.6875rem] leading-relaxed text-faint">
           Anyone with the link sees your board name, rank, paper P&amp;L, win rate and best trade. Never your email or wallets.
           Hiding yourself from the board turns the link off.
         </p>

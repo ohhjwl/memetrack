@@ -6,6 +6,7 @@ import type { Token } from "@/lib/market";
 import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareResultsButton } from "@/components/share-card";
 import { cn, money, pnl, price } from "@/lib/utils";
+import { distancePct, orderLabel, type PaperOrder } from "@/lib/orders-core";
 
 export function PaperDesk({
   book,
@@ -17,6 +18,7 @@ export function PaperDesk({
   onStops,
   mission,
   wallet,
+  orders,
 }: {
   book: Book;
   tokens: Token[];
@@ -27,6 +29,13 @@ export function PaperDesk({
   onStops: (tokenId: string, tp: number | null, sl: number | null) => void;
   mission?: string;
   wallet?: { address: string | null; sol: number; solUsd: number };
+  /** Server-side paper orders. Without it (signed out) the old on-device TP/SL chips are used. */
+  orders?: {
+    list: PaperOrder[];
+    onCancel: (id: string) => void;
+    onCancelAll: () => void;
+    onQuick: (tokenId: string, kind: "tp" | "sl", pct: number) => void;
+  };
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [cursor, setCursor] = useState(() => {
@@ -114,11 +123,11 @@ export function PaperDesk({
             <h3 className="text-sm font-semibold tracking-tight">Realized calendar</h3>
             <div className="flex items-center gap-2 text-sm">
               <span className={cn("hidden tabular-nums sm:inline", monthPnl >= 0 ? "text-up" : "text-down")}>{pnl(monthPnl)}</span>
-              <button type="button" className="grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, -1)} aria-label="Previous month">
+              <button type="button" className="tap grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, -1)} aria-label="Previous month">
                 ‹
               </button>
               <span className="text-muted">{monthLabel}</span>
-              <button type="button" className="grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, 1)} aria-label="Next month">
+              <button type="button" className="tap grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, 1)} aria-label="Next month">
                 ›
               </button>
             </div>
@@ -206,6 +215,52 @@ export function PaperDesk({
                     Close
                   </button>
                 </div>
+                {orders ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {orders.list
+                      .filter((order) => order.tokenId === lot.tokenId && order.status === "open")
+                      .map((order) => (
+                        <span
+                          key={order.id}
+                          className={cn(
+                            "inline-flex h-8 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium",
+                            order.side === "sell" && order.kind === "stop" ? "bg-down/10 text-down" : "bg-up/10 text-up",
+                          )}
+                        >
+                          {orderLabel(order)} {order.metric === "mcap" ? `${money(order.target)} MC` : price(order.triggerPrice)}
+                          {order.side === "sell" && order.fraction < 0.999 ? ` · ${Math.round(order.fraction * 100)}%` : ""}
+                          <button
+                            type="button"
+                            onClick={() => orders.onCancel(order.id)}
+                            aria-label={`Cancel ${orderLabel(order).toLowerCase()} on ${lot.symbol}`}
+                            className="grid size-6 place-items-center rounded-full hover:bg-raise"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    {[100, 200].map((tp) => (
+                      <button
+                        key={tp}
+                        type="button"
+                        onClick={() => orders.onQuick(lot.tokenId, "tp", tp)}
+                        className="h-8 rounded-full border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
+                      >
+                        + TP {(1 + tp / 100).toFixed(0)}x
+                      </button>
+                    ))}
+                    {[25, 50].map((sl) => (
+                      <button
+                        key={sl}
+                        type="button"
+                        onClick={() => orders.onQuick(lot.tokenId, "sl", sl)}
+                        className="h-8 rounded-full border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
+                      >
+                        + SL -{sl}%
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {[50, 100].map((tp) => (
                     <button
@@ -228,10 +283,50 @@ export function PaperDesk({
                     </button>
                   ))}
                 </div>
+                )}
               </div>
             );
           })}
         </section>
+        {orders && orders.list.some((order) => order.status === "open") ? (
+          <section aria-label="Open orders" className="rounded-2xl border border-line bg-panel">
+            <div className="flex items-center justify-between px-3 py-2">
+              <h3 className="text-sm font-semibold tracking-tight">Open orders</h3>
+              <button type="button" onClick={orders.onCancelAll} className="h-8 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+                Cancel all
+              </button>
+            </div>
+            {orders.list
+              .filter((order) => order.status === "open")
+              .map((order) => {
+                const now = mark(order.tokenId);
+                const away = now > 0 ? distancePct(order.triggerPrice, now) : null;
+                return (
+                  <div key={order.id} className="flex items-center gap-2 border-t border-line px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
+                        {order.symbol} <span className="font-normal text-muted">{orderLabel(order)}</span>
+                      </span>
+                      <span className="block text-xs tabular-nums text-faint">
+                        {order.metric === "mcap" ? `${money(order.target)} MC` : price(order.triggerPrice)}
+                        {away != null ? ` · ${away >= 0 ? "+" : ""}${away.toFixed(1)}% away` : ""}
+                        {" · "}
+                        {order.side === "buy" ? money(order.usd) : `${Math.round(order.fraction * 100)}% of bag`}
+                        {order.groupId ? " · OCO" : ""}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => orders.onCancel(order.id)}
+                      className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                );
+              })}
+          </section>
+        ) : null}
         {book.alerts.length > 0 ? (
           <section className="rounded-2xl border border-line bg-panel">
             <h3 className="px-3 py-2 text-sm font-semibold tracking-tight">Price alerts</h3>

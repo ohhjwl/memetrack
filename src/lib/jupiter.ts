@@ -1,5 +1,8 @@
+import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
+
 const SOL = "So11111111111111111111111111111111111111112";
-const FEE_BPS = 50;
+// Set by VITE_SWAP_FEE_BPS (see swap-fee.ts). 0 means no platform fee.
+const FEE_BPS = SWAP_FEE_BPS;
 let slippageBps = 150;
 let priorityLamports = 0;
 
@@ -22,17 +25,23 @@ const FEE_WALLET =
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hYdzhyTpY1vzt1vgzFZGU88o8L";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-// lite-api.jup.ag is the keyless host this app was built on. Jupiter is moving keyless traffic to
-// api.jup.ag, so a request that the old host refuses is tried again there with the same path.
+// Jupiter hosts, tried in order. "/api/jupiter" is this site's own relay: when JUPITER_API_KEY is
+// set in Vercel it forwards to api.jup.ag with the key (higher rate limits, and it keeps working if
+// the keyless hosts are retired). Without the key it answers 404 and is skipped for the rest of
+// the visit. lite-api.jup.ag is the keyless host this app was built on; api.jup.ag is the fallback.
+const RELAY = "/api/jupiter";
 const JUP_HOSTS = [
   (import.meta.env.VITE_JUPITER_API_BASE as string | undefined)?.trim().replace(/\/+$/, ""),
+  RELAY,
   "https://lite-api.jup.ag",
   "https://api.jup.ag",
 ].filter((host, index, all): host is string => Boolean(host) && all.indexOf(host) === index);
+let relayOff = typeof window === "undefined";
 const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
 const RPC = RPCS[0];
 
 export const PLATFORM_FEE_BPS = FEE_BPS;
+export const PLATFORM_FEE_LABEL = SWAP_FEE_LABEL;
 export const FEE_WALLET_ADDRESS = FEE_WALLET;
 export const SOL_MINT = SOL;
 
@@ -232,9 +241,16 @@ export function uiToRaw(ui: number, decimals: number): string {
 async function jupFetch(path: string, init?: RequestInit): Promise<Response> {
   let last: Response | null = null;
   for (const host of JUP_HOSTS) {
+    if (host === RELAY && relayOff) continue;
     try {
       const res = await fetch(`${host}${path}`, init);
       // A retired or key-only host answers 401/403/404/410. Anything else is a real answer.
+      // The relay also steps aside when Jupiter behind it is down (5xx).
+      if (host === RELAY) {
+        if ([401, 403, 404, 410].includes(res.status)) relayOff = true;
+        else if (res.status < 500) return res;
+        continue;
+      }
       if (![401, 403, 404, 410].includes(res.status)) return res;
       last = res;
     } catch {
@@ -310,6 +326,15 @@ export async function feeAccountStatus(force = false): Promise<FeeAccountStatus>
   if (!force && feeCache && feeCache.status.state === "ready" && Date.now() - feeCache.at < 600_000)
     return feeCache.status;
   let status: FeeAccountStatus;
+  if (FEE_BPS <= 0) {
+    status = {
+      state: "off",
+      wallet: "",
+      reason: "The swap fee is set to 0 (VITE_SWAP_FEE_BPS), so swaps carry no fee.",
+    };
+    feeCache = { at: Date.now(), status };
+    return status;
+  }
   if (!FEE_WALLET) {
     status = {
       state: "off",
@@ -436,6 +461,22 @@ async function signAndSend(injected: InjectedWallet, tx: unknown): Promise<strin
 type SwapResult =
   { ok: true; signature: string; feeTaken: boolean } | { ok: false; reason: string };
 
+/** Fee wallet's wrapped SOL account to pass to Jupiter, or null when no fee can be taken. */
+async function feeAccountForSwap(): Promise<string | null> {
+  if (FEE_BPS <= 0 || !FEE_WALLET) return null;
+  // The fee is only added when the fee wallet's wrapped SOL account exists. If it does not, the
+  // swap goes through without a fee and the ticket says so; the admin desk shows how to fix it.
+  // If the RPC could not be reached for the check, assume the usual account and let Jupiter decide.
+  const status = await feeAccountStatus();
+  if (status.state === "ready") return status.account;
+  if (status.state === "unknown") return feeTokenAccount().catch(() => null);
+  console.warn(
+    `[memetrack] Swap sent without the platform fee: fee account ${status.state}.`,
+    status,
+  );
+  return null;
+}
+
 async function quoteAndSend(
   injected: InjectedWallet,
   pubkey: string,
@@ -463,12 +504,15 @@ async function quoteAndSend(
     platformFee?: { amount?: string; feeBps?: number } | null;
   };
   if (!quote.outAmount) return { ok: false, reason: "Jupiter has no route for this coin." };
-  if (feeAccount && quote.platformFee && !(Number(quote.platformFee.feeBps) > 0)) {
+  // Jupiter echoes the fee it priced in. If it is missing, the swap would carry no fee, so the
+  // result says so rather than claiming a fee was taken.
+  const quotedBps = Number(quote.platformFee?.feeBps ?? 0);
+  const feeQuoted = Boolean(feeAccount) && quotedBps > 0;
+  if (feeAccount && !feeQuoted)
     console.warn(
       "[memetrack] Jupiter quote came back without the platform fee.",
       quote.platformFee,
     );
-  }
   let swapRes: Response;
   try {
     swapRes = await jupFetch("/swap/v1/swap", {
@@ -479,7 +523,7 @@ async function quoteAndSend(
         userPublicKey: pubkey,
         dynamicComputeUnitLimit: true,
         ...(priorityLamports > 0 ? { prioritizationFeeLamports: priorityLamports } : {}),
-        ...(feeAccount ? { feeAccount } : {}),
+        ...(feeQuoted && feeAccount ? { feeAccount } : {}),
       }),
     });
   } catch {
@@ -489,8 +533,8 @@ async function quoteAndSend(
     const why = await jupError(swapRes);
     return {
       ok: false,
-      reason: feeAccount
-        ? `Jupiter would not build the swap with the 0.5% fee (${why}).`
+      reason: feeQuoted
+        ? `Jupiter would not build the swap with the ${SWAP_FEE_LABEL} fee (${why}).`
         : `Jupiter could not build the swap (${why}).`,
     };
   }
@@ -501,7 +545,7 @@ async function quoteAndSend(
   const tx = VersionedTransaction.deserialize(raw);
   try {
     const signature = await signAndSend(injected, tx);
-    return { ok: true, signature, feeTaken: Boolean(feeAccount) };
+    return { ok: true, signature, feeTaken: feeQuoted };
   } catch {
     return { ok: false, reason: "The swap was cancelled or the wallet could not send it." };
   }
@@ -526,20 +570,9 @@ async function sendSwap(
   } catch {
     return { ok: false, reason: "Wallet connection was cancelled." };
   }
-  // The fee is only added when the fee wallet's wrapped SOL account exists. If it does not, the
-  // swap goes through without a fee and the ticket says so; the admin desk shows how to fix it.
-  // When the account exists, a swap Jupiter will not build with the fee is stopped, never quietly
-  // retried without it.
-  // If the RPC could not be reached for the check, assume the usual account and let Jupiter decide.
-  const status = await feeAccountStatus();
-  let feeAccount: string | null = status.state === "ready" ? status.account : null;
-  if (status.state === "unknown" && FEE_WALLET)
-    feeAccount = await feeTokenAccount().catch(() => null);
-  if (!feeAccount)
-    console.warn(
-      `[memetrack] Swap sent without the platform fee: fee account ${status.state}.`,
-      status,
-    );
+  // When the fee account exists, a swap Jupiter will not build with the fee is stopped, never
+  // quietly retried without it.
+  const feeAccount = await feeAccountForSwap();
   return quoteAndSend(injected, pubkey, inputMint, outputMint, rawAmount, feeAccount);
 }
 
@@ -572,4 +605,227 @@ export async function jupiterSell(
   expected?: string,
 ): Promise<SwapResult> {
   return sendSwap(mint, SOL, rawAmount, expected);
+}
+
+/**
+ * A wallet returning a signature only means the transaction was sent. Polls the network until it
+ * lands or fails so the desk can say which (slippage and expired blockhashes fail on chain after
+ * the wallet has already said "sent").
+ */
+export async function confirmSignature(
+  signature: string,
+  timeoutMs = 75_000,
+): Promise<"confirmed" | "failed" | "unknown"> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    try {
+      const data = await rpc<{
+        result?: { value?: ({ err?: unknown; confirmationStatus?: string } | null)[] };
+      }>("getSignatureStatuses", [[signature], { searchTransactionHistory: false }]);
+      const status = data.result?.value?.[0];
+      if (!status) continue;
+      if (status.err) return "failed";
+      if (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")
+        return "confirmed";
+    } catch {
+      /* RPC hiccup, poll again */
+    }
+  }
+  return "unknown";
+}
+
+// ---------------------------------------------------------------- limit orders (Jupiter Trigger)
+//
+// Real-wallet limit orders use Jupiter's Trigger program (v1). The order and the tokens it
+// sells sit in an on-chain account that only the wallet owner can cancel, and Jupiter's keepers
+// fill it when the pool rate reaches the price. MemeTrack never holds the funds or a key.
+//
+// Trigger v1 orders are "sell X for at least Y": they fire when the rate gets better, so they
+// cover limit buys (buy the dip) and take-profit sells. A stop-loss (sell when the price falls)
+// isn't something v1 can do; the desk watches those itself (see wallet stops in discover.tsx).
+// Trigger orders carry no MemeTrack fee: Jupiter only pays integrator fees on them into a
+// Jupiter referral account, which is a different setup from the swap fee account.
+
+export type TriggerOrder = {
+  key: string;
+  inputMint: string;
+  outputMint: string;
+  /** Amounts in whole tokens (UI units). */
+  making: number;
+  taking: number;
+  remainingMaking: number;
+  createdAt: number;
+  expiresAt: number | null;
+  status: string;
+};
+
+export type TriggerResult = { ok: true; signature: string; order: string } | { ok: false; reason: string };
+
+const decimalsCache = new Map<string, number>();
+
+/** Decimals of an SPL mint (SOL is 9). */
+export async function mintDecimals(mint: string): Promise<number> {
+  if (mint === SOL) return 9;
+  const hit = decimalsCache.get(mint);
+  if (hit != null) return hit;
+  const data = await rpc<{ result?: { value?: { decimals?: number } } }>("getTokenSupply", [mint]);
+  const decimals = data.result?.value?.decimals;
+  if (typeof decimals !== "number") throw new Error("Couldn't read this coin's decimals");
+  decimalsCache.set(mint, decimals);
+  return decimals;
+}
+
+async function connectedSigner(expected?: string): Promise<{ injected: InjectedWallet; pubkey: string } | { error: string }> {
+  const injected = signer();
+  if (!injected) return { error: "Connect a wallet first" };
+  try {
+    const connected = await injected.connect();
+    const pubkey = connected.publicKey.toString();
+    current = injected;
+    if (expected && pubkey !== expected) return { error: "That browser wallet is not the one you selected." };
+    return { injected, pubkey };
+  } catch {
+    return { error: "Wallet connection was cancelled." };
+  }
+}
+
+function toBase64(bytes: Uint8Array) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i]);
+  return btoa(text);
+}
+
+/** Sign a Jupiter-built transaction and hand it back to Jupiter to send. */
+async function signAndExecute(injected: InjectedWallet, transaction: string, requestId: string): Promise<{ ok: true; signature: string } | { ok: false; reason: string }> {
+  const { VersionedTransaction } = await import("@solana/web3.js");
+  const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(transaction), (char) => char.charCodeAt(0)));
+  let signed: { serialize: () => Uint8Array };
+  try {
+    signed = await injected.signTransaction(tx);
+  } catch {
+    return { ok: false, reason: "The wallet did not sign the order." };
+  }
+  const bytes = signed.serialize();
+  try {
+    const res = await jupFetch("/trigger/v1/execute", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ signedTransaction: toBase64(bytes), requestId }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { signature?: string; status?: string; error?: string };
+    if (res.ok && body.signature && body.status !== "Failed") return { ok: true, signature: body.signature };
+    if (body.error) return { ok: false, reason: String(body.error).slice(0, 160) };
+  } catch {
+    /* Jupiter didn't answer: send it ourselves below */
+  }
+  try {
+    const { Connection } = await import("@solana/web3.js");
+    const signature = await new Connection(RPC, "confirmed").sendRawTransaction(bytes, { skipPreflight: false });
+    return { ok: true, signature };
+  } catch {
+    return { ok: false, reason: "The order transaction could not be sent. Try again." };
+  }
+}
+
+/**
+ * Place an on-chain limit order: sell `makingRaw` of `inputMint` for at least `takingRaw`
+ * of `outputMint`. Both amounts are in the coins' smallest units.
+ */
+export async function createTriggerOrder(args: {
+  inputMint: string;
+  outputMint: string;
+  makingRaw: string;
+  takingRaw: string;
+  expiresAt?: number | null;
+  expected?: string;
+}): Promise<TriggerResult> {
+  if (!/^[1-9]\d*$/.test(args.makingRaw) || !/^[1-9]\d*$/.test(args.takingRaw)) return { ok: false, reason: "That order size is too small." };
+  const who = await connectedSigner(args.expected);
+  if ("error" in who) return { ok: false, reason: who.error };
+  let res: Response;
+  try {
+    res = await jupFetch("/trigger/v1/createOrder", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        inputMint: args.inputMint,
+        outputMint: args.outputMint,
+        maker: who.pubkey,
+        payer: who.pubkey,
+        params: {
+          makingAmount: args.makingRaw,
+          takingAmount: args.takingRaw,
+          ...(args.expiresAt ? { expiredAt: String(Math.floor(args.expiresAt / 1000)) } : {}),
+        },
+        computeUnitPrice: "auto",
+        wrapAndUnwrapSol: true,
+      }),
+    });
+  } catch {
+    return { ok: false, reason: "Jupiter did not answer. Try again." };
+  }
+  if (!res.ok) return { ok: false, reason: `Jupiter would not build the order (${await jupError(res)}).` };
+  const built = (await res.json()) as { order?: string; transaction?: string; requestId?: string };
+  if (!built.transaction || !built.requestId) return { ok: false, reason: "Jupiter returned no order transaction." };
+  const sent = await signAndExecute(who.injected, built.transaction, built.requestId);
+  return sent.ok ? { ok: true, signature: sent.signature, order: built.order ?? "" } : sent;
+}
+
+function uiAmount(raw: unknown, display: unknown, decimals: number | null) {
+  const shown = Number(display);
+  if (Number.isFinite(shown) && shown > 0) return shown;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return decimals != null ? n / 10 ** decimals : n;
+}
+
+/** Open on-chain limit orders for a wallet. */
+export async function listTriggerOrders(wallet: string): Promise<TriggerOrder[]> {
+  const res = await jupFetch(`/trigger/v1/getTriggerOrders?user=${encodeURIComponent(wallet)}&orderStatus=active&page=1`);
+  if (!res.ok) throw new Error(await jupError(res));
+  const body = (await res.json()) as { orders?: Record<string, unknown>[] };
+  const rows = Array.isArray(body.orders) ? body.orders : [];
+  return rows
+    .map((row): TriggerOrder => {
+      const inputMint = String(row.inputMint ?? "");
+      const outputMint = String(row.outputMint ?? "");
+      const inDec = inputMint === SOL ? 9 : null;
+      const outDec = outputMint === SOL ? 9 : null;
+      const created = Date.parse(String(row.createdAt ?? ""));
+      const expiresRaw = row.expiredAt;
+      const expires = expiresRaw == null || expiresRaw === "" ? null : Number.isFinite(Number(expiresRaw)) ? Number(expiresRaw) * 1000 : Date.parse(String(expiresRaw));
+      return {
+        key: String(row.orderKey ?? row.order ?? ""),
+        inputMint,
+        outputMint,
+        making: uiAmount(row.rawMakingAmount, row.makingAmount, inDec),
+        taking: uiAmount(row.rawTakingAmount, row.takingAmount, outDec),
+        remainingMaking: uiAmount(row.rawRemainingMakingAmount, row.remainingMakingAmount, inDec),
+        createdAt: Number.isFinite(created) ? created : 0,
+        expiresAt: expires && Number.isFinite(expires) ? expires : null,
+        status: String(row.status ?? "Open"),
+      };
+    })
+    .filter((row) => row.key);
+}
+
+/** Cancel an on-chain limit order. The unfilled tokens go back to the wallet. */
+export async function cancelTriggerOrder(orderKey: string, expected?: string): Promise<{ ok: true; signature: string } | { ok: false; reason: string }> {
+  const who = await connectedSigner(expected);
+  if ("error" in who) return { ok: false, reason: who.error };
+  let res: Response;
+  try {
+    res = await jupFetch("/trigger/v1/cancelOrder", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ maker: who.pubkey, order: orderKey, computeUnitPrice: "auto" }),
+    });
+  } catch {
+    return { ok: false, reason: "Jupiter did not answer. Try again." };
+  }
+  if (!res.ok) return { ok: false, reason: `Jupiter would not cancel it (${await jupError(res)}).` };
+  const built = (await res.json()) as { transaction?: string; requestId?: string };
+  if (!built.transaction || !built.requestId) return { ok: false, reason: "Jupiter returned no cancel transaction." };
+  return signAndExecute(who.injected, built.transaction, built.requestId);
 }

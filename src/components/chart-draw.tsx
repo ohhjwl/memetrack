@@ -175,6 +175,7 @@ export function ChartStudio({
       <button
         type="button"
         onClick={() => setToolsOpen((open) => !open)}
+        aria-expanded={toolsOpen}
         className="absolute left-2 top-2 z-20 h-8 rounded-full bg-panel px-3 text-xs font-medium lg:hidden"
       >
         {toolsOpen ? "Hide tools" : "Tools"}
@@ -195,6 +196,7 @@ export function ChartStudio({
               type="button"
               title={item.label}
               aria-label={item.label}
+              aria-pressed={tool === item.id}
               onClick={() => setTool(item.id)}
               className={cn(
                 "grid size-9 place-items-center rounded-lg",
@@ -217,8 +219,9 @@ export function ChartStudio({
               key={swatch}
               type="button"
               aria-label={`${swatch} ink`}
+              aria-pressed={color === swatch}
               onClick={() => setColor(swatch)}
-              className={cn("size-4 rounded-full", color === swatch && "ring-2 ring-fg ring-offset-2 ring-offset-bg")}
+              className={cn("tap size-4 rounded-full", color === swatch && "ring-2 ring-fg ring-offset-2 ring-offset-bg")}
               style={{ background: paint(swatch) }}
             />
           ))}

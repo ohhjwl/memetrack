@@ -351,6 +351,12 @@ function tokenInfo(acc: AccountValue): ParsedToken | null {
 }
 
 async function readSwapFee(since: Date): Promise<SwapFeeInfo> {
+  const { SWAP_FEE_BPS } = await import("@/lib/swap-fee");
+  if (SWAP_FEE_BPS <= 0)
+    return {
+      state: "off",
+      reason: "The swap fee is set to 0 (VITE_SWAP_FEE_BPS), so swaps carry no fee.",
+    };
   const wallet = feeWallet();
   if (!wallet)
     return {

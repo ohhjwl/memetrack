@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
-import { Bell, Copy, Search, Settings, Star } from "lucide-react";
+import { Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMentions, type Mention } from "@/lib/mentions";
 import {
@@ -16,42 +16,57 @@ import {
   type WindowKey,
 } from "@/lib/market";
 import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
-import { CoinChart } from "@/components/coin-chart";
+import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
+import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
 import { SafetyBadge } from "@/components/safety-badge";
 import { requestRug } from "@/lib/safety";
-import { AdminDesk, ProfileCard } from "@/components/admin-desk";
+import { AdminDesk } from "@/components/admin-desk";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
+import { signOut } from "@/lib/auth/client";
 import { getMe, type Me } from "@/lib/accounts";
 import { PaperDesk } from "@/components/paper-desk";
 import { PulseBoard } from "@/components/pulse-board";
+import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
-import { WalletDesk } from "@/components/wallet-desk";
-import { WalletBar, type SavedWallet } from "@/components/wallet-bar";
+import { CalloutsFeed } from "@/components/callouts-feed";
+import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
+import { WalletBar, type WalletActions } from "@/components/wallet-bar";
+import { SettingsPage } from "@/components/settings-page";
+import { useModal } from "@/lib/a11y";
+import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { TraderPanel } from "@/components/trader-panel";
-import { LeaderboardPrivacyCard, searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
+import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
+import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
-import { AlertsCard } from "@/components/alerts-card";
-import { ReferralCard } from "@/components/referral-card";
 import { useClaimInvite } from "@/lib/referral-claim";
-import { mirrorTarget, useAlertWatchSync, useCoinDeepLink } from "@/lib/alerts/client";
-import { isVenueId, venueLabel, VENUES, type VenueId } from "@/lib/venues";
+import { mirrorTarget, useCoinDeepLink } from "@/lib/alerts/client";
+import { useWatchlistSync } from "@/lib/watchlist-sync";
+import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
-import { applyTheme, DEFAULT_THEME, THEME_FIELDS, THEME_PRESETS, type Theme } from "@/lib/themes";
-import { applyCopies, armAlert, armLiqAlert, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
-import { availableWallets, connectWallet, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, reconnectTrusted, setPriorityLamports, setSlippageBps, solBalance, solPriceUsd, tokenHolding, uiToRaw, type WalletKind } from "@/lib/jupiter";
+import { applyTheme, DEFAULT_THEME, THEME_FIELDS, type Theme } from "@/lib/themes";
+import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
+import { availableWallets, cancelTriggerOrder, confirmSignature, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, reconnectTrusted, setPriorityLamports, setSlippageBps, SOL_MINT, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
+import { mintPrices, readWalletStops, usePaperOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
+import { orderLabel, type PaperOrder } from "@/lib/orders-core";
+import { OrdersList, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
 import { downloadPnlCard } from "@/lib/pnl-card";
 import { loadWalletActivity, type WalletEvent } from "@/lib/wallets";
+import { followWallet, listFollowedWallets, unfollowWallet } from "@/lib/wallet-tracker";
+import { MAX_FOLLOWS, cleanLabel, isWalletAddress, type FollowedWallet } from "@/lib/wallet-tracker-core";
 import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
+import { BottomNav, type BottomTab } from "@/components/bottom-nav";
+import { InstallBanner } from "@/components/install-app";
+import { useBackClose } from "@/lib/back-close";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
-type FilterId = "trending" | "new" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
+type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
 type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "admin";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "admin";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -64,6 +79,7 @@ const WINDOWS: { id: WindowKey; label: string }[] = [
 const FILTERS: { id: FilterId; label: string }[] = [
   { id: "trending", label: "Trending" },
   { id: "new", label: "New" },
+  { id: "launches", label: "Launches" },
   { id: "held", label: "Most held" },
   { id: "graduated", label: "Graduated" },
   { id: "bonding", label: "Bonding" },
@@ -99,28 +115,6 @@ function readViews(): SavedView[] {
     const parsed = JSON.parse(localStorage.getItem("mt-views") || "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item) => item && typeof item === "object" && typeof (item as SavedView).name === "string") as SavedView[];
-  } catch {
-    return [];
-  }
-}
-
-const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
-function readWallets(): SavedWallet[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const parsed = JSON.parse(localStorage.getItem("mt-saved-wallets") || "[]") as unknown;
-    if (!Array.isArray(parsed)) return [];
-    const out: SavedWallet[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const address = String((item as { address?: string }).address ?? "");
-      if (!ADDR.test(address) || out.some((row) => row.address === address)) continue;
-      const label = String((item as { label?: string }).label ?? "Wallet").trim().slice(0, 24) || "Wallet";
-      out.push({ address, label });
-      if (out.length >= 8) break;
-    }
-    return out;
   } catch {
     return [];
   }
@@ -262,6 +256,8 @@ export function Discover() {
   const [rugLoading, setRugLoading] = useState(false);
   const [trader, setTrader] = useState<string | null>(null);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
+  const legalRef = useRef<HTMLDivElement>(null);
+  useModal(legalRef, legal !== null, () => setLegal(null));
   const [pane, setPane] = useState<MobilePane>("tokens");
   const [watch, setWatch] = useState<string[]>([]);
   const [followed, setFollowed] = useState<string[]>([]);
@@ -272,8 +268,11 @@ export function Discover() {
   const [viewName, setViewName] = useState("");
   const [venue, setVenue] = useState<VenueId>("axiom");
   const [walletEvents, setWalletEvents] = useState<Record<string, WalletEvent[]>>({});
+  const [walletRules, setWalletRules] = useState<Record<string, FollowedWallet>>({});
+  const [walletOpen, setWalletOpen] = useState<string | undefined>(undefined);
   const [stored, setStored] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
+  const [meReady, setMeReady] = useState(false);
   const [mission, setMission] = useState("");
   const [notes, setNotes] = useState<DeskNote[]>([]);
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -281,7 +280,7 @@ export function Discover() {
   const [igOpen, setIgOpen] = useState(false);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
-  const [wallets, setWallets] = useState<SavedWallet[]>([]);
+  const [linked, setLinked] = useState<string | null>(null);
   const [dnd, setDnd] = useState(false);
   const [slippage, setSlippage] = useState(150);
   const [quickUsd, setQuickUsd] = useState<number[]>([10, 100, 500, 1000]);
@@ -292,20 +291,56 @@ export function Discover() {
   const [solBal, setSolBal] = useState(0);
   const [solOk, setSolOk] = useState(true);
   const [solPx, setSolPx] = useState(0);
+  const [liveFills, setLiveFills] = useState<LiveFill[]>([]);
+  useEffect(() => {
+    setLiveFills(readLiveFills());
+    return onLiveFills(() => setLiveFills(readLiveFills()));
+  }, []);
   const [seedSol, setSeedSol] = useState<number | null>(null);
   const [holding, setHolding] = useState(0);
   const [swapBusy, setSwapBusy] = useState(false);
+  const [walletStops, setWalletStops] = useState<WalletStop[]>([]);
+  const [triggerOrders, setTriggerOrders] = useState<TriggerOrder[]>([]);
   const loadMe = useServerFn(getMe);
   const leaders = useLeaderboard(me != null);
-  const paperSync = usePaperSync(book, stored && me != null, leaders.refresh);
+  const saved = useSavedWallets(me?.userId ?? null);
+  const wallets = saved.wallets;
+  const contest = useContest(me != null);
+  const contestRefresh = contest.refresh;
+  const leadersRefresh = leaders.refresh;
+  const onPaperSynced = useCallback(() => {
+    leadersRefresh();
+    contestRefresh();
+  }, [leadersRefresh, contestRefresh]);
+  const paperSync = usePaperSync(book, stored && me != null, onPaperSynced);
+  const paperOrders = usePaperOrders(stored && me != null, (order) => applyOrderFill(order));
   const searchRef = useRef<HTMLInputElement>(null);
   const booted = useRef(false);
+  const tokensLoaded = useRef(false);
   const hotSeen = useRef<Set<string>>(new Set());
   const seededWallets = useRef<Set<string>>(new Set());
   const alertsRef = useRef(false);
-  useAlertWatchSync(Boolean(me), stored, watch);
+  useWatchlistSync(me?.userId ?? null, stored, watch, setWatch);
   useClaimInvite(Boolean(me));
   useCoinDeepLink(stored, setSelected);
+
+  // Home-screen shortcuts open a section: /app?tab=tokens|traders|feed|hot|portfolio.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    if (!tab && !params.has("source")) return;
+    if (tab === "portfolio") setView("paper");
+    else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
+    params.delete("tab");
+    params.delete("source");
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+  }, []);
+
+  // Phone Back closes the coin, the trader card, or the open view before it leaves the app.
+  useBackClose(view !== "discover", () => setView("discover"));
+  useBackClose(Boolean(selected), () => setSelected(null));
+  useBackClose(Boolean(trader), () => setTrader(null));
   const bookRef = useRef(book);
   const tokensRef = useRef(tokens);
   bookRef.current = book;
@@ -343,7 +378,7 @@ export function Discover() {
             <span className="block text-sm font-semibold">{title}</span>
             <span className="mt-1 block text-xs text-muted">{body}</span>
           </button>
-          <button type="button" aria-label="Dismiss notification" onClick={() => toast.dismiss(id)} className="grid size-7 shrink-0 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
+          <button type="button" aria-label="Dismiss notification" onClick={() => toast.dismiss(id)} className="tap grid size-7 shrink-0 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
             ×
           </button>
         </div>
@@ -442,10 +477,8 @@ export function Discover() {
     setPriorityLamports(tipSafe);
     setMcMin(localStorage.getItem("mt-mc-min") || "");
     setMcMax(localStorage.getItem("mt-mc-max") || "");
-    const savedWallets = readWallets();
-    setWallets(savedWallets);
-    const active = localStorage.getItem("mt-active-wallet") ?? "";
-    setWalletAddr(savedWallets.find((row) => row.address === active)?.address ?? savedWallets[0]?.address ?? null);
+    setWalletStops(readWalletStops());
+    setWalletAddr(localStorage.getItem("mt-active-wallet") || null);
     setStored(true);
     try {
       const savedNotes = JSON.parse(localStorage.getItem("mt-notes") || sessionStorage.getItem("mt-notes") || "[]") as DeskNote[];
@@ -456,8 +489,7 @@ export function Discover() {
     if (localStorage.getItem("mt-ig-support") !== "1" && sessionStorage.getItem("mt-ig-seen") !== "1") setIgOpen(true);
     void reconnectTrusted().then((address) => {
       if (cancel || !address) return;
-      setWallets((current) => (current.some((row) => row.address === address) ? current : [...current, { address, label: "Connected" }].slice(0, 8)));
-      setWalletAddr((prev) => prev ?? address);
+      setLinked(address);
     });
     return () => {
       cancel = true;
@@ -465,7 +497,10 @@ export function Discover() {
   }, []);
 
   useEffect(() => {
-    void loadMe().then(setMe).catch(() => setMe(null));
+    void loadMe()
+      .then(setMe)
+      .catch(() => setMe(null))
+      .finally(() => setMeReady(true));
   }, [loadMe]);
 
   useEffect(() => {
@@ -526,10 +561,20 @@ export function Discover() {
     localStorage.setItem("mt-quick", quick ? "1" : "0");
   }, [quick, stored]);
 
+  // A browser wallet approved earlier joins the list once, unless it was deleted on purpose.
   useEffect(() => {
-    if (!stored) return;
-    localStorage.setItem("mt-saved-wallets", JSON.stringify(wallets));
-  }, [wallets, stored]);
+    if (!linked || !saved.ready || saved.sync === "loading") return;
+    if (wallets.some((row) => row.address === linked) || saved.isForgotten(linked)) return;
+    void saved.addWallet(linked, "", "connect", "Connected");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked, saved.ready, saved.sync]);
+
+  // Keep the active wallet one that is still saved.
+  useEffect(() => {
+    if (!stored || !saved.ready || saved.sync === "loading") return;
+    if (walletAddr && wallets.some((row) => row.address === walletAddr)) return;
+    setWalletAddr(wallets[0]?.address ?? null);
+  }, [stored, saved.ready, saved.sync, wallets, walletAddr]);
 
   useEffect(() => {
     if (!stored) return;
@@ -538,6 +583,118 @@ export function Discover() {
   }, [walletAddr, stored]);
 
   const loadWallet = useServerFn(loadWalletActivity);
+
+  // Followed wallets live on the account when signed in, so alerts can run on
+  // the server and the list follows you across devices. Merge both ways once.
+  const followsSynced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stored || !me?.userId || followsSynced.current === me.userId) return;
+    followsSynced.current = me.userId;
+    void (async () => {
+      try {
+        let remote = await listFollowedWallets();
+        const localOnly = bookRef.current.wallets.filter((wallet) => !remote.some((row) => row.address === wallet.address));
+        for (const wallet of localOnly.slice(0, Math.max(0, MAX_FOLLOWS - remote.length))) {
+          const res = await followWallet({ data: { address: wallet.address, label: cleanLabel(wallet.label === "Wallet" ? "" : wallet.label) } });
+          remote = res.follows;
+        }
+        setWalletRules(Object.fromEntries(remote.map((row) => [row.address, row])));
+        setBook((current) => {
+          const missing = remote.filter((row) => !current.wallets.some((wallet) => wallet.address === row.address));
+          if (!missing.length) return current;
+          return {
+            ...current,
+            wallets: [...current.wallets, ...missing.map((row) => ({ address: row.address, label: row.label, copy: false, filter: emptyFilter() }))].slice(0, MAX_FOLLOWS),
+          };
+        });
+      } catch {
+        followsSynced.current = null;
+      }
+    })();
+  }, [stored, me?.userId]);
+
+  // /app?wallet=<address> opens the wallet tracker on that wallet.
+  useEffect(() => {
+    if (!stored || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const wallet = params.get("wallet")?.trim();
+    if (!wallet) return;
+    params.delete("wallet");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    if (!isWalletAddress(wallet)) return;
+    setWalletOpen(wallet);
+    setView("wallets");
+  }, [stored]);
+
+  function followTracked(address: string, label: string) {
+    if (!isWalletAddress(address)) {
+      toast("That doesn't look like a Solana wallet");
+      return;
+    }
+    if (bookRef.current.wallets.length >= MAX_FOLLOWS) {
+      toast(`You can follow up to ${MAX_FOLLOWS} wallets`);
+      return;
+    }
+    setBook((current) =>
+      current.wallets.some((wallet) => wallet.address === address)
+        ? current
+        : { ...current, wallets: [...current.wallets, { address, label: cleanLabel(label), copy: false, filter: emptyFilter() }] },
+    );
+    if (me) {
+      followWallet({ data: { address, label: cleanLabel(label) } })
+        .then((res) => {
+          setWalletRules(Object.fromEntries(res.follows.map((row) => [row.address, row])));
+          if (!res.ok) toast(res.reason);
+        })
+        .catch(() => toast("Followed on this device. Couldn't save it to your account."));
+    }
+    toast(me ? "Following this wallet" : "Following on this device");
+  }
+
+  function unfollowTracked(address: string) {
+    setBook((current) => ({ ...current, wallets: current.wallets.filter((wallet) => wallet.address !== address) }));
+    setWalletRules((current) => {
+      const next = { ...current };
+      delete next[address];
+      return next;
+    });
+    if (me) void unfollowWallet({ data: { address } }).catch(() => toast("Couldn't remove it from your account. Try again."));
+  }
+
+  function setTrackedRule(address: string, patch: Partial<Omit<FollowedWallet, "address">>) {
+    if (patch.label !== undefined) {
+      const label = cleanLabel(patch.label);
+      setBook((current) => ({ ...current, wallets: current.wallets.map((wallet) => (wallet.address === address ? { ...wallet, label } : wallet)) }));
+    }
+    setWalletRules((current) => ({
+      ...current,
+      [address]: { ...(current[address] ?? { address, label: "", alertBuys: true, minUsd: 0 }), ...patch },
+    }));
+    if (me) {
+      followWallet({ data: { address, ...patch } })
+        .then((res) => setWalletRules(Object.fromEntries(res.follows.map((row) => [row.address, row]))))
+        .catch(() => toast("Couldn't save that. Try again."));
+    }
+  }
+
+  function openWalletCoin(coin: WalletCoin) {
+    const token = tokenFromPrint({
+      id: coin.mint,
+      time: Date.now(),
+      side: "buy",
+      symbol: coin.symbol,
+      name: coin.name,
+      address: coin.mint,
+      chain: "solana",
+      pair: coin.pair,
+      price: coin.price,
+      usd: 0,
+      liquidity: coin.liquidity,
+      marketCap: coin.marketCap,
+    });
+    setSelected(token.image || !coin.image ? token : { ...token, image: coin.image });
+  }
   alertsRef.current = alerts;
 
   useEffect(() => {
@@ -617,9 +774,12 @@ export function Discover() {
   useEffect(() => {
     let stop = false;
     const pull = () => {
+      // Skip refreshes while the tab is in the background; the next visible tick catches up.
+      if (document.hidden && tokensLoaded.current) return;
       loadTrending()
         .then((rows) => {
           if (stop) return;
+          tokensLoaded.current = rows.length > 0;
           setTokens(rows);
           setError(rows.length ? "" : "No trending coins came back.");
         })
@@ -642,25 +802,36 @@ export function Discover() {
       })
       .catch(() => undefined);
     const id = window.setInterval(pull, 45000);
+    const onVisible = () => {
+      if (!document.hidden) pull();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stop = true;
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
+      // Single-key shortcuts never fire while typing, with a modifier held, or inside an open dialog.
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const typing = !!target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      const inDialog = !!target?.closest('[role="dialog"]');
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (event.key === "/" && !typing && !inDialog && plain) {
         event.preventDefault();
         searchRef.current?.focus();
       }
-      if ((event.key === "p" || event.key === "P") && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA" && !event.metaKey && !event.ctrlKey) {
+      if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
       }
       if (event.key === "Escape") {
         setSearchOpen(false);
         setSelected(null);
         setTrader(null);
+        setInboxOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -700,7 +871,9 @@ export function Discover() {
     return () => {
       stop = true;
     };
-  }, [selected]);
+    // Live price ticks replace `selected` every few seconds; only a new coin needs a new rug check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
 
   const chains = useMemo(() => {
     const set = new Set(tokens.map((token) => token.chain));
@@ -733,13 +906,15 @@ export function Discover() {
     [tokens],
   );
 
-  const callouts = useMemo(
-    () => [...tokens].sort((a, b) => Math.abs(b.change.h1) - Math.abs(a.change.h1)).slice(0, 14),
-    [tokens],
-  );
-
   const paperStats = useMemo(
-    () => summarize(book, (tokenId) => tokens.find((token) => token.id === tokenId)?.price ?? 0),
+    // Coins that drop off the trending list still have value: mark them at their last fill price
+    // (same as the equity curve) instead of $0.
+    () =>
+      summarize(book, (tokenId) => {
+        const live = tokens.find((token) => token.id === tokenId)?.price ?? 0;
+        if (live > 0) return live;
+        return book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
+      }),
     [book, tokens],
   );
 
@@ -862,6 +1037,68 @@ export function Discover() {
     });
   }, [tokens, stored]);
 
+  useEffect(() => {
+    if (!walletAddr || !selected || selected.chain !== "solana") return;
+    void refreshTriggerOrders(walletAddr);
+    const timer = window.setInterval(() => void refreshTriggerOrders(walletAddr), 30_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walletAddr, selected?.id]);
+
+  const stopsRef = useRef(walletStops);
+  stopsRef.current = walletStops;
+  const stopFiring = useRef(false);
+  const armedKey = walletStops
+    .filter((stop) => stop.state === "armed")
+    .map((stop) => stop.id)
+    .join(",");
+  useEffect(() => {
+    if (!stored || !armedKey) return;
+    let stop = false;
+    const check = async () => {
+      if (stopFiring.current) return;
+      const armed = stopsRef.current.filter((row) => row.state === "armed");
+      if (!armed.length) return;
+      const prices = await mintPrices(armed.map((row) => row.mint));
+      if (stop) return;
+      const hit = armed.filter((row) => {
+        const px = prices.get(row.mint) ?? 0;
+        return px > 0 && px <= row.triggerPrice;
+      });
+      if (!hit.length) return;
+      const ids = new Set(hit.map((row) => row.id));
+      const next = stopsRef.current.map((row) => (ids.has(row.id) ? { ...row, state: "fired" as const, firedAt: Date.now() } : row));
+      stopsRef.current = next;
+      saveStops(next);
+      stopFiring.current = true;
+      try {
+        for (const row of hit) {
+          const px = prices.get(row.mint) ?? 0;
+          pushNote(`Stop loss hit: ${row.symbol}`, `Now ${price(px)}. ${row.wallet === walletAddr ? "Approve the sell in your wallet." : "Switch to that wallet to sell."}`, row.tokenId);
+          if (row.wallet !== walletAddr) continue;
+          const held = await tokenHolding(row.wallet, row.mint).catch(() => null);
+          if (!held || held.raw === "0") continue;
+          const bps = BigInt(Math.round(row.fraction * 10_000));
+          const raw = ((BigInt(held.raw) * bps) / 10_000n).toString();
+          toast(`Stop loss hit on ${row.symbol}`, { description: "Approve the sell in your wallet." });
+          const result = await jupiterSell(row.mint, raw, row.wallet);
+          if (result.ok) sentToast(`Stop loss sold ${row.symbol}`, result.signature);
+          else toast(`Stop loss sell for ${row.symbol} didn't go through: ${result.reason}`);
+        }
+        void refreshWallet();
+      } finally {
+        stopFiring.current = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 10_000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stored, armedKey, walletAddr]);
+
   function toggleWatch(token: Token) {
     setWatch((current) =>
       current.includes(token.id) ? current.filter((id) => id !== token.id) : [...current, token.id],
@@ -938,6 +1175,233 @@ export function Discover() {
     }
   }
 
+  /**
+   * Mirror a paper order the server filled into this device's paper book, at the
+   * server's fill price and under the same fill id (so the leaderboard sync sees a
+   * repeat, not a new trade). Returns false to retry later.
+   */
+  function applyOrderFill(order: PaperOrder): boolean {
+    if (!stored) return false;
+    const id = `ord:${order.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = order.fillPrice ?? 0;
+    if (!(px > 0)) return true;
+    const at = { id, time: order.filledAt ?? Date.now() };
+    const label = orderLabel(order);
+    if (order.side === "buy") {
+      const token = asToken({ id: order.tokenId, symbol: order.symbol, name: order.symbol, address: order.address, chain: order.chain, price: px, liquidity: 0, marketCap: 0 });
+      const known = tokensRef.current.find((item) => item.id === order.tokenId);
+      const bought = paperBuy(current, { ...(known ?? token), price: px }, order.fillUsd ?? order.usd, "limit", at);
+      if (bought.error) {
+        pushNote(`${label} filled on your account: ${order.symbol}`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, order.tokenId);
+        return true;
+      }
+      persistBook(bought.book);
+      pushNote(`${label} filled: ${order.symbol}`, `Bought ${money(order.fillUsd ?? order.usd)} at ${price(px)}`, order.tokenId);
+      toast(`${label} filled: ${order.symbol}`);
+      return true;
+    }
+    const lot = current.lots.find((item) => item.tokenId === order.tokenId);
+    if (!lot || !(lot.qty > 0)) {
+      pushNote(`${label} filled on your account: ${order.symbol}`, "This device no longer holds it on paper, so only the leaderboard record changed.", order.tokenId);
+      return true;
+    }
+    let fraction = order.fillQty && order.fillQty > 0 ? Math.min(1, order.fillQty / lot.qty) : order.fraction;
+    if (fraction >= 0.98) fraction = 1;
+    const sold = paperSell(current, order.tokenId, fraction, px, order.kind === "stop" ? "sl" : "tp", at);
+    if (sold.error) return true;
+    persistBook(sold.book);
+    const gain = order.fillPnl ?? 0;
+    pushNote(`${label} filled: ${order.symbol}`, `Sold ${money(order.fillUsd ?? 0)} at ${price(px)} · ${gain >= 0 ? "+" : "-"}$${Math.abs(gain).toFixed(2)}`, order.tokenId);
+    toast(`${label} filled: ${order.symbol}`);
+    return true;
+  }
+
+  async function placePaperOrder(token: Token, input: PaperOrderInput) {
+    if (!me) return { ok: false as const, reason: "Sign in to place paper orders" };
+    const result = await paperOrders.place({
+      ...input,
+      chain: token.chain,
+      address: token.address,
+      symbol: token.symbol,
+      seenPrice: token.price,
+      seenMcap: token.marketCap,
+    });
+    if (result.ok) {
+      const label = orderLabel(input);
+      const where = input.metric === "mcap" ? `${money(input.target)} MC` : price(input.target);
+      toast(`${label} placed`, { description: `${token.symbol} at ${where}${input.stop ? " with a stop loss" : ""}` });
+    }
+    return result;
+  }
+
+  function saveStops(next: WalletStop[]) {
+    setWalletStops(next);
+    writeWalletStops(next);
+  }
+
+  async function placeWalletOrder(token: Token, input: WalletOrderInput): Promise<boolean> {
+    if (!walletAddr) {
+      toast("Connect a wallet first");
+      return false;
+    }
+    const sol = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+    const label = orderLabel(input);
+    if (input.side === "sell" && input.kind === "stop") {
+      const stop: WalletStop = {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        wallet: walletAddr,
+        tokenId: token.id,
+        mint: token.address,
+        symbol: token.symbol,
+        triggerPrice: input.triggerPrice,
+        metric: input.metric,
+        target: input.target,
+        fraction: input.fraction,
+        createdAt: Date.now(),
+        state: "armed",
+      };
+      saveStops([stop, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+      // Also arm a server alert, so a phone or Telegram ping goes out while the desk is closed.
+      if (me) mirrorTarget(token, input.metric === "mcap" ? input.target : input.triggerPrice);
+      toast("Stop loss armed", { description: "Keep MemeTrack open: when it triggers your wallet asks you to approve the sell." });
+      return true;
+    }
+    if (input.kind !== "limit") {
+      toast("Breakout buys are paper only for now");
+      return false;
+    }
+    if (!(sol > 0)) {
+      toast("SOL price is still loading");
+      return false;
+    }
+    setSwapBusy(true);
+    try {
+      const decimals = await mintDecimals(token.address);
+      let makingRaw = "0";
+      let takingRaw = "0";
+      let usdValue = 0;
+      if (input.side === "buy") {
+        makingRaw = String(Math.floor(input.sol * 1e9));
+        takingRaw = uiToRaw((input.sol * sol) / input.triggerPrice, decimals);
+        usdValue = input.sol * sol;
+      } else {
+        const held = await tokenHolding(walletAddr, token.address);
+        if (held.raw === "0") {
+          toast("No tokens in this wallet to sell");
+          return false;
+        }
+        const bps = BigInt(Math.round(input.fraction * 10_000));
+        makingRaw = ((BigInt(held.raw) * bps) / 10_000n).toString();
+        const tokens = held.ui * input.fraction;
+        takingRaw = String(Math.floor(((tokens * input.triggerPrice) / sol) * 1e9));
+        usdValue = tokens * token.price;
+      }
+      if (usdValue < 5) {
+        toast("Jupiter limit orders need at least $5");
+        return false;
+      }
+      const result = await createTriggerOrder({
+        inputMint: input.side === "buy" ? SOL_MINT : token.address,
+        outputMint: input.side === "buy" ? token.address : SOL_MINT,
+        makingRaw,
+        takingRaw,
+        expiresAt: Date.now() + input.expiresDays * 86_400_000,
+        expected: walletAddr,
+      });
+      if (!result.ok) {
+        toast(result.reason);
+        return false;
+      }
+      sentToast(`${label} placed`, result.signature);
+      window.setTimeout(() => void refreshTriggerOrders(), 4000);
+      await refreshWallet();
+      return true;
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't place that order");
+      return false;
+    } finally {
+      setSwapBusy(false);
+    }
+  }
+
+  async function refreshTriggerOrders(address = walletAddr) {
+    if (!address) {
+      setTriggerOrders([]);
+      return;
+    }
+    try {
+      setTriggerOrders(await listTriggerOrders(address));
+    } catch {
+      /* keep the last list; Jupiter may be rate limiting */
+    }
+  }
+
+  async function cancelWalletOrder(key: string) {
+    if (!walletAddr) return;
+    const result = await cancelTriggerOrder(key, walletAddr);
+    if (!result.ok) {
+      toast(result.reason);
+      return;
+    }
+    sentToast("Order cancelled", result.signature);
+    setTriggerOrders((current) => current.filter((row) => row.key !== key));
+    window.setTimeout(() => void refreshTriggerOrders(), 4000);
+    void refreshWallet();
+  }
+
+  function walletOrderRows(token: Token) {
+    const sol = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+    const rows: { order: TriggerOrder; side: "buy" | "sell"; triggerPrice: number; sizeText: string }[] = [];
+    for (const order of triggerOrders) {
+      if (order.inputMint === SOL_MINT && order.outputMint === token.address && order.taking > 0) {
+        rows.push({ order, side: "buy", triggerPrice: sol > 0 ? (order.making * sol) / order.taking : 0, sizeText: `${+order.making.toFixed(4)} SOL` });
+      } else if (order.inputMint === token.address && order.outputMint === SOL_MINT && order.making > 0) {
+        rows.push({ order, side: "sell", triggerPrice: sol > 0 ? (order.taking * sol) / order.making : 0, sizeText: `${order.making < 1 ? order.making.toPrecision(3) : Math.round(order.making).toLocaleString()} ${token.symbol}` });
+      }
+    }
+    return rows;
+  }
+
+  /** Open orders on a coin as dashed chart lines (entries are drawn by the chart from positions). */
+  function chartOrderLines(token: Token): ChartOrderLine[] {
+    const lines: ChartOrderLine[] = [];
+    for (const order of paperOrders.orders) {
+      if (order.tokenId !== token.id || order.status !== "open") continue;
+      const kind = order.side === "buy" ? "limit-buy" : order.kind === "stop" ? "stop-loss" : "take-profit";
+      lines.push({ id: `p:${order.id}`, price: order.triggerPrice, kind, label: order.side === "buy" ? "Paper buy" : order.kind === "stop" ? "Paper SL" : "Paper TP" });
+    }
+    for (const row of walletOrderRows(token)) {
+      if (row.triggerPrice > 0) lines.push({ id: `w:${row.order.key}`, price: row.triggerPrice, kind: row.side === "buy" ? "limit-buy" : "take-profit", label: row.side === "buy" ? "Limit buy" : "Wallet TP" });
+    }
+    for (const stop of walletStops) {
+      if (stop.tokenId === token.id && stop.state === "armed" && stop.wallet === walletAddr) lines.push({ id: `s:${stop.id}`, price: stop.triggerPrice, kind: "stop-loss", label: "Wallet SL" });
+    }
+    return lines.slice(0, 12);
+  }
+
+  /** Portfolio chips: a take profit or stop loss on the whole paper bag, measured from the entry price. */
+  async function quickOrder(tokenId: string, kind: "tp" | "sl", move: number) {
+    const lot = bookRef.current.lots.find((item) => item.tokenId === tokenId);
+    if (!lot || !(lot.qty > 0)) return;
+    const entry = lot.cost / lot.qty;
+    const now = markPrice(tokenId);
+    const trigger = entry * (kind === "tp" ? 1 + move / 100 : 1 - move / 100);
+    const token = tokens.find((item) => item.id === tokenId) ?? asToken({ id: tokenId, symbol: lot.symbol, name: lot.name, address: lot.address, chain: lot.chain, price: now, liquidity: 0, marketCap: 0 });
+    const result = await placePaperOrder({ ...token, price: now || token.price }, {
+      side: "sell",
+      kind: kind === "tp" ? "limit" : "stop",
+      metric: "price",
+      target: trigger,
+      usd: 0,
+      fraction: 1,
+      stop: null,
+      expiresDays: 30,
+    });
+    if (!result.ok) toast(result.reason);
+  }
+
   function tradeStops(tokenId: string, tp: number | null, sl: number | null) {
     persistBook(setStops(bookRef.current, tokenId, tp, sl));
   }
@@ -996,28 +1460,74 @@ export function Discover() {
     toast("Note saved on that fill");
   }
 
-  function addWallet(address: string, label: string) {
-    const clean = address.trim();
-    if (!ADDR.test(clean)) {
-      toast("That is not a Solana address");
+  async function connectAndSave(kind: WalletKind, name: string) {
+    const address = await connectWallet(kind);
+    setLinked(address);
+    const result = await saved.addWallet(address, "", "connect", name);
+    if (!result.ok) {
+      toast(result.reason);
       return;
     }
-    const exists = wallets.some((row) => row.address === clean);
-    if (!exists && wallets.length >= 8) {
-      toast("Eight wallets is the limit");
-      return;
-    }
-    if (!exists) {
-      setWallets([...wallets, { address: clean, label: label.trim().slice(0, 24) || `Wallet ${wallets.length + 1}` }]);
-    }
-    setWalletAddr(clean);
+    setWalletAddr(address);
+    toast(`${name} connected`);
   }
 
-  function removeWallet(address: string) {
-    const rest = wallets.filter((row) => row.address !== address);
-    setWallets(rest);
-    if (walletAddr === address) setWalletAddr(rest[0]?.address ?? null);
+  async function removeWallet(address: string) {
+    const wasLinked = linked === address;
+    if (wasLinked) {
+      await disconnectWallet();
+      setLinked(null);
+    }
+    const removed = await saved.removeWallet(address);
+    if (!removed) return;
+    toast(`${removed.label} deleted`, {
+      description: wasLinked ? "It was also disconnected from this browser." : undefined,
+      action: { label: "Undo", onClick: () => void saved.restoreWallet(removed) },
+    });
   }
+
+  function noteLiveFill(token: Token, side: "buy" | "sell", usd: number, signature: string) {
+    if (!walletAddr) return;
+    recordLiveFill({ time: Date.now(), wallet: walletAddr, tokenId: token.id, symbol: token.symbol, side, price: token.price, usd, signature });
+  }
+
+  function takeLive(fresh: Token) {
+    setSelected((current) => (current && current.id === fresh.id ? fresh : current));
+    setTokens((rows) => {
+      const at = rows.findIndex((row) => row.id === fresh.id);
+      if (at < 0) return rows;
+      const next = rows.slice();
+      next[at] = { ...rows[at], price: fresh.price, marketCap: fresh.marketCap, liquidity: fresh.liquidity, volume: fresh.volume, change: fresh.change, buys24: fresh.buys24, sells24: fresh.sells24, buys5: fresh.buys5, sells5: fresh.sells5 };
+      return next;
+    });
+  }
+
+  const selId = selected?.id ?? null;
+  const chartTrades = useMemo<ChartTrade[]>(() => {
+    if (!selId) return [];
+    const paperRows: ChartTrade[] = paperOn
+      ? book.fills
+          .filter((fill) => fill.tokenId === selId && fill.price > 0)
+          .map((fill) => ({ id: fill.id, time: fill.time, side: fill.side, price: fill.price, usd: fill.usd, source: "paper" as const }))
+      : [];
+    const walletRows: ChartTrade[] = liveFills
+      .filter((fill) => fill.tokenId === selId && (!walletAddr || fill.wallet === walletAddr))
+      .map((fill) => ({ id: fill.id, time: fill.time, side: fill.side, price: fill.price, usd: fill.usd, source: "wallet" as const }));
+    return [...paperRows, ...walletRows];
+  }, [selId, book.fills, liveFills, walletAddr, paperOn]);
+
+  const chartPositions = useMemo<ChartPosition[]>(() => {
+    if (!selId) return [];
+    const rows: ChartPosition[] = [];
+    const lot = book.lots.find((item) => item.tokenId === selId);
+    if (paperOn && lot && lot.qty > 0 && lot.cost > 0) rows.push({ source: "paper", entry: lot.cost / lot.qty, qty: lot.qty, cost: lot.cost });
+    if (walletAddr && holding > 0) {
+      const mine = liveFills.filter((fill) => fill.tokenId === selId && fill.wallet === walletAddr);
+      const avg = averageEntry(mine);
+      if (avg) rows.push({ source: "wallet", entry: avg.entry, qty: holding, cost: avg.entry * holding, approx: true });
+    }
+    return rows;
+  }, [selId, book.lots, liveFills, walletAddr, holding, paperOn]);
 
   async function tradeLiveSol(token: Token, solAmount: number) {
     if (!walletAddr) {
@@ -1029,7 +1539,9 @@ export function Discover() {
     try {
       const result = await jupiterBuySol(token.address, solAmount, walletAddr);
       if (result.ok) {
-        sentToast("Buy", result.signature);
+        const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+        noteLiveFill(token, "buy", solAmount * solUsd, result.signature);
+        sentToast("Buy", result.signature, () => void refreshWallet());
         await refreshWallet();
         return;
       }
@@ -1051,7 +1563,8 @@ export function Discover() {
       if (side === "buy") {
         const result = await jupiterBuy(token.address, usd, sol, walletAddr);
         if (result.ok) {
-          sentToast("Buy", result.signature);
+          noteLiveFill(token, "buy", usd, result.signature);
+          sentToast("Buy", result.signature, () => void refreshWallet());
           await refreshWallet();
           return;
         }
@@ -1067,7 +1580,9 @@ export function Discover() {
         toast("No price yet for this coin");
         return;
       }
-      const raw = uiToRaw(Math.min(held.ui, usd / token.price), held.decimals);
+      // Selling the whole bag uses the exact on-chain amount; rebuilding it from a float left dust.
+      const wantsAll = usd / token.price >= held.ui * 0.999;
+      const raw = wantsAll ? held.raw : uiToRaw(Math.min(held.ui, usd / token.price), held.decimals);
       if (raw === "0") {
         toast("That sell size is too small");
         return;
@@ -1075,7 +1590,8 @@ export function Discover() {
       const capped = BigInt(raw) > BigInt(held.raw) ? held.raw : raw;
       const result = await jupiterSell(token.address, capped, walletAddr);
       if (result.ok) {
-        sentToast("Sell", result.signature);
+        noteLiveFill(token, "sell", Math.min(held.ui, usd / token.price) * token.price, result.signature);
+        sentToast("Sell", result.signature, () => void refreshWallet());
         await refreshWallet();
         return;
       }
@@ -1113,6 +1629,32 @@ export function Discover() {
     );
   }
 
+  const walletActions: WalletActions = {
+    wallets,
+    active: walletAddr,
+    sol: solBal,
+    linked,
+    sync: saved.sync,
+    signedIn: me != null,
+    onRetrySync: () => void saved.retry(),
+    onConnect: (kind: WalletKind, name: string) => connectAndSave(kind, name),
+    onSelect: setWalletAddr,
+    onAdd: async (address, label) => {
+      const result = await saved.addWallet(address, label, "paste");
+      if (result.ok) setWalletAddr(result.address);
+      return result;
+    },
+    onRename: saved.renameWallet,
+    onRemove: (address) => void removeWallet(address),
+    onDisconnect: async () => {
+      await disconnectWallet();
+      setLinked(null);
+      toast("Browser wallet disconnected. The saved address stays.");
+    },
+    onRefresh: () => void refreshWallet(),
+  };
+
+
   if (me?.banned) {
     return (
       <div className="grid h-dvh place-items-center bg-bg px-6 text-center text-fg">
@@ -1127,7 +1669,10 @@ export function Discover() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+    <div className="has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+      <a href="#main" className="skip-link" onClick={() => window.setTimeout(() => document.getElementById("main")?.focus(), 0)}>
+        Skip to content
+      </a>
       <InstagramSupport
         open={igOpen}
         onDismiss={() => {
@@ -1143,10 +1688,10 @@ export function Discover() {
       <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg px-3 sm:px-4">
         <div className="flex shrink-0 items-center gap-2.5">
           <LogoMark size={32} className="shrink-0" />
-          <span className="hidden text-[0.9375rem] font-semibold tracking-tight sm:inline">MemeTrack</span>
+          <h1 className="sr-only text-[0.9375rem] font-semibold tracking-tight sm:not-sr-only">MemeTrack</h1>
           <span
             className={cn(
-              "hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium lg:inline-flex",
+              "hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium lg:inline-flex",
               swapBusy ? "bg-chip text-fg" : "bg-raise text-faint",
             )}
           >
@@ -1178,8 +1723,10 @@ export function Discover() {
           <button
             type="button"
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
+            aria-pressed={view === "paper"}
+            aria-keyshortcuts="P"
             className={cn(
-              "hidden h-8 items-center rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
+              "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
               view === "paper" ? "bg-fg text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
@@ -1188,62 +1735,69 @@ export function Discover() {
           <button
             type="button"
             onClick={() => setView(view === "wallets" ? "discover" : "wallets")}
+            aria-label="Wallet tracker"
+            aria-pressed={view === "wallets"}
             className={cn(
-              "hidden h-8 items-center rounded-full px-3 text-xs font-semibold md:flex",
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
               view === "wallets" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
-            Wallets
+            <Wallet className="size-4 md:hidden" aria-hidden />
+            <span className="hidden md:inline">Wallets</span>
           </button>
-          <WalletBar
-            wallets={wallets}
-            active={walletAddr}
-            sol={solBal}
-            onConnect={async (kind: WalletKind) => {
-              const address = await connectWallet(kind);
-              addWallet(address, kind === "phantom" ? "Phantom" : kind === "solflare" ? "Solflare" : "Backpack");
-              toast("Wallet connected");
-            }}
-            onSelect={setWalletAddr}
-            onAdd={addWallet}
-            onRename={(address, label) =>
-              setWallets((current) => current.map((row) => (row.address === address ? { ...row, label: label.slice(0, 24) } : row)))
-            }
-            onRemove={removeWallet}
-            onDisconnect={async () => {
-              await disconnectWallet();
-              toast("Browser wallet disconnected. The saved address stays.");
-            }}
-            onRefresh={() => void refreshWallet()}
-          />
+          {me ? (
+            <button
+              type="button"
+              onClick={() => setView(view === "contest" ? "discover" : "contest")}
+              aria-label="Weekly contest"
+              aria-pressed={view === "contest"}
+              className={cn(
+                "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+                view === "contest" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
+              )}
+            >
+              <Medal className="size-4 md:hidden" aria-hidden />
+              <span className="hidden md:inline">Contest</span>
+            </button>
+          ) : null}
+          <WalletBar {...walletActions} />
           {me?.role === "admin" ? (
             <button
               type="button"
               onClick={() => setView(view === "admin" ? "discover" : "admin")}
+              aria-label="Admin desk"
+              aria-pressed={view === "admin"}
               className={cn(
-                "hidden h-8 items-center rounded-full px-3 text-xs font-semibold md:flex",
+                "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
                 view === "admin" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
               )}
             >
-              Admin
+              <ShieldCheck className="size-4 md:hidden" aria-hidden />
+              <span className="hidden md:inline">Admin</span>
             </button>
           ) : null}
           <button
             type="button"
-            aria-label="Notifications"
+            aria-label={(() => {
+              const unread = notes.filter((note) => !note.read).length;
+              return unread ? `Notifications, ${unread} unread` : "Notifications";
+            })()}
+            aria-expanded={inboxOpen}
+            aria-controls="inbox"
             onClick={() => setInboxOpen((open) => !open)}
-            className={cn("relative grid size-8 shrink-0 place-items-center rounded-full", inboxOpen ? "bg-fg text-bg" : alerts ? "bg-raise text-fg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("tap relative grid size-8 shrink-0 place-items-center rounded-full", inboxOpen ? "bg-fg text-bg" : alerts ? "bg-raise text-fg" : "text-muted hover:bg-raise hover:text-fg")}
           >
-            <Bell className="size-4" />
-            {notes.some((note) => !note.read) ? <span className="absolute right-1 top-1 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
+            <Bell aria-hidden className="size-4" />
+            {notes.some((note) => !note.read) ? <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
           </button>
           <button
             type="button"
             aria-label="Settings"
+            aria-pressed={view === "settings"}
             onClick={() => setView(view === "settings" ? "discover" : "settings")}
-            className={cn("grid size-8 shrink-0 place-items-center rounded-full", view === "settings" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("tap grid size-8 shrink-0 place-items-center rounded-full", view === "settings" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
-            <Settings className="size-4" />
+            <Settings aria-hidden className="size-4" />
           </button>
           <div className="acct-chip">
             <UserButton onOpen={() => setView("settings")} />
@@ -1262,7 +1816,7 @@ export function Discover() {
       ) : null}
 
       {view === "discover" ? (
-        <div className="no-scrollbar flex items-center gap-x-4 overflow-x-auto border-b border-line px-4 py-1.5 text-[11px] text-faint">
+        <div role="region" aria-label="Desk status" tabIndex={0} className="no-scrollbar flex items-center gap-x-4 overflow-x-auto border-b border-line px-4 py-1.5 text-[0.6875rem] text-faint">
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-up">
             <span className="size-1.5 rounded-full bg-up" />
             Free
@@ -1299,11 +1853,11 @@ export function Discover() {
             )}
           </span>
           <span className="h-3 w-px shrink-0 bg-line" />
-          <span className="shrink-0">0.5% on wallet swaps</span>
+          <span className="shrink-0">{PLATFORM_FEE_BPS > 0 ? `${PLATFORM_FEE_LABEL} on wallet swaps` : "No fee on wallet swaps"}</span>
         </div>
       ) : null}
 
-      <div className="border-b border-line px-3 pt-2.5 pb-2 md:hidden">
+      <div className={cn("border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
         <SearchBox
           inputRef={searchRef}
           query={query}
@@ -1322,102 +1876,52 @@ export function Discover() {
             setSearchOpen(false);
           }}
         />
-        <div className="no-scrollbar -mx-3 mt-2.5 flex gap-1 overflow-x-auto px-3">
-          {(
-            [
-              ["hot", "Hot"],
-              ["tokens", "Tokens"],
-              ["traders", "Traders"],
-              ["feed", "Tape"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setView("discover");
-                setPane(id);
-              }}
-              className={cn(
-                "h-8 shrink-0 rounded-full px-3.5 text-xs font-medium",
-                view === "discover" && pane === id ? "bg-fg text-bg" : "text-muted hover:bg-raise",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setView(view === "paper" ? "discover" : "paper")}
-            className={cn("h-8 shrink-0 rounded-full px-3.5 text-xs font-medium", view === "paper" ? "bg-fg text-bg" : "text-muted hover:bg-raise")}
-          >
-            Paper{paperOn ? ` ${pnl(paperStats.equity - START_CASH)}` : ""}
-          </button>
-          <button
-            type="button"
-            onClick={() => setView(view === "wallets" ? "discover" : "wallets")}
-            className={cn("h-8 shrink-0 rounded-full px-3.5 text-xs font-medium", view === "wallets" ? "bg-fg text-bg" : "text-muted hover:bg-raise")}
-          >
-            Wallets
-          </button>
-          {me?.role === "admin" ? (
-            <button
-              type="button"
-              onClick={() => setView(view === "admin" ? "discover" : "admin")}
-              className={cn("h-8 shrink-0 rounded-full px-3.5 text-xs font-medium", view === "admin" ? "bg-fg text-bg" : "text-muted hover:bg-raise")}
-            >
-              Admin
-            </button>
-          ) : null}
-        </div>
       </div>
 
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       {view === "settings" ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {me ? (
-            <div className="shrink-0 px-3 pt-3 sm:px-6 sm:pt-6">
-              <ProfileCard me={me} onSaved={setMe} />
-              <LeaderboardPrivacyCard nameKey={`${me.displayName}|${me.handle}`} />
-            </div>
-          ) : null}
-          {me ? (
-            <div className="shrink-0 px-3 pt-3 sm:px-6 sm:pt-6">
-              <div className="mx-auto max-w-xl">
-                <ReferralCard />
-              </div>
-              <div className="mx-auto mt-3 max-w-xl">
-                <AlertsCard />
-              </div>
-            </div>
-          ) : null}
-          <SettingsPanel
-            theme={theme}
-            venue={venue}
-            paperOn={paperOn}
-            alerts={alerts}
-            dnd={dnd}
-            slippage={slippage}
-            quick={quick}
-            quickUsd={quickUsd}
-            onPaper={setPaperOn}
-            onAlerts={setAlerts}
-            onDnd={setDnd}
-            onSlippage={setSlippage}
-            onQuick={setQuick}
-            onQuickUsd={setQuickUsd}
-            priority={priority}
-            onPriority={(lamports) => {
-              setPriority(lamports);
-              setPriorityLamports(lamports);
-              localStorage.setItem("mt-priority", String(lamports));
-            }}
-            onVenue={setVenue}
-            onChange={(key, value) => setTheme((current) => ({ ...current, [key]: value }))}
-            onReset={() => setTheme(DEFAULT_THEME)}
-            onImport={(next) => setTheme(next)}
-            onClose={() => setView("discover")}
-          />
-        </div>
+        <SettingsPage
+          me={me}
+          meReady={meReady}
+          onMe={setMe}
+          wallet={walletActions}
+          theme={theme}
+          venue={venue}
+          paperOn={paperOn}
+          alerts={alerts}
+          dnd={dnd}
+          slippage={slippage}
+          quick={quick}
+          quickUsd={quickUsd}
+          priority={priority}
+          onPaper={setPaperOn}
+          onAlerts={setAlerts}
+          onDnd={setDnd}
+          onSlippage={setSlippage}
+          onQuick={setQuick}
+          onQuickUsd={setQuickUsd}
+          onPriority={(lamports) => {
+            setPriority(lamports);
+            setPriorityLamports(lamports);
+            localStorage.setItem("mt-priority", String(lamports));
+          }}
+          onVenue={setVenue}
+          onThemeField={(key, value) => setTheme((current) => ({ ...current, [key]: value }))}
+          onThemeReset={() => setTheme(DEFAULT_THEME)}
+          onThemeImport={(next) => setTheme(next)}
+          onOpenTracker={() => setView("wallets")}
+          onClose={() => setView("discover")}
+          onLegal={setLegal}
+          onSignOut={() => void signOut()}
+        />
+      ) : view === "contest" ? (
+        <ContestDesk
+          contest={contest.contest}
+          loading={contest.loading}
+          error={contest.error}
+          onClose={() => setView("discover")}
+          onOpenTrader={setTrader}
+        />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
       ) : view === "paper" ? (
@@ -1429,6 +1933,16 @@ export function Discover() {
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
+          orders={
+            me
+              ? {
+                  list: paperOrders.orders,
+                  onCancel: (id) => void paperOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again.")),
+                  onCancelAll: () => void paperOrders.cancelAll().catch(() => toast("Couldn't cancel. Try again.")),
+                  onQuick: (tokenId, kind, move) => void quickOrder(tokenId, kind, move),
+                }
+              : undefined
+          }
           onReset={() => {
             persistBook({
               ...emptyBook(),
@@ -1448,19 +1962,14 @@ export function Discover() {
         <WalletDesk
           book={book}
           events={walletEvents}
+          rules={walletRules}
+          signedIn={me != null}
+          openAddress={walletOpen}
           onClose={() => setView("discover")}
-          onAdd={(address, label) => {
-            if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
-              toast("That doesn't look like a Solana wallet");
-              return;
-            }
-            setBook((current) =>
-              current.wallets.some((wallet) => wallet.address === address)
-                ? current
-                : { ...current, wallets: [...current.wallets, { address, label: label || "Wallet", copy: false, filter: emptyFilter() }] },
-            );
-          }}
-          onRemove={(address) => setBook((current) => ({ ...current, wallets: current.wallets.filter((wallet) => wallet.address !== address) }))}
+          onFollow={followTracked}
+          onUnfollow={unfollowTracked}
+          onRule={setTrackedRule}
+          onSettings={() => setView("settings")}
           onToggleCopy={(address) =>
             setBook((current) => {
               const wallet = current.wallets.find((item) => item.address === address);
@@ -1483,20 +1992,7 @@ export function Discover() {
               ),
             }))
           }
-          onPick={(event) => setSelected(tokenFromPrint({
-            id: event.id,
-            time: event.time,
-            side: event.side,
-            symbol: event.symbol,
-            name: event.name,
-            address: event.address,
-            chain: event.chain,
-            pair: event.pair,
-            price: event.price,
-            usd: event.usd,
-            liquidity: event.liquidity,
-            marketCap: event.marketCap,
-          }))}
+          onPick={openWalletCoin}
         />
       ) : (
       <div className="grid min-h-0 min-w-0 flex-1 gap-3 overflow-hidden p-2 sm:p-3 lg:grid-cols-[272px_minmax(0,1fr)_300px]">
@@ -1505,7 +2001,7 @@ export function Discover() {
             <PanelHead
               title="Hot"
               extra={
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-up/10 px-2 py-0.5 text-[11px] font-semibold text-up">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-up/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-up">
                   <span className="size-1.5 animate-pulse rounded-full bg-up" />
                   Live
                 </span>
@@ -1527,10 +2023,10 @@ export function Discover() {
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <Mark token={token} className="size-7" />
-                          <span className="truncate text-[13px] font-semibold">{token.symbol}</span>
+                          <span className="truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
                         </span>
                         <span className="flex min-w-0 items-center justify-between gap-1">
-                          <span className={cn("truncate text-[13px] font-semibold tabular-nums", move >= 0 ? "text-up" : "text-down")}>
+                          <span className={cn("truncate text-[0.8125rem] font-semibold tabular-nums", move >= 0 ? "text-up" : "text-down")}>
                             {move >= 0 ? "+" : ""}
                             {money(move)}
                           </span>
@@ -1542,6 +2038,7 @@ export function Discover() {
             </div>
           </div>
           <div className={cn("min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-panel", pane === "hot" ? "hidden lg:flex" : "flex")}>
+            <ContestStrip contest={contest.contest} onOpen={() => setView("contest")} />
             <TraderBoard
               board={leaders.board}
               range={leaders.range}
@@ -1564,6 +2061,7 @@ export function Discover() {
                 key={item.id}
                 type="button"
                 onClick={() => setFilter(item.id)}
+                aria-pressed={filter === item.id}
                 className={cn(
                   "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
                   filter === item.id ? "bg-fg text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
@@ -1573,15 +2071,17 @@ export function Discover() {
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2">
-            <div className="flex items-center rounded-full bg-raise p-0.5">
+          <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
+            <div role="group" aria-label="Change window" className="flex items-center rounded-full bg-raise p-0.5">
             {WINDOWS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setWindowKey(item.id)}
+                aria-pressed={windowKey === item.id}
+                aria-label={`Change over ${item.label}`}
                 className={cn(
-                  "h-6 rounded-full px-2.5 text-[11px] font-medium tabular-nums",
+                  "h-6 rounded-full px-2.5 text-[0.6875rem] font-medium tabular-nums",
                   windowKey === item.id ? "bg-chip text-fg shadow-sm" : "text-faint hover:text-fg",
                 )}
               >
@@ -1592,6 +2092,7 @@ export function Discover() {
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value as SortId)}
+              aria-label="Sort by"
               className="ml-auto h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
             >
               <option value="mcap">Market cap</option>
@@ -1601,6 +2102,7 @@ export function Discover() {
             <select
               value={chain}
               onChange={(event) => setChain(event.target.value)}
+              aria-label="Chain"
               className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs capitalize text-fg outline-none hover:border-faint"
             >
               {chains.map((item) => (
@@ -1614,6 +2116,8 @@ export function Discover() {
               onChange={(event) => setMcMin(event.target.value.slice(0, 12))}
               onBlur={() => localStorage.setItem("mt-mc-min", mcMin)}
               placeholder="Min MC"
+              aria-label="Minimum market cap, like 50k or 1.2m"
+              inputMode="decimal"
               className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
             />
             <input
@@ -1621,14 +2125,17 @@ export function Discover() {
               onChange={(event) => setMcMax(event.target.value.slice(0, 12))}
               onBlur={() => localStorage.setItem("mt-mc-max", mcMax)}
               placeholder="Max MC"
+              aria-label="Maximum market cap, like 2b"
+              inputMode="decimal"
               className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2">
+          <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
             <input
               value={viewName}
               onChange={(event) => setViewName(event.target.value)}
               placeholder="Save this view"
+              aria-label="Name for this view"
               className="h-7 w-32 rounded-full border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint hover:border-faint"
             />
             <button type="button" onClick={saveView} className="h-7 rounded-full bg-chip px-3 text-xs font-medium text-fg hover:bg-line">
@@ -1645,7 +2152,7 @@ export function Discover() {
               </button>
             ))}
           </div>
-          {filter === "perps" || filter === "pulse" ? null : (
+          {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
           <div className="eyebrow grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/60 px-3 py-2 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]">
             <span>Token</span>
             <span className="hidden text-right sm:block">Copy</span>
@@ -1663,7 +2170,7 @@ export function Discover() {
               ) : (
                 perps.map((row) => (
                   <div key={row.symbol} className="flex items-center gap-3 border-b border-line/50 px-3 py-3">
-                    <span className="grid size-8 place-items-center rounded-full bg-chip text-[10px] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
+                    <span className="grid size-8 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold">{row.symbol}</span>
                       <span className="block text-xs text-faint">{row.name}</span>
@@ -1675,6 +2182,17 @@ export function Discover() {
                   </div>
                 ))
               )
+            ) : filter === "launches" ? (
+              <LaunchFeed
+                active={view === "discover"}
+                onPick={setSelected}
+                paperOn={paperOn}
+                paperSizes={quickUsd}
+                walletConnected={Boolean(walletAddr)}
+                walletBusy={swapBusy}
+                onPaperBuy={(token, usd) => tradeBuy(token, usd, "quick")}
+                onWalletBuy={(token, sol) => void tradeLiveSol(token, sol)}
+              />
             ) : filter === "pulse" ? (
               <PulseBoard tokens={tokens.filter((token) => chain === "all" || token.chain === chain)} onPick={setSelected} />
             ) : loading && tokens.length === 0 ? (
@@ -1693,30 +2211,36 @@ export function Discover() {
                     key={token.id}
                     role="button"
                     tabIndex={0}
+                    aria-label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`}
                     onClick={() => setSelected(token)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") setSelected(token);
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelected(token);
+                      }
                     }}
                     className="group grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <button
                         type="button"
-                        aria-label={starred ? "Unstar" : "Star"}
+                        aria-label={starred ? `Unstar ${token.symbol}` : `Star ${token.symbol}`}
+                        aria-pressed={starred}
                         onClick={(event) => {
                           event.stopPropagation();
                           toggleWatch(token);
                         }}
-                        className={cn("-ml-1 grid size-6 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-up", starred && "text-up")}
+                        className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-up", starred && "text-up")}
                       >
-                        <Star className="size-3.5" fill={starred ? "currentColor" : "none"} />
+                        <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
                       </button>
                       <Mark token={token} className="size-8" />
                       <span className="min-w-0">
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
                           {hot ? (
-                            <span className="shrink-0 rounded bg-hot/15 px-1 text-[10px] font-bold uppercase tracking-wide text-hot">Hot</span>
+                            <span className="shrink-0 rounded bg-hot/15 px-1 text-[0.625rem] font-bold uppercase tracking-wide text-hot">Hot</span>
                           ) : null}
                           <SafetyBadge token={token} />
                         </span>
@@ -1733,14 +2257,14 @@ export function Discover() {
                           event.stopPropagation();
                           copyCa(token.address);
                         }}
-                        className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[11px] font-medium text-faint hover:border-faint hover:text-fg"
+                        className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
                       >
                         <Copy className="size-3" />
                         CA
                       </button>
                     </span>
-                    <span className="text-right text-[13px] font-semibold tabular-nums">{money(token.marketCap)}</span>
-                    <span className={cn("text-right text-[13px] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
+                    <span className="text-right text-[0.8125rem] font-semibold tabular-nums">{money(token.marketCap)}</span>
+                    <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
                       {pct(change)}
                     </span>
                   </div>
@@ -1789,56 +2313,19 @@ export function Discover() {
               tradeBuy(token, size, "copy");
             }}
           />
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-panel">
-            <PanelHead title="Callouts" extra={<span className="text-[11px] text-faint">Tap to open the chart</span>} />
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {callouts.map((token) => (
-                <button
-                  key={token.id}
-                  type="button"
-                  onClick={() => {
-                    setSelected(token);
-                    setPane("tokens");
-                  }}
-                  className="group block w-full border-t border-line/60 px-3 py-3.5 text-left hover:bg-raise"
-                >
-                  <span className="flex items-center gap-2">
-                    <Mark token={token} className="size-7" />
-                    <span className="text-sm font-semibold">{token.symbol}</span>
-                    <span className="text-xs text-faint">{ago(token.created)}</span>
-                    <span className="ml-auto text-[11px] font-semibold text-pay opacity-80 group-hover:opacity-100">Open chart →</span>
-                  </span>
-                  <span className="mt-2 block text-[13px] leading-relaxed text-muted">
-                    {token.description ||
-                      `${token.name} is ${pct(token.change.h1)} over the last hour, sitting at ${money(token.marketCap)} market cap.`}
-                  </span>
-                  {token.header ? (
-                    <img src={token.header} alt="" className="mt-2.5 h-32 w-full rounded-xl object-cover ring-1 ring-line" />
-                  ) : null}
-                  <span className="mt-2.5 flex items-center justify-between rounded-xl border border-line/60 bg-raise px-2.5 py-2 group-hover:bg-chip">
-                    <span className="flex items-center gap-2">
-                      <Mark token={token} className="size-8" />
-                      <span>
-                        <span className="block text-sm font-medium">{token.name}</span>
-                        <span className="block text-xs text-faint">{token.symbol}</span>
-                      </span>
-                    </span>
-                    <span className="text-right">
-                      <span className="block text-sm tabular-nums">{price(token.price)}</span>
-                      <span className={cn("block text-xs font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>
-                        {pct(token.change.h24)}
-                      </span>
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <CalloutsFeed
+            tokens={tokens}
+            onPick={(token) => {
+              setSelected(token);
+              setPane("tokens");
+            }}
+          />
         </section>
       </div>
       )}
+      </main>
 
-      <footer className="flex h-9 shrink-0 items-center gap-3 border-t border-line text-[11px]">
+      <footer className="flex h-9 shrink-0 items-center gap-3 border-t border-line text-[0.6875rem]">
         <div className="perp-mask min-w-0 flex-1 overflow-hidden">
           {(() => {
             const tape = (perps.length > 0 ? perps : majors).filter((row) => row.price > 0);
@@ -1856,7 +2343,7 @@ export function Discover() {
             );
           })()}
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-3 pr-4">
+        <div className="hidden shrink-0 items-center justify-end gap-3 pr-4 sm:flex">
           <button type="button" className="text-faint hover:text-fg" onClick={() => setLegal("privacy")}>
             Privacy
           </button>
@@ -1871,6 +2358,19 @@ export function Discover() {
           </a>
         </div>
       </footer>
+
+      <BottomNav
+        active={view === "paper" ? "portfolio" : view === "discover" ? pane : null}
+        onPick={(tab: BottomTab) => {
+          if (tab === "portfolio") {
+            setView("paper");
+            return;
+          }
+          setView("discover");
+          setPane(tab);
+        }}
+      />
+      <InstallBanner />
 
       {selected ? (
         <CoinChart
@@ -1900,17 +2400,15 @@ export function Discover() {
                 toast("Open Wallets in the header and pick one.");
                 return;
               }
-              void connectWallet(found[0].id)
-                .then((address) => {
-                  addWallet(address, found[0].name);
-                  toast("Wallet connected");
-                })
-                .catch(() => toast("Wallet connection was cancelled."));
+              void connectAndSave(found[0].id, found[0].name).catch(() => toast("Wallet connection was cancelled."));
             },
             onTrade: (side, usd) => void tradeLive(selected, side, usd),
             onBuySol: (solAmount) => void tradeLiveSol(selected, solAmount),
           }}
           onInbox={() => setInboxOpen((open) => !open)}
+          onLive={takeLive}
+          trades={chartTrades}
+          positions={chartPositions}
           unread={notes.filter((note) => !note.read).length}
           paper={{
             on: paperOn,
@@ -1950,6 +2448,25 @@ export function Discover() {
           slippageBps={slippage}
           onSlippage={setSlippage}
           seedSol={seedSol}
+          orders={chartOrderLines(selected)}
+          orderTicket={{
+            signedIn: me != null,
+            onPaper: (input) => placePaperOrder(selected, input),
+            onWallet: (input) => placeWalletOrder(selected, input),
+          }}
+          ordersPanel={
+            <OrdersList
+              token={selected}
+              paper={paperOrders.orders.filter((order) => order.tokenId === selected.id)}
+              wallet={walletOrderRows(selected)}
+              stops={walletStops.filter((stop) => stop.tokenId === selected.id && stop.wallet === walletAddr)}
+              signedIn={me != null}
+              onCancelPaper={(id) => void paperOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
+              onCancelAllPaper={() => void paperOrders.cancelAll(selected.id).catch(() => toast("Couldn't cancel. Try again."))}
+              onCancelWallet={(key) => void cancelWalletOrder(key)}
+              onCancelStop={(id) => saveStops(walletStops.filter((stop) => stop.id !== id))}
+            />
+          }
         >
           <MentionList query={`$${selected.symbol}`} onCopy={copyCa} />
         </CoinChart>
@@ -1969,72 +2486,69 @@ export function Discover() {
       ) : null}
 
       {inboxOpen ? (
-        <div className="shadow-pop fixed right-3 top-16 z-50 w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden rounded-2xl border border-line bg-panel">
+        <section id="inbox" aria-label="Notifications" className="shadow-pop fixed right-3 top-16 z-50 w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden rounded-2xl border border-line bg-panel">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <h2 className="text-sm font-semibold tracking-tight">Notifications</h2>
             <div className="flex items-center gap-1">
-              <button type="button" onClick={() => void toggleAlerts()} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+              <button type="button" aria-pressed={alerts} onClick={() => void toggleAlerts()} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
                 {alerts ? "Alerts on" : "Alerts off"}
               </button>
-              <button type="button" aria-label="Close notifications" onClick={() => setInboxOpen(false)} className="grid size-8 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
-                ×
+              <button type="button" aria-label="Close notifications" onClick={() => setInboxOpen(false)} className="tap grid size-8 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
+                <span aria-hidden>×</span>
               </button>
             </div>
           </div>
-          <div className="max-h-80 overflow-y-auto">
+          <ul className="max-h-80 overflow-y-auto">
             {notes.length === 0 ? (
-              <p className="px-3 py-6 text-sm text-muted">Nothing yet. Turn alerts on, then tap a popup to open it here.</p>
+              <li className="px-3 py-6 text-sm text-muted">Nothing yet. Turn alerts on, then tap a popup to open it here.</li>
             ) : (
               notes.map((note) => (
-                <div
-                  key={note.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => revealRef.current(note)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") revealRef.current(note);
-                  }}
-                  className="block w-full border-t border-line px-3 py-2 text-left"
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className={cn("text-sm font-medium", !note.read && "text-fg")}>{note.title}</span>
-                    <span className="flex items-center gap-1">
-                      <span className="shrink-0 text-xs text-faint">{ago(note.at)}</span>
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        aria-label="Dismiss notification"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setNotes((current) => {
-                            const next = current.filter((item) => item.id !== note.id);
-                            localStorage.setItem("mt-notes", JSON.stringify(next));
-                            return next;
-                          });
-                        }}
-                        className="grid size-6 place-items-center rounded-full text-sm text-faint"
-                      >
-                        ×
+                <li key={note.id} className="flex items-start gap-1 border-t border-line pr-2">
+                  <button type="button" onClick={() => revealRef.current(note)} className="min-w-0 flex-1 px-3 py-2 text-left">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className={cn("text-sm font-medium", !note.read && "text-fg")}>
+                        {!note.read ? <span className="sr-only">Unread: </span> : null}
+                        {note.title}
                       </span>
+                      <span className="shrink-0 text-xs text-faint">{ago(note.at)}</span>
                     </span>
-                  </span>
-                  <span className={cn("mt-1 block text-xs text-muted", activeNote === note.id ? "" : "truncate")}>{note.body}</span>
-                  {activeNote === note.id ? <span className="mt-1 block text-xs text-pay">Opened</span> : null}
-                </div>
+                    <span className={cn("mt-1 block text-xs text-muted", activeNote === note.id ? "" : "truncate")}>{note.body}</span>
+                    {activeNote === note.id ? <span className="mt-1 block text-xs text-pay">Opened</span> : null}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Dismiss ${note.title}`}
+                    onClick={() => {
+                      setNotes((current) => {
+                        const next = current.filter((item) => item.id !== note.id);
+                        localStorage.setItem("mt-notes", JSON.stringify(next));
+                        return next;
+                      });
+                    }}
+                    className="tap mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-sm text-faint hover:bg-raise hover:text-fg"
+                  >
+                    <span aria-hidden>×</span>
+                  </button>
+                </li>
               ))
             )}
-          </div>
-        </div>
+          </ul>
+        </section>
       ) : null}
 
       {legal ? (
-        <dialog open className="fixed inset-0 z-50 grid h-dvh w-full max-w-none place-items-center bg-bg/70 p-4 backdrop-blur-sm" onClick={() => setLegal(null)}>
+        <div className="fixed inset-0 z-50 grid h-dvh w-full place-items-center bg-bg/70 p-4 backdrop-blur-sm" onClick={() => setLegal(null)}>
           <div
-            className="shadow-pop max-h-full w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-panel p-6"
+            ref={legalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="legal-title"
+            tabIndex={-1}
+            className="shadow-pop max-h-full w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-panel p-6 outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
+              <h2 id="legal-title" className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
               <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={() => setLegal(null)}>
                 Close
               </button>
@@ -2047,19 +2561,25 @@ export function Discover() {
             </p>
             <LegalBody doc={legal} />
           </div>
-        </dialog>
+        </div>
       ) : null}
     </div>
   );
 }
 
-function sentToast(side: string, signature: string) {
-  toast(`${side} sent`, {
-    description: shortAddr(signature),
-    action: {
-      label: "Solscan",
-      onClick: () => window.open(`https://solscan.io/tx/${signature}`, "_blank", "noopener,noreferrer"),
-    },
+function sentToast(side: string, signature: string, onSettled?: () => void) {
+  const action = {
+    label: "Solscan",
+    onClick: () => window.open(`https://solscan.io/tx/${signature}`, "_blank", "noopener,noreferrer"),
+  };
+  const id = toast.loading(`${side} sent, waiting for the network`, { description: shortAddr(signature), action });
+  // "Sent" is not "filled": a swap can still fail on chain (slippage, expired blockhash).
+  void confirmSignature(signature).then((state) => {
+    onSettled?.();
+    if (state === "confirmed") toast.success(`${side} confirmed`, { id, description: shortAddr(signature), action });
+    else if (state === "failed")
+      toast.error(`${side} failed on chain`, { id, description: "Nothing was swapped. Check Solscan for the reason.", action });
+    else toast(`${side} not confirmed yet`, { id, description: "Check Solscan in a minute.", action });
   });
 }
 
@@ -2146,7 +2666,7 @@ function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
   return (
     <div className="rounded-xl border border-line/60 bg-raise px-2.5 py-2">
-      <div className="text-[11px] text-faint">{label}</div>
+      <div className="text-[0.6875rem] text-faint">{label}</div>
       <div className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down")}>
         {value}
       </div>
@@ -2189,9 +2709,9 @@ function SearchBox({
         }}
         onFocus={() => setOpen(true)}
         placeholder="Search for tokens, perps or traders..."
-        className="h-9 w-full rounded-full border border-line bg-raise/70 pr-16 pl-9 text-sm outline-none placeholder:text-faint hover:border-faint/60 focus:bg-panel"
+        className="desk-search h-9 w-full rounded-full border border-line bg-raise/70 pr-16 pl-9 text-sm outline-none placeholder:text-faint hover:border-faint/60 focus:bg-panel"
       />
-      <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-panel px-1.5 font-sans text-[11px] text-faint">/</kbd>
+      <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-panel px-1.5 font-sans text-[0.6875rem] text-faint">/</kbd>
       {open && query.trim().length > 0 ? (
         <div className="shadow-pop absolute top-11 z-40 max-h-96 w-full overflow-y-auto rounded-2xl border border-line bg-panel p-1.5">
           <p className="eyebrow px-2 pt-1.5 pb-1">Traders</p>
@@ -2236,292 +2756,6 @@ function SearchBox({
   );
 }
 
-function SettingsPanel({
-  theme,
-  venue,
-  paperOn,
-  alerts,
-  dnd,
-  slippage,
-  quick,
-  quickUsd,
-  priority,
-  onPaper,
-  onAlerts,
-  onDnd,
-  onSlippage,
-  onQuick,
-  onQuickUsd,
-  onPriority,
-  onVenue,
-  onChange,
-  onReset,
-  onImport,
-  onClose,
-}: {
-  theme: Theme;
-  venue: VenueId;
-  paperOn: boolean;
-  alerts: boolean;
-  dnd: boolean;
-  slippage: number;
-  quick: boolean;
-  quickUsd: number[];
-  priority: number;
-  onPaper: (on: boolean) => void;
-  onAlerts: (on: boolean) => void;
-  onDnd: (on: boolean) => void;
-  onSlippage: (bps: number) => void;
-  onQuick: (on: boolean) => void;
-  onQuickUsd: (sizes: number[]) => void;
-  onPriority: (lamports: number) => void;
-  onVenue: (venue: VenueId) => void;
-  onChange: (key: keyof Theme, value: string) => void;
-  onReset: () => void;
-  onImport: (theme: Theme) => void;
-  onClose: () => void;
-}) {
-  const [code, setCode] = useState("");
-  const [sizeDraft, setSizeDraft] = useState<string[] | null>(null);
-  const share = btoa(unescape(encodeURIComponent(JSON.stringify(theme))));
-  const sizes = sizeDraft ?? quickUsd.map((size) => String(size));
-
-  function copyCode() {
-    navigator.clipboard?.writeText(share).then(
-      () => toast("Theme code copied"),
-      () => toast("Couldn't copy the theme code"),
-    );
-  }
-
-  function applyCode() {
-    try {
-      const parsed = JSON.parse(decodeURIComponent(escape(atob(code.trim())))) as Partial<Theme>;
-      const next = { ...DEFAULT_THEME };
-      for (const field of THEME_FIELDS) {
-        const value = parsed[field.key];
-        if (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) next[field.key] = value;
-      }
-      onImport(next);
-      toast("Theme applied");
-    } catch {
-      toast("That theme code is not valid");
-    }
-  }
-
-  return (
-    <div className="shrink-0 p-3 sm:p-6">
-      <div className="mx-auto flex max-w-xl flex-col gap-3">
-        <section className="rounded-2xl border border-line bg-panel p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Primary trading network</h2>
-            <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
-              Done
-            </button>
-          </div>
-          <p className="mt-1 text-sm text-muted">Saved on this device. They come back after a reload.</p>
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {VENUES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onVenue(item.id)}
-                className={cn(
-                  "rounded-xl px-3 py-3 text-left",
-                  venue === item.id ? "bg-fg text-bg" : "bg-raise text-fg",
-                )}
-              >
-                <span className="block text-sm font-semibold">{item.label}</span>
-                <span className={cn("mt-1 block text-xs", venue === item.id ? "opacity-70" : "text-faint")}>{item.blurb}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <div>
-              <p className="text-sm font-semibold">Paper trade</p>
-              <p className="text-xs text-faint">
-                Practice with a $10,000 account. Risky and Bad coins can still be bought. The rug note is informational.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onPaper(!paperOn)}
-              className={cn("h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold", paperOn ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
-            >
-              {paperOn ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <div>
-              <p className="text-sm font-semibold">Do not disturb</p>
-              <p className="text-xs text-faint">No popups and no browser alerts. Hits still land in the inbox.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDnd(!dnd)}
-              className={cn("h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold", dnd ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
-            >
-              {dnd ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <div>
-              <p className="text-sm font-semibold">Price alerts</p>
-              <p className="text-xs text-faint">Watchlist moves and armed prices. Quiet while do not disturb is on.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onAlerts(!alerts)}
-              className={cn("h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold", alerts ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
-            >
-              {alerts ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <div>
-              <p className="text-sm font-semibold">Quick buy and sell</p>
-              <p className="text-xs text-faint">Size chips trade immediately. Off, they only fill the amount box.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onQuick(!quick)}
-              className={cn("h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold", quick ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
-            >
-              {quick ? "On" : "Off"}
-            </button>
-          </div>
-          <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <p className="text-sm font-semibold">Wallet slippage</p>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {[50, 100, 150, 300].map((bps) => (
-                <button
-                  key={bps}
-                  type="button"
-                  onClick={() => onSlippage(bps)}
-                  className={cn("h-9 rounded-xl text-xs font-semibold tabular-nums", slippage === bps ? "bg-fg text-bg shadow-sm" : "border border-line bg-panel text-muted hover:text-fg")}
-                >
-                  {(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <p className="text-sm font-semibold">Priority fee</p>
-            <p className="text-xs text-faint">Extra SOL tip on wallet swaps so they land faster. Off uses the normal network fee.</p>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {[
-                { lamports: 0, label: "Off" },
-                { lamports: 50_000, label: "Low" },
-                { lamports: 200_000, label: "Med" },
-                { lamports: 1_000_000, label: "High" },
-              ].map((item) => (
-                <button
-                  key={item.lamports}
-                  type="button"
-                  onClick={() => onPriority(item.lamports)}
-                  className={cn("h-9 rounded-xl text-xs font-semibold tabular-nums", priority === item.lamports ? "bg-fg text-bg shadow-sm" : "border border-line bg-panel text-muted hover:text-fg")}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-            <p className="text-sm font-semibold">Paper buy sizes</p>
-            <p className="text-xs text-faint">Paper buy chips, in dollars. Wallet buys use 0.01, 0.1, 1 and 10 SOL.</p>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {sizes.map((size, index) => (
-                <input
-                  key={index}
-                  value={size}
-                  inputMode="decimal"
-                  aria-label={`Quick size ${index + 1}`}
-                  onChange={(event) => {
-                    const next = [...sizes];
-                    next[index] = event.target.value.replace(/[^0-9.]/g, "").slice(0, 8);
-                    setSizeDraft(next);
-                  }}
-                  onBlur={() => {
-                    const next = sizes.map((item, i) => {
-                      const value = Number(item);
-                      return value > 0 ? Math.min(1_000_000, Math.round(value)) : [10, 100, 500, 1000][i];
-                    });
-                    setSizeDraft(null);
-                    onQuickUsd(next);
-                  }}
-                  className="h-10 rounded-xl border border-line bg-raise px-2 text-center text-sm outline-none"
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-        <section className="rounded-2xl border border-line bg-panel p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Theme</h2>
-        </div>
-        <p className="mt-1 text-sm text-muted">Dark, grey, slate, and light sets. Changes apply immediately.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {THEME_PRESETS.map((preset) => {
-            const selected = THEME_FIELDS.every((field) => preset.theme[field.key].toLowerCase() === theme[field.key].toLowerCase());
-            return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onImport(preset.theme)}
-              className={cn("rounded-xl border px-3 py-2.5 text-left", selected ? "border-fg bg-fg text-bg" : "border-line/60 bg-raise hover:border-faint")}
-            >
-              <span className="flex items-center gap-2">
-                <span className="size-4 shrink-0 rounded-full ring-1 ring-fg/20" style={{ background: preset.theme.hot }} />
-                <span className="text-sm font-semibold">{preset.label}</span>
-              </span>
-            </button>
-            );
-          })}
-        </div>
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {THEME_FIELDS.map((field) => (
-            <label key={field.key} className="flex items-center justify-between gap-3 rounded-xl border border-line/60 bg-raise px-3 py-2">
-              <span className="text-sm">{field.label}</span>
-              <span className="flex items-center gap-2">
-                <span className="font-mono text-[11px] uppercase text-faint">{theme[field.key]}</span>
-                <input
-                  type="color"
-                  value={theme[field.key]}
-                  onChange={(event) => onChange(field.key, event.target.value)}
-                  className="size-8 cursor-pointer rounded-md border border-line bg-transparent"
-                />
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="mt-4 rounded-xl border border-line/60 bg-raise p-3.5">
-          <p className="eyebrow">Share this theme</p>
-          <p className="mt-1 break-all text-xs text-muted">{share}</p>
-          <button type="button" onClick={copyCode} className="mt-2 h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
-            Copy code
-          </button>
-          <input
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            placeholder="Paste a theme code"
-            className="mt-2 h-9 w-full rounded-xl border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint"
-          />
-          <button type="button" onClick={applyCode} className="mt-2 h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
-            Apply code
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-semibold text-bg hover:opacity-90"
-        >
-          Restore default
-        </button>
-        </section>
-      </div>
-    </div>
-  );
-}
-
 function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
   const chains = rows.filter((row) => row.group === "chain");
   const stocks = rows.filter((row) => row.group === "stock");
@@ -2550,7 +2784,7 @@ function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
 function PerpRow({ row }: { row: Perp }) {
   return (
     <div className="flex items-center gap-3 border-t border-line px-3 py-3">
-      <span className="grid size-9 place-items-center rounded-full bg-chip text-[10px] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
+      <span className="grid size-9 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold">{row.symbol}</span>
         <span className="block truncate text-xs text-faint">{row.name}</span>

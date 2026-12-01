@@ -60,6 +60,7 @@ export function TradeTape({
     const addresses = mints.split(",");
     let stop = false;
     const pull = () => {
+      if (document.hidden) return; // no point polling a background tab
       snaps({ data: { addresses } })
         .then((result) => {
           if (stop) return;
@@ -183,7 +184,7 @@ export function TradeTape({
               <span className="min-w-0 flex-1 truncate">
                 <span className="block truncate text-sm font-medium">{print.symbol}</span>
                 {ageMin != null ? (
-                  <span className={cn("block text-[11px]", late ? "text-down" : "text-faint")}>
+                  <span className={cn("block text-[0.6875rem]", late ? "text-down" : "text-faint")}>
                     {ageMin < 60 ? `${Math.round(ageMin)}m old` : `${Math.round(ageMin / 60)}h old`}
                     {late ? " · late" : ""}
                   </span>

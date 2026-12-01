@@ -15,7 +15,7 @@ export type Fill = {
   usd: number;
   qty: number;
   pnl: number;
-  source: "quick" | "copy" | "wallet" | "tp" | "sl";
+  source: "quick" | "copy" | "wallet" | "tp" | "sl" | "limit";
   note?: string;
 };
 
@@ -143,9 +143,11 @@ export function readBook(raw: string | null): Book {
     if (!parsed || typeof parsed !== "object") return emptyBook();
     return {
       cash: num(parsed.cash, START_CASH),
-      lots: Array.isArray(parsed.lots) ? parsed.lots.filter(isLot).map(normalizeLot).slice(0, 40) : [],
+      // No cap on open positions here: paperBuy allows any number, and a cap silently deleted
+      // positions (and their cost) on the next reload.
+      lots: Array.isArray(parsed.lots) ? parsed.lots.filter(isLot).map(normalizeLot) : [],
       fills: Array.isArray(parsed.fills) ? parsed.fills.filter(isFill).slice(0, 200) : [],
-      wallets: Array.isArray(parsed.wallets) ? parsed.wallets.filter(isWallet).map(normalizeWallet).slice(0, 12) : [],
+      wallets: Array.isArray(parsed.wallets) ? parsed.wallets.filter(isWallet).map(normalizeWallet).slice(0, 25) : [],
       copySize: Math.min(5000, Math.max(5, num(parsed.copySize, 100))),
       seen: Array.isArray(parsed.seen) ? parsed.seen.filter((item) => typeof item === "string").slice(0, 300) : [],
       equity: Array.isArray(parsed.equity) ? parsed.equity.filter(isPoint).slice(-180) : [],
@@ -251,7 +253,13 @@ export function copyPasses(filter: CopyFilter, buy: Pick<CopiedBuy, "symbol" | "
   return true;
 }
 
-export function paperBuy(book: Book, token: Token, usd: number, source: Fill["source"]): { book: Book; error?: string } {
+export function paperBuy(
+  book: Book,
+  token: Token,
+  usd: number,
+  source: Fill["source"],
+  at?: { id: string; time: number },
+): { book: Book; error?: string } {
   const spend = Math.round(usd * 100) / 100;
   if (!(spend >= 5)) return { book, error: "Minimum paper buy is $5" };
   if (spend > book.cash + 0.001) return { book, error: "Not enough paper cash" };
@@ -275,8 +283,8 @@ export function paperBuy(book: Book, token: Token, usd: number, source: Fill["so
         },
       ];
   const fill: Fill = {
-    id: id(),
-    time: Date.now(),
+    id: at?.id ?? id(),
+    time: at?.time ?? Date.now(),
     side: "buy",
     tokenId: token.id,
     symbol: token.symbol,
@@ -298,6 +306,7 @@ export function paperSell(
   fraction: number,
   mark: number,
   source: Fill["source"] = "quick",
+  at?: { id: string; time: number },
 ): { book: Book; error?: string } {
   const lot = book.lots.find((item) => item.tokenId === tokenId);
   if (!lot) return { book, error: "You don't hold that coin" };
@@ -314,8 +323,8 @@ export function paperSell(
           item.tokenId === tokenId ? { ...item, qty: item.qty - qty, cost: item.cost - cost, tpPct: item.tpPct, slPct: item.slPct } : item,
         );
   const fill: Fill = {
-    id: id(),
-    time: Date.now(),
+    id: at?.id ?? id(),
+    time: at?.time ?? Date.now(),
     side: "sell",
     tokenId,
     symbol: lot.symbol,
@@ -406,7 +415,9 @@ export function summarize(book: Book, mark: (tokenId: string) => number) {
     market += lot.qty * (px > 0 ? px : 0);
     cost += lot.cost;
   }
-  const realized = book.fills.reduce((sum, fill) => sum + (fill.pnl || 0), 0);
+  // Only the newest 200 fills are kept, so summing fill P&L forgets older trades. Cash plus the
+  // cost of what is still open, minus the starting cash, is every closed trade's P&L.
+  const realized = book.cash + cost - START_CASH;
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const today = book.fills.filter((fill) => fill.time >= start.getTime()).reduce((sum, fill) => sum + (fill.pnl || 0), 0);

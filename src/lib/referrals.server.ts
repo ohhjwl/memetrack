@@ -124,7 +124,7 @@ async function applyReward(sql: Sql, userId: string, days: number, freePlan: Pla
       await stripe("POST", `customers/${encodeURIComponent(row.stripe_customer_id)}/balance_transactions`, {
         amount: -Math.round(credit * 100),
         currency: "usd",
-        description: `MemeTrack referral: ${reason}`,
+        description: `MemeTrack ${reason}`,
       });
       return { plan: row.plan, days, creditUsd: credit, appliedAs: "credit" };
     } catch (err) {
@@ -144,6 +144,15 @@ async function applyReward(sql: Sql, userId: string, days: number, freePlan: Pla
     where user_id = ${userId}
   `;
   return { plan: freePlan, days, creditUsd: 0, appliedAs: "days" };
+}
+
+/**
+ * Earned plan days (contest prizes), through the same path as referral
+ * rewards: a Stripe credit for card subscribers, extra days on running paid
+ * time, otherwise Desk days that a later payment stacks on top of.
+ */
+export function grantPlanDays(sql: Sql, userId: string, days: number, reason: string) {
+  return applyReward(sql, userId, days, REFERRAL_FREE_PLAN, reason);
 }
 
 /** Records a reward once (by id) and applies it. Returns false when it was already given. */
@@ -226,7 +235,7 @@ export async function claimReferral(refereeId: string, code: string): Promise<{ 
       refereeId,
       days: SIGNUP_REWARD_DAYS,
       freePlan: REFERRAL_FREE_PLAN,
-      reason: "a friend joined",
+      reason: "referral: a friend joined",
     });
   }
   await sql`update referrals set signup_status = ${signupStatus} where referee_id = ${refereeId}`;
@@ -265,7 +274,7 @@ export async function rewardFirstPayment(payerId: string, paymentRef: string, pl
       refereeId: payerId,
       days,
       freePlan: plan,
-      reason: "a friend upgraded",
+      reason: "referral: a friend upgraded",
     });
   } catch (err) {
     console.error("[referrals] upgrade reward failed", err);

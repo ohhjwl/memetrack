@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Scheduled alert check. Call it every minute or two from a scheduler.
+ * Scheduled alert check, plus weekly contest settlement. Call it every minute or two from a scheduler.
  * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
  * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
  */
@@ -15,7 +15,16 @@ async function handle(request: Request) {
   try {
     const { runAlerts } = await import("@/lib/alerts/engine.server");
     const report = await runAlerts();
-    return Response.json({ ok: true, ...report });
+    // The same scheduler settles weekly contests right after a week ends.
+    let contests: unknown = null;
+    try {
+      const { getSql } = await import("@/lib/db");
+      const { settleDueContests } = await import("@/lib/contest.server");
+      contests = await settleDueContests(await getSql());
+    } catch (err) {
+      console.error("[contest] settle failed", err);
+    }
+    return Response.json({ ok: true, ...report, contests });
   } catch (err) {
     console.error("[alerts] run failed", err);
     return Response.json({ ok: false, error: "run failed" }, { status: 500 });

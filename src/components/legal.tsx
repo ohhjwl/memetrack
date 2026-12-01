@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { LogoMark } from "@/components/logo";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
+import { SWAP_FEE_LABEL } from "@/lib/swap-fee";
 
 /**
  * Terms of Service, Privacy Policy and Risk disclosure.
@@ -52,7 +53,7 @@ function DocLink({ to, children }: { to: "/terms" | "/privacy" | "/risk"; childr
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-6">
-      <h2 className="text-[15px] font-semibold tracking-tight text-fg">{title}</h2>
+      <h2 className="text-[0.9375rem] font-semibold tracking-tight text-fg">{title}</h2>
       <div className="mt-1.5 space-y-2.5 text-sm leading-relaxed text-muted">{children}</div>
     </section>
   );
@@ -114,7 +115,7 @@ export function RiskBody() {
       <Block title="Real swaps are final">
         <p>
           A wallet swap is a real on-chain trade routed through Jupiter. You sign it in your own wallet and it cannot be
-          reversed. A 0.5% fee is taken in SOL on each swap, on top of network and priority fees. Quotes can change
+          reversed. A {SWAP_FEE_LABEL} fee is taken in SOL on each swap, on top of network and priority fees. Quotes can change
           before your transaction lands. MemeTrack never holds your funds or keys and cannot recover a lost wallet,
           a wrong address or a bad trade.
         </p>
@@ -167,7 +168,7 @@ export function TermsBody() {
       </Block>
       <Block title="5. Wallet swaps and the swap fee">
         <p>
-          Swaps are routed through Jupiter and settle on the Solana blockchain. A 0.5% fee is added to each wallet swap
+          Swaps are routed through Jupiter and settle on the Solana blockchain. A {SWAP_FEE_LABEL} fee is added to each wallet swap
           and paid in SOL. Network and priority fees go to the Solana network, not to us. Third-party venues you open
           from MemeTrack (such as Axiom, Pump.fun or other chain venues) have their own terms and fees.
         </p>
