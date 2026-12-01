@@ -539,3 +539,12 @@ test("vite plugin bakes og identity as a virtual module", () => {
   assert.match(plugin, /snapshotOgIdentity/);
 });
 
+
+test("pages that set their own share card keep their og/twitter tags", () => {
+  const html =
+    '<html><head><meta name="share-card" content="own"><meta property="og:image" content="https://x.test/card.png"><meta name="twitter:card" content="summary_large_image"><title>Card</title></head><body></body></html>';
+  const out = injectGrokPwaHead(html, { host: "www.memetrack.lol", site: { title: "MemeTrack", card: "custom", image: "/og.jpg" } });
+  assert.ok(out.includes('content="https://x.test/card.png"'));
+  assert.ok(!out.includes("/og.jpg"));
+  assert.equal(out.match(/og:image"/g)?.length, 1);
+});

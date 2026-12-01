@@ -198,7 +198,12 @@ export async function handleEvent(event: Json): Promise<string> {
     if (!customer) return "refund without customer";
     const sql = await getSql();
     const rows = await sql<{ user_id: string }>`select user_id from profiles where stripe_customer_id = ${customer}`;
-    if (rows[0]) await endPaidPlan(rows[0].user_id);
+    if (rows[0]) {
+      await endPaidPlan(rows[0].user_id);
+      // Refunded friends don't keep earning their inviter a reward.
+      const { reverseUpgradeReward } = await import("@/lib/referrals.server");
+      await reverseUpgradeReward(rows[0].user_id);
+    }
     return "ended plan after refund";
   }
   return `ignored ${type}`;

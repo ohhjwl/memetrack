@@ -5,6 +5,7 @@ import { readProgress, saveProgress, tickLearn } from "@/lib/accounts";
 import type { Me } from "@/lib/accounts";
 import { FREE_LEARN_MS, clock } from "@/lib/pricing";
 import { PricingBoard } from "@/components/pricing-board";
+import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 
 export function LearnDesk({
@@ -353,6 +354,13 @@ function Paywall({ used, onClose }: { used: number; onClose: () => void }) {
       <div className="mt-4">
         <PricingBoard surface="app" />
       </div>
+      <p className="mt-3 text-xs leading-relaxed text-faint">
+        Card plans renew until you cancel. SOL and USDC plans are one-time. See the{" "}
+        <Link to="/terms" className="underline hover:text-fg">
+          Terms
+        </Link>{" "}
+        for billing and refunds.
+      </p>
       <button type="button" onClick={onClose} className="mt-4 h-10 rounded-full bg-chip px-4 text-sm">
         Back to the terminal
       </button>

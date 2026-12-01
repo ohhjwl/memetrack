@@ -14,7 +14,7 @@ export type Billing = {
   plan: PlanId;
   /** ISO time paid access ends (includes a short grace period). Empty for free or a manual admin grant. */
   until: string;
-  source: "" | "stripe" | "crypto" | "admin";
+  source: "" | "stripe" | "crypto" | "referral" | "admin";
   cardSubscription: boolean;
   cardReady: boolean;
   cryptoRecipient: string;
@@ -56,7 +56,7 @@ export const getBilling = createServerFn({ method: "GET" })
     return {
       plan,
       until: until && live && plan !== "free" ? until.toISOString() : "",
-      source: plan === "free" ? "" : until ? (row?.plan_source === "stripe" ? "stripe" : "crypto") : "admin",
+      source: plan === "free" ? "" : until ? (row?.plan_source === "stripe" ? "stripe" : row?.plan_source === "referral" ? "referral" : "crypto") : "admin",
       cardSubscription: Boolean(row?.stripe_subscription_id) && live,
       cardReady: stripeReady(),
       cryptoRecipient: treasury(),

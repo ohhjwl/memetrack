@@ -14,6 +14,7 @@ import {
   type SyncFill,
   type TraderCard,
 } from "@/lib/leaderboard-core";
+import { emptyShare, tradePct, type ShareStats } from "@/lib/share-card-core";
 
 /**
  * Server-side paper ledger. The browser keeps its own book for the UI; this one
@@ -298,7 +299,7 @@ async function loadPeople(sql: Sql): Promise<StandingInput[]> {
   }));
 }
 
-export async function buildBoard(sql: Sql, window: BoardWindow, viewerId: string): Promise<Board> {
+async function boardEntry(sql: Sql, window: BoardWindow) {
   const now = Date.now();
   let entry = cache.boards.get(window);
   if (!entry || now - entry.at > BOARD_TTL_MS) {
@@ -308,8 +309,72 @@ export async function buildBoard(sql: Sql, window: BoardWindow, viewerId: string
     entry = { at: now, people, marks };
     cache.boards.set(window, entry);
   }
+  return entry;
+}
+
+export async function buildBoard(sql: Sql, window: BoardWindow, viewerId: string): Promise<Board> {
+  const entry = await boardEntry(sql, window);
   const marks = entry.marks;
   return rankBoard(entry.people, window, (tokenId) => marks.get(tokenId) ?? 0, viewerId);
+}
+
+/**
+ * Numbers for a shareable results card, from the same server-priced ledger and
+ * ranking as the board. A hidden trader is only found when `viewerId` is them,
+ * so a public link to a hidden trader shows nothing.
+ */
+export async function buildShareStats(sql: Sql, id: string, viewerId: string | null): Promise<ShareStats> {
+  const empty = emptyShare(id);
+  if (!id) return empty;
+  const profiles = await sql<{ user_id: string; display_name: string; hidden: boolean }>`
+    select user_id, display_name, leaderboard_hidden as hidden from profiles
+    where left(md5(user_id), 12) = ${id} and banned = false
+    limit 1
+  `;
+  const profile = profiles[0];
+  if (!profile) return empty;
+  const me = profile.user_id === viewerId;
+  if (profile.hidden && !me) return empty;
+
+  const entry = await boardEntry(sql, "all");
+  const marks = entry.marks;
+  const board = rankBoard(entry.people, "all", (tokenId) => marks.get(tokenId) ?? 0, profile.user_id, Number.MAX_SAFE_INTEGER);
+  const mine = board.mine;
+  if (!mine) return { ...empty, found: true, name: publicName(profile.display_name, id), hidden: profile.hidden === true, ranked: board.rows.length, updatedAt: entry.at };
+
+  const totals = await sql<{ sells: number; wins: number }>`
+    select count(*) filter (where side = 'sell')::int as sells,
+      count(*) filter (where side = 'sell' and pnl > 0)::int as wins
+    from paper_trades where user_id = ${profile.user_id}
+  `;
+  const bestRows = await sql<{ symbol: string; pnl: number; usd: number }>`
+    select symbol, pnl, usd from paper_trades
+    where user_id = ${profile.user_id} and side = 'sell'
+    order by pnl desc, id desc
+    limit 1
+  `;
+  const sells = num(totals[0]?.sells);
+  const best = bestRows[0];
+  return {
+    found: true,
+    id,
+    name: publicName(profile.display_name, id),
+    rank: mine.rank,
+    ranked: board.rows.length,
+    pnl: mine.pnl,
+    returnPct: mine.returnPct,
+    trades: mine.trades,
+    winRate: sells > 0 ? Math.round((num(totals[0]?.wins) / sells) * 100) : null,
+    best: best ? { symbol: best.symbol, pnl: num(best.pnl), pct: tradePct(num(best.pnl), num(best.usd)) } : null,
+    hidden: profile.hidden === true,
+    updatedAt: entry.at,
+  };
+}
+
+/** The caller's own board id, so they can open their own card. */
+export async function ownPublicId(sql: Sql, userId: string) {
+  const rows = await sql<{ tid: string }>`select left(md5(user_id), 12) as tid from profiles where user_id = ${userId}`;
+  return rows[0]?.tid ?? "";
 }
 
 export async function buildCard(sql: Sql, id: string, viewerId: string): Promise<TraderCard> {

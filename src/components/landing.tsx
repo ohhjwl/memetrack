@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
 import { LogoMark } from "@/components/logo";
+import { LegalLinks } from "@/components/legal";
 
 const BARS = [22, 38, 30, 58, 36, 72, 44, 86, 40, 64, 28, 90, 48, 76];
 
@@ -100,6 +101,11 @@ export function Landing() {
           ))}
         </ol>
       </section>
+
+      <footer className="relative z-10 mx-auto flex max-w-6xl flex-col items-center gap-2 border-t border-white/10 px-5 py-6 text-center sm:flex-row sm:justify-between sm:text-left">
+        <p className="text-xs text-white/40">Memecoins are high risk. Not financial advice. Paper trading is simulated.</p>
+        <LegalLinks tone="dark" className="justify-center" />
+      </footer>
     </div>
   );
 }

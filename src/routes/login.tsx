@@ -1,12 +1,40 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { GROK_PROVIDERS, authClient, signIn, signOut } from "@/lib/auth/client";
 import { InstagramSupport } from "@/components/ig-support";
 import { LogoMark } from "@/components/logo";
+import { LegalLinks } from "@/components/legal";
+import { PENDING_REF_KEY, lookupInvite } from "@/lib/referrals";
+import { cleanRefCode } from "@/lib/referrals-core";
 
 export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>): { ref?: string } => {
+    const ref = cleanRefCode(search.ref);
+    return ref ? { ref } : {};
+  },
   component: Login,
 });
+
+/** Invite code from ?ref= or an earlier /r/<code> visit, kept until the new account claims it. */
+function useInvite(fromUrl: string | undefined) {
+  const lookup = useServerFn(lookupInvite);
+  const [inviter, setInviter] = useState("");
+  useEffect(() => {
+    let code = cleanRefCode(fromUrl);
+    try {
+      if (code) localStorage.setItem(PENDING_REF_KEY, code);
+      else code = cleanRefCode(localStorage.getItem(PENDING_REF_KEY));
+    } catch {
+      // Storage blocked: nothing to remember.
+    }
+    if (!code) return;
+    void lookup({ data: code })
+      .then((res) => setInviter(res.name))
+      .catch(() => setInviter(""));
+  }, [fromUrl, lookup]);
+  return inviter;
+}
 
 function seenInstagram() {
   try {
@@ -24,6 +52,8 @@ function grokHost() {
 
 function Login() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const inviter = useInvite(search.ref);
   const [mode, setMode] = useState<"create" | "enter">(() =>
     typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "enter" : "create",
   );
@@ -101,11 +131,31 @@ function Login() {
           ) : null}
           <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email" autoComplete="email" className="landing-input" />
           <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" required minLength={8} placeholder="Password (8+)" autoComplete={creating ? "new-password" : "current-password"} className="landing-input" />
+          {inviter && creating && !note ? (
+            <p className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/80">
+              Invited by <span className="font-semibold text-white">{inviter}</span>. Make your account to join them.
+            </p>
+          ) : null}
           {note ? <p className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/80">{note}</p> : null}
           {error ? <p className="rounded-xl bg-red-400/10 px-3 py-2 text-sm text-red-300">{error}</p> : null}
           <button type="submit" disabled={busy} className="landing-cta !mt-4 w-full disabled:opacity-40">
             {busy ? "Working…" : creating ? "Create account" : "Log in"}
           </button>
+          <p className="pt-1 text-center text-xs leading-relaxed text-white/45">
+            {creating ? "By creating an account you" : "By logging in you"} agree to the{" "}
+            <Link to="/terms" className="underline hover:text-white">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link to="/privacy" className="underline hover:text-white">
+              Privacy Policy
+            </Link>
+            , and confirm you are 18+ and have read the{" "}
+            <Link to="/risk" className="underline hover:text-white">
+              Risk disclosure
+            </Link>
+            . Not financial advice.
+          </p>
         </form>
         <button
           type="button"
@@ -135,6 +185,7 @@ function Login() {
         ) : null}
         </div>
         <p className="mt-6 text-center text-xs text-white/40">Non-custodial. MemeTrack never holds your keys.</p>
+        <LegalLinks tone="dark" className="mt-3 justify-center" />
       </div>
     </main>
   );

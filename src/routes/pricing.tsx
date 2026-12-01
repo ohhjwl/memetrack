@@ -6,6 +6,7 @@ import { PricingBoard } from "@/components/pricing-board";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { confirmCardCheckout, getBilling, openBillingPortal, type Billing } from "@/lib/billing";
 import { PLANS, TERMS, moneyExact } from "@/lib/pricing";
+import { LegalLinks } from "@/components/legal";
 
 type Search = { paid?: string; session_id?: string; canceled?: string };
 
@@ -103,7 +104,9 @@ function PlansPage() {
                     ? "Admin account or granted by an admin. No payment needed."
                     : billing.source === "stripe"
                       ? `Card plan · renews or ends around ${day(billing.until)}`
-                      : `Paid in crypto · active until ${day(billing.until)}`}
+                      : billing.source === "referral"
+                        ? `Free days from invites · active until ${day(billing.until)}`
+                        : `Paid in crypto · active until ${day(billing.until)}`}
               </p>
             </div>
             {billing.cardSubscription ? (
@@ -117,6 +120,19 @@ function PlansPage() {
         <div className="mt-6">
           <PricingBoard surface="app" cardReady={billing ? billing.cardReady : true} cryptoReady={billing ? Boolean(billing.cryptoRecipient) : true} onPaid={refresh} />
         </div>
+
+        <section className="mt-6 rounded-2xl border border-line bg-panel px-4 py-3.5 text-xs leading-relaxed text-muted">
+          <p>
+            <span className="font-medium text-fg">Card plans</span> are billed by Stripe and renew automatically each term until you cancel. Cancel any time
+            here; you keep access until the paid term ends. <span className="font-medium text-fg">SOL and USDC plans</span> are one-time and do not renew.
+            Payments are non-refundable except for mistaken or duplicate charges, as set out in the{" "}
+            <Link to="/terms" className="underline hover:text-fg">
+              Terms
+            </Link>
+            . Plans unlock the Learn course only. Nothing here is financial advice.
+          </p>
+          <LegalLinks className="mt-2.5" />
+        </section>
 
         {billing && billing.payments.length > 0 ? (
           <section className="mt-8">

@@ -29,7 +29,7 @@ function rpcs() {
   return [own, "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"].filter(Boolean) as string[];
 }
 
-async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   let last = "Solana RPC did not answer";
   for (const url of rpcs()) {
     try {

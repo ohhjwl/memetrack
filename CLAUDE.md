@@ -56,11 +56,16 @@ Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
 - `src/lib/jupiter.ts` — quote, swap, fee, priority fee, RPC fallbacks, SOL price
 - `src/lib/paper.ts` — paper book, alerts, fills
 - `src/lib/market.ts` — DexScreener trending, search, rug
-- `migrations/` — auth, profiles, plans, social, payments (0006), paper leaderboard (0007), alerts (0008)
+- `migrations/` — auth, profiles, plans, social, payments (0006), paper leaderboard (0007), alerts (0008), referrals (0009)
+- `src/lib/referrals.server.ts` / `referrals.ts` / `referrals-core.ts` — referral program. Invite link `/r/<code>` (`src/routes/r.$code.tsx`) saves the code; the desk claims it after sign-in (`src/lib/referral-claim.ts`). Inviter gets 3 plan days per friend signup (max 5 a month, one per network, no own accounts, account must be under 7 days old) and 50% of the friend's first payment as plan days (7–90). Card subscribers get a Stripe balance credit instead of days. Full Stripe refund reverses the upgrade reward. Settings card: `src/components/referral-card.tsx`
 - `src/routes/pricing.tsx` + `src/components/pricing-board.tsx` — Plans page: card checkout, SOL/USDC checkout, billing status, payment history
+- `src/components/revenue-desk.tsx` + `src/lib/revenue.ts` / `payments/revenue.server.ts` — Admin desk Revenue tab (admin-only server fn): sign-ups, active plans by tier, card/SOL/USDC revenue, run-rate, Stripe refunds (live from Stripe), swap fee collected (read from the fee wallet wSOL account on chain). No new tables or env vars.
 - `src/lib/billing.ts` — plan checkout server functions
 - `src/lib/payments/` — `grant.server.ts` (the one place payments become plan time), `stripe.server.ts` (fetch-based Stripe, webhook verify), `solana.server.ts` (on-chain verification by reference key), `wallet-pay.ts` (browser transfer)
 - `src/routes/api/stripe/webhook.ts` — Stripe webhook
+- `src/components/share-card.tsx` — Share sheet (Share to X, Copy link, Download image) on Portfolio and your own trader card
+- `src/lib/share.ts` / `share-card-core.ts` / `share-image.server.tsx` — share-card data (from the leaderboard ledger) and the server-rendered 1200x630 PNG (satori + @resvg/resvg-js, bundled Inter/Newsreader fonts)
+- `src/routes/s/$id.tsx` — public share page with X/OG preview tags; `src/routes/api/share-image/$id.ts` — the PNG
 - `DEPLOY.txt` — Vercel drag-and-drop steps
 
 ## Current behavior
@@ -72,6 +77,7 @@ Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
 - Token list filters: trending, new, held, graduated, bonding, pulse, watchlist, perps. Min/Max MC (`50k`, `1.2m`, `2b`).
 - Multi-wallet: Phantom, Solflare, Backpack. Active signer must match the selected address.
 - Trader leaderboard: real MemeTrack accounts ranked by paper trading. Each paper fill is mirrored to the server (`paper_trades`, `paper_positions`, `paper_accounts`), which re-prices it from DexScreener, so the board can't be edited from the browser. "All" = total P&L since the paper account started, open positions marked to market. "7D" = closed P&L in the last 7 days. Shown as the display name, or "Trader XXXX" if none is set; account names and default handles are never shown. Settings has a switch to hide yourself. Reset paper account also resets the board record.
+- Share cards: `/s/<board id>` is a public page (no sign-in) showing a trader's rank, all-time paper P&L %, win rate and best trade from the server ledger, with a big X preview image from `/api/share-image/<id>`. Hidden or banned traders get a neutral MemeTrack card and a "results are private" page, so hiding yourself turns your link off (edge cache up to ~5 min). Pages that set their own preview add `<meta name="share-card" content="own">` so the PWA head middleware keeps their og/twitter tags.
 - Rug check is informational only. Risky and Bad do not block trades.
 - Price or MC alerts (a number much larger than price is treated as MC). Solscan link on successful swaps.
 - Server alerts (`src/lib/alerts/`, `src/components/alerts-card.tsx`, migration `0008_alerts.sql`): starred-coin moves, armed price/MC targets, and pump.fun coins near graduation, sent by web push and Telegram. `/api/alerts/run` does one check; a scheduler must call it every minute or two with `Authorization: Bearer $CRON_SECRET` or `?key=$CRON_SECRET`. Alert links open `/app?coin=chain:address`. Graduation progress is estimated as market cap / (410 SOL x SOL price).

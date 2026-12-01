@@ -2,7 +2,9 @@ MemeTrack release — deploy to Vercel (memetrack.lol)
 
 This build has: original colours and home page (polish-v2), the Rising M logo,
 the fixed 0.5% swap fee, card + SOL/USDC plan payments, the real paper-trading
-leaderboard, phone/Telegram alerts, and coin safety scores.
+leaderboard, phone/Telegram alerts, coin safety scores, and (new in v2)
+Terms/Privacy/Risk pages, invite-a-friend referrals, share cards for X, and
+an admin Revenue tab. No Sentry and no email in this build.
 
 Never paste keys or secrets into a chat. Type them only into Vercel.
 
@@ -61,7 +63,7 @@ VITE_ keys are baked in at build time, so change them only with a redeploy.
 ------------------------------------------------------------------------------
 Do not drop the .zip on Vercel. It rejects zips.
 
-1. Unzip memetrack-release.zip. You get a folder named memetrack.
+1. Unzip memetrack-release-v2.zip. You get a folder named memetrack.
 2. Open it once and check package.json is inside.
 3. Upload it to the existing memetrack project (not a new one), so the env
    vars and the memetrack.lol domain stay attached. From a terminal:
@@ -72,7 +74,7 @@ Do not drop the .zip on Vercel. It rejects zips.
    project: you then re-add every env var and move the memetrack.lol domain
    to it under Settings → Domains.)
 4. The build applies the new database tables on its own (migrations 0006
-   payments, 0007 paper leaderboard, 0008 alerts). Watch the build log for
+   payments, 0007 paper leaderboard, 0008 alerts, 0009 referrals). Watch the build log for
    "[migrate] applied".
 
 ------------------------------------------------------------------------------
@@ -101,3 +103,25 @@ Use https://www.memetrack.lol (a ….vercel.app link fails login).
 3. Settings → "Phone and Telegram alerts": turn on push on your phone.
    On iPhone, push works only after Add to Home Screen.
 4. Make one paper trade and check you show on the Traders board.
+5. Portfolio → Share: check the card, then paste your /s/... link into a
+   new post on X. The big image card shows in the post preview.
+   No new env vars or tables are needed.
+6. Settings → "Invite friends": copy your /r/... link and open it in a
+   private window to check it lands on sign-up.
+7. Admin desk → Revenue tab: sign-ups, plans and revenue show.
+8. Footer → Terms / Privacy / Risk open.
+
+------------------------------------------------------------------------------
+5. CLEAN-UP AND BEFORE GOING LIVE
+------------------------------------------------------------------------------
+Sentry and Resend email are NOT in this build. If you added any of these in
+Vercel, they do nothing now and you can delete them:
+  VITE_SENTRY_DSN, SENTRY_DSN, SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT,
+  VITE_VERCEL_ANALYTICS, RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
+  EMAIL_SITE_URL
+
+The Terms/Privacy/Risk pages are drafts, not legal advice. Fill in the
+three values at the top of src/components/legal.tsx and redeploy:
+  OPERATOR       your legal name or company
+  GOVERNING_LAW  your country/state
+  CONTACT_EMAIL  a support email you check (empty = links to Instagram)

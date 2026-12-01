@@ -33,6 +33,8 @@ import { LeaderboardPrivacyCard, searchBoard, TraderBoard, useLeaderboard } from
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
 import { AlertsCard } from "@/components/alerts-card";
+import { ReferralCard } from "@/components/referral-card";
+import { useClaimInvite } from "@/lib/referral-claim";
 import { mirrorTarget, useAlertWatchSync, useCoinDeepLink } from "@/lib/alerts/client";
 import { isVenueId, venueLabel, VENUES, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
@@ -43,6 +45,8 @@ import { downloadPnlCard } from "@/lib/pnl-card";
 import { loadWalletActivity, type WalletEvent } from "@/lib/wallets";
 import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
+import { Link } from "@tanstack/react-router";
+import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
 type FilterId = "trending" | "new" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
 type SortId = "mcap" | "liq" | "age";
@@ -257,7 +261,7 @@ export function Discover() {
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
   const [trader, setTrader] = useState<string | null>(null);
-  const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
+  const [legal, setLegal] = useState<LegalDoc | null>(null);
   const [pane, setPane] = useState<MobilePane>("tokens");
   const [watch, setWatch] = useState<string[]>([]);
   const [followed, setFollowed] = useState<string[]>([]);
@@ -300,6 +304,7 @@ export function Discover() {
   const seededWallets = useRef<Set<string>>(new Set());
   const alertsRef = useRef(false);
   useAlertWatchSync(Boolean(me), stored, watch);
+  useClaimInvite(Boolean(me));
   useCoinDeepLink(stored, setSelected);
   const bookRef = useRef(book);
   const tokensRef = useRef(tokens);
@@ -1378,6 +1383,9 @@ export function Discover() {
           {me ? (
             <div className="shrink-0 px-3 pt-3 sm:px-6 sm:pt-6">
               <div className="mx-auto max-w-xl">
+                <ReferralCard />
+              </div>
+              <div className="mx-auto mt-3 max-w-xl">
                 <AlertsCard />
               </div>
             </div>
@@ -1855,6 +1863,9 @@ export function Discover() {
           <button type="button" className="text-faint hover:text-fg" onClick={() => setLegal("terms")}>
             Terms
           </button>
+          <button type="button" className="text-faint hover:text-fg" onClick={() => setLegal("risk")}>
+            Risk
+          </button>
           <a className="text-faint hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>
@@ -2023,12 +2034,18 @@ export function Discover() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">{legal === "privacy" ? "Privacy" : "Terms"}</h2>
+              <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
               <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={() => setLegal(null)}>
                 Close
               </button>
             </div>
-            {legal === "privacy" ? <PrivacyBody /> : <TermsBody />}
+            <p className="mt-1 text-xs text-faint">
+              Last updated {LEGAL_UPDATED} ·{" "}
+              <Link to={LEGAL_DOCS.find((doc) => doc.id === legal)?.to ?? "/terms"} className="underline hover:text-fg">
+                Open as a page
+              </Link>
+            </p>
+            <LegalBody doc={legal} />
           </div>
         </dialog>
       ) : null}
@@ -2054,100 +2071,6 @@ function parseMc(raw: string) {
   return Number.isFinite(n) && n > 0 ? n * mult : 0;
 }
 
-function LegalBlock({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-4">
-      <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-      <div className="mt-1 space-y-2 text-sm leading-relaxed text-muted">{children}</div>
-    </section>
-  );
-}
-
-function TermsBody() {
-  return (
-    <div>
-      <p className="mt-2 text-xs text-faint">Last updated 12 November 2026</p>
-      <LegalBlock title="What this is">
-        <p>
-          MemeTrack is a read-only tracker. It shows public market data, a paper-trading leaderboard, and a simple
-          perpetuals quote strip. It does not custody funds, execute trades, or act as your broker, agent, or advisor.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Risk">
-        <p>
-          Memecoins can go to zero. Prices, liquidity, and rug labels come from third-party feeds and can be wrong,
-          delayed, or incomplete. A “Good” rug label is not a guarantee. Perpetual quotes on the bottom bar are
-          indicative only and are not an offer to trade.
-        </p>
-        <p>Nothing on MemeTrack is financial, legal, or tax advice. You are responsible for your own decisions and losses.</p>
-      </LegalBlock>
-      <LegalBlock title="Who can use it">
-        <p>
-          You must be at least 18 and allowed to use a crypto information site where you live. Do not use MemeTrack if
-          doing so would break the law in your location.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Data and links">
-        <p>
-          Coin prices, charts, and rug checks are pulled from public APIs. The trader board ranks MemeTrack accounts by
-          paper-trading results only. Paper trades use pretend money and say nothing about anyone's real wallet. External links (Instagram and chart sites)
-          are third-party services we do not control.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Your use">
-        <p>
-          Do not scrape the site in a way that overloads it, do not misrepresent MemeTrack as an exchange, and do not
-          use it to spread false market information. We can change or remove features at any time.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="No warranty">
-        <p>
-          The site is provided as is. We do not promise it will be accurate, available, or error-free. To the extent
-          the law allows, we are not liable for trading losses, missed data, or downtime.
-        </p>
-      </LegalBlock>
-    </div>
-  );
-}
-
-function PrivacyBody() {
-  return (
-    <div>
-      <p className="mt-2 text-xs text-faint">Last updated 12 November 2026</p>
-      <LegalBlock title="What we store">
-        <p>
-          An account holds your name, email, handle, bio, display name, location, and profile picture. Each paper trade is also saved to your account (coin, size, time and the server's price) to rank the trader leaderboard, where others see your display name or handle and your paper results. You can hide yourself in Settings. Stars, wallets, alerts, and theme colors stay in this browser.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="What we do not collect">
-        <p>
-          We do not take custody of a wallet or store private keys. A Solana buy or sell is a Jupiter swap you sign in your own wallet. A 0.5% fee is taken in SOL on that swap. We do not sell personal data.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Third-party feeds">
-        <p>
-          When the page loads coins, perps, or a rug check, your browser talks directly to public market APIs
-          (DexScreener, Coinbase, RugCheck, and similar). Those services see a normal web request from your device and
-          handle it under their own policies.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Cookies">
-        <p>
-          MemeTrack does not set its own tracking cookies. Your browser or the preview host may set technical cookies
-          needed to serve the page. You can block cookies in your browser settings.
-        </p>
-      </LegalBlock>
-      <LegalBlock title="Age">
-        <p>MemeTrack is not for anyone under 18. If a minor has used it, close the tab and clear site data.</p>
-      </LegalBlock>
-      <LegalBlock title="Your choices">
-        <p>
-          Clear this site’s local data to remove stars, follows, paper trades, and theme settings. Account profile stays until you delete the account with an admin.
-        </p>
-      </LegalBlock>
-    </div>
-  );
-}
 function MentionList({ query, onCopy }: { query: string; onCopy: (address: string) => void }) {
   const run = useServerFn(loadMentions);
   const [rows, setRows] = useState<Mention[] | null>(null);

@@ -4,6 +4,7 @@ import type { Book } from "@/lib/paper";
 import { START_CASH, summarize } from "@/lib/paper";
 import type { Token } from "@/lib/market";
 import { downloadPnlCard } from "@/lib/pnl-card";
+import { ShareResultsButton } from "@/components/share-card";
 import { cn, money, pnl, price } from "@/lib/utils";
 
 export function PaperDesk({
@@ -46,14 +47,17 @@ export function PaperDesk({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Portfolio</h2>
             <p className="text-sm text-muted">Paper book plus the connected wallet. Paper fills are not real orders.</p>
           </div>
-          <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
-            Done
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <ShareResultsButton label="Share" />
+            <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
+              Done
+            </button>
+          </div>
         </div>
         {mission ? <p className="rounded-xl bg-raise px-3 py-2 text-sm text-muted">{mission}</p> : null}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">

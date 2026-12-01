@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { followTrader, getTraderCard, type TraderCard } from "@/lib/leaderboard";
 import { money, pnl } from "@/lib/utils";
+import { ShareResultsButton } from "@/components/share-card";
 
 function ago(time: number) {
   const mins = Math.max(1, Math.round((Date.now() - time) / 60_000));
@@ -109,6 +110,7 @@ export function TraderPanel({
             {followed ? "Following" : "Follow"}
           </button>
         ) : null}
+        {card?.found && card.me ? <ShareResultsButton className="h-9 shrink-0 px-4" label="Share" /> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-3 sm:p-6">

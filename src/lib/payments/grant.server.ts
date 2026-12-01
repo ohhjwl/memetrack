@@ -42,20 +42,22 @@ export async function grantPaidPlan(grant: Grant): Promise<{ granted: boolean; u
     const rows = await sql<{ plan_expires_at: unknown }>`select plan_expires_at from profiles where user_id = ${grant.userId}`;
     return { granted: false, until: iso(rows[0]?.plan_expires_at) };
   }
-  const rows = await sql<{ plan: string; plan_expires_at: unknown }>`
-    select plan, plan_expires_at from profiles where user_id = ${grant.userId}
+  const rows = await sql<{ plan: string; plan_expires_at: unknown; plan_source: string }>`
+    select plan, plan_expires_at, plan_source from profiles where user_id = ${grant.userId}
   `;
   const now = new Date();
   let until: Date;
   const prior = rows[0]?.plan_expires_at ? new Date(String(rows[0].plan_expires_at)) : null;
+  // Free days earned from referrals carry over onto any plan bought while they run.
+  const referralLeft = rows[0]?.plan_source === "referral" && prior && prior > now ? prior.getTime() - now.getTime() : 0;
   if (grant.until) {
-    until = new Date(grant.until.getTime() + GRACE_DAYS * 86_400_000);
+    until = new Date(grant.until.getTime() + GRACE_DAYS * 86_400_000 + referralLeft);
     // Never shorten time already paid for on the same plan.
     if (prior && prior > until && rows[0]?.plan === grant.plan) until = prior;
   } else {
     const term = TERMS.find((t) => t.id === grant.term) ?? TERMS[0];
     // Paying again for the same plan before it runs out adds time on top.
-    const base = prior && prior > now && rows[0]?.plan === grant.plan ? prior : now;
+    const base = prior && prior > now && (rows[0]?.plan === grant.plan || referralLeft > 0) ? prior : now;
     until = addMonths(base, term.months);
   }
   await sql`
@@ -64,6 +66,9 @@ export async function grantPaidPlan(grant: Grant): Promise<{ granted: boolean; u
       plan_source = ${grant.provider === "stripe" ? "stripe" : "crypto"}, requested_plan = '', requested_term = ''
     where user_id = ${grant.userId}
   `;
+  // A referred friend's first payment earns their inviter plan time.
+  const { rewardFirstPayment } = await import("@/lib/referrals.server");
+  await rewardFirstPayment(grant.userId, grant.ref, grant.plan, grant.amountUsd);
   return { granted: true, until: until.toISOString() };
 }
 
@@ -89,11 +94,13 @@ export function planPrice(plan: PlanId, term: TermId) {
  */
 export async function planSwitchBlocked(userId: string, plan: PlanId) {
   const sql = await getSql();
-  const rows = await sql<{ plan: string; plan_expires_at: unknown }>`
-    select plan, plan_expires_at from profiles where user_id = ${userId}
+  const rows = await sql<{ plan: string; plan_expires_at: unknown; plan_source: string }>`
+    select plan, plan_expires_at, plan_source from profiles where user_id = ${userId}
   `;
   const row = rows[0];
   if (!row?.plan_expires_at || row.plan === plan || row.plan === "free") return "";
+  // Free referral days never block buying a plan: they carry over onto it.
+  if (row.plan_source === "referral") return "";
   const until = new Date(String(row.plan_expires_at));
   if (until.getTime() <= Date.now()) return "";
   const name = PLANS.find((p) => p.id === row.plan)?.name ?? row.plan;

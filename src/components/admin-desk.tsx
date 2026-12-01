@@ -4,6 +4,7 @@ import { listAccounts, moderateAccount, saveProfile, type AccountRow, type Me } 
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FeeAccountCard } from "@/components/fee-account-card";
+import { RevenueDesk } from "@/components/revenue-desk";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -119,6 +120,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"accounts" | "revenue">("accounts");
   const load = useServerFn(listAccounts);
   const mod = useServerFn(moderateAccount);
 
@@ -139,19 +141,40 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
     }).catch(() => toast("Could not update that account"));
   }
 
+  const tabs = (
+    <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
+      {(["accounts", "revenue"] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          onClick={() => setTab(id)}
+          className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+        >
+          {id === "accounts" ? "Accounts" : "Revenue"}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Accounts</h2>
-            <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
-          </div>
+      <div className={cn("mx-auto flex flex-col gap-3", tab === "revenue" ? "max-w-5xl" : "max-w-3xl")}>
+        <div className="flex items-center justify-between gap-2">
+          {error ? <span /> : tabs}
           <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
             Done
           </button>
         </div>
         {error ? <p className="text-sm text-down">{error}</p> : null}
+        {!error && tab === "revenue" ? <RevenueDesk /> : null}
+        {!error && tab === "accounts" ? (
+          <>
+            <div>
+              <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Accounts</h2>
+              <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
+            </div>
         {rows.length > 0 ? <FeeAccountCard /> : null}
         {rows.map((row) => (
           <article key={row.userId} className="rounded-2xl border border-line bg-panel p-3">
@@ -162,7 +185,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
                 {row.banned ? " · banned" : ""}
                 {` · ${row.plan}`}
                 {row.planUntil && row.plan !== "free"
-                  ? ` · paid by ${row.planSource === "stripe" ? "card" : "crypto"} until ${new Date(row.planUntil).toLocaleDateString()}`
+                  ? ` · ${row.planSource === "stripe" ? "paid by card" : row.planSource === "referral" ? "referral days" : "paid by crypto"} until ${new Date(row.planUntil).toLocaleDateString()}`
                   : ""}
                 {row.requestedPlan ? ` · asked ${row.requestedPlan} ${row.requestedTerm}` : ""}
               </p>
@@ -186,6 +209,8 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
             ) : null}
           </article>
         ))}
+          </>
+        ) : null}
       </div>
     </div>
   );
