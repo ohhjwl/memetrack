@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal } from "react-dom";
 import { ShieldCheck } from "lucide-react";
 import type { RugReport, Token } from "@/lib/market";
+import type { LaunchCheck } from "@/lib/launch-check-core";
 import { scoreRug, toneOf, useRugReport, type Safety } from "@/lib/safety";
+import { useLaunchCheck } from "@/lib/launch-check";
 import { cn } from "@/lib/utils";
 
 const TONE_TEXT = { up: "text-up", hot: "text-hot", down: "text-down", faint: "text-faint" } as const;
@@ -86,16 +88,21 @@ export function SafetyBadge({
   token,
   className,
   compact = false,
+  deep = false,
 }: {
   token: Pick<Token, "address" | "chain" | "symbol">;
   className?: string;
   /** Icon only, for tight tiles. The number shows in the breakdown. */
   compact?: boolean;
+  /** Also run the on-chain launch check (bundles, snipers, dev history) once on screen. Off for long
+   * lists, which still use a check this device already has. */
+  deep?: boolean;
 }) {
   const solana = token.chain === "solana";
   const [ref, seen] = useOnScreen<HTMLSpanElement>();
   const { report, loading } = useRugReport(solana ? token.address : null, seen);
-  const safety = scoreRug(report);
+  const { check } = useLaunchCheck(solana ? token.address : null, deep && seen);
+  const safety = scoreRug(report, check);
   const tone = toneOf(safety.score);
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -217,7 +224,7 @@ export function SafetyBadge({
                 <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
               </div>
               <p className="mt-2.5 border-t border-line/60 pt-2 text-[0.625rem] leading-snug text-faint">
-                From RugCheck. A quick read, not a guarantee. Open the coin for the full picture.
+                From RugCheck and the coin's first trades on chain. A quick read, not a guarantee. Open the coin for the full picture.
               </p>
             </div>,
             document.body,
@@ -247,9 +254,10 @@ function SafetyHead({ safety, symbol, solana }: { safety: Safety; symbol: string
 }
 
 /** Coin page card: score, grade, flags and the three-part breakdown, always open. */
-export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain" | "symbol">; rug: RugReport | null; loading: boolean }) {
-  const safety = scoreRug(rug);
+export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain" | "symbol" | "address">; rug: RugReport | null; loading: boolean }) {
   const solana = token.chain === "solana";
+  const { check, loading: checking } = useLaunchCheck(solana ? token.address : null, true);
+  const safety = scoreRug(rug, check);
   return (
     <div className="mx-3 mt-3 rounded-xl border border-line/70 bg-raise/50 p-3">
       <SafetyHead safety={safety} symbol={token.symbol} solana={solana} />
@@ -265,6 +273,56 @@ export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain"
       <div className="mt-2.5">
         <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
       </div>
+      {solana && safety.score != null ? <LaunchWallets check={check} checking={checking} /> : null}
     </div>
+  );
+}
+
+const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+
+/** Coin page: the actual bundle and sniper wallets and the deployer, each opening Solscan. */
+function LaunchWallets({ check, checking }: { check: LaunchCheck | null; checking: boolean }) {
+  if (!check) {
+    return checking ? <p className="mt-2.5 text-[0.6875rem] text-faint">Reading the launch on chain…</p> : null;
+  }
+  const scan = check.scan;
+  const groups = [
+    { title: "Bundle wallets", rows: scan?.bundle ?? [] },
+    { title: "Snipers", rows: scan?.snipers ?? [] },
+  ].filter((group) => group.rows.length > 0);
+  const deployer = check.dev?.deployer ?? scan?.deployer ?? null;
+  if (groups.length === 0 && !deployer) return null;
+  return (
+    <details className="mt-2.5 border-t border-line/60 pt-2 text-[0.6875rem]">
+      <summary className="cursor-pointer select-none font-medium text-muted hover:text-fg">Launch wallets</summary>
+      <div className="mt-1.5 space-y-2">
+        {deployer ? (
+          <p className="text-faint">
+            Deployer{" "}
+            <a className="font-mono text-muted underline-offset-2 hover:text-fg hover:underline" href={`https://solscan.io/account/${deployer}`} target="_blank" rel="noreferrer">
+              {short(deployer)}
+            </a>
+            {check.dev && check.dev.total > 0 ? ` · ${check.dev.total} coin${check.dev.total === 1 ? "" : "s"} before this` : ""}
+          </p>
+        ) : null}
+        {groups.map((group) => (
+          <div key={group.title}>
+            <p className="eyebrow">{group.title}</p>
+            <ul className="mt-0.5 grid grid-cols-2 gap-x-3 gap-y-0.5">
+              {group.rows.slice(0, 8).map((row) => (
+                <li key={row.owner} className="flex justify-between gap-2">
+                  <a className="font-mono text-muted underline-offset-2 hover:text-fg hover:underline" href={`https://solscan.io/account/${row.owner}`} target="_blank" rel="noreferrer">
+                    {short(row.owner)}
+                  </a>
+                  <span className="tabular-nums text-faint">{row.pct >= 10 ? row.pct.toFixed(0) : row.pct.toFixed(1)}%</span>
+                </li>
+              ))}
+            </ul>
+            {group.rows.length > 8 ? <p className="mt-0.5 text-faint">+{group.rows.length - 8} more</p> : null}
+          </div>
+        ))}
+        <p className="text-faint">Bought in the first trading slot (bundle) or the next ~2 s (snipers). % of supply at launch.</p>
+      </div>
+    </details>
   );
 }

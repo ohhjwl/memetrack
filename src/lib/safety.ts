@@ -1,21 +1,24 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { fetchRug, RugFetchError, type RugReport } from "@/lib/market";
+import { devHistoryPenalty, launchPart as readLaunch, type LaunchCheck } from "@/lib/launch-check-core";
 
 /**
- * Safety score: 0 to 100, higher is safer. Built from the RugCheck report only, so one
- * request per coin covers all three parts:
- *   Rug check (45%)      RugCheck risk score, mint and freeze authority, LP lock, danger flags
- *   Holder spread (30%)  top wallet, top 10 share (pools and lockers removed), insiders, holder count
- *   Dev wallet (25%)     how much the creator still holds, whether they sold out, other launches
- * It is a quick read, not advice. Reports are cached on the device and fetched slowly so a
- * long token list never floods RugCheck.
+ * Safety score: 0 to 100, higher is safer. Four parts:
+ *   Rug check (35%)      RugCheck risk score, mint and freeze authority, LP lock, danger flags
+ *   Holder spread (25%)  top wallet, top 10 share (pools and lockers removed), insiders, holder count
+ *   Dev wallet (20%)     how much the creator still holds, other launches, and how those coins ended
+ *   Launch (20%)         bundled launch and snipers, read from the coin's first trades on chain
+ * The first three come from the RugCheck report; the launch part and the deployer's history come
+ * from our own launch check (src/lib/launch-check*.ts) when it has run. Parts without data drop
+ * out and the rest are re-weighted. It is a quick read, not advice. Reports are cached on the
+ * device and fetched slowly so a long token list never floods RugCheck.
  */
 
 export type Grade = "Safe" | "Caution" | "Danger" | "Unknown";
 export type PartTone = "up" | "hot" | "down" | "faint";
 
 export type SafetyPart = {
-  id: "rug" | "holders" | "dev";
+  id: "rug" | "holders" | "dev" | "launch";
   title: string;
   score: number | null;
   notes: string[];
@@ -114,8 +117,9 @@ function holderPart(rug: RugReport, flags: string[]): SafetyPart {
   return { id: "holders", title: "Holder spread", score: clamp(score), notes };
 }
 
-function devPart(rug: RugReport, flags: string[]): SafetyPart {
-  if (!rug.creator && rug.devPct == null && rug.devLaunches == null) {
+function devPart(rug: RugReport, flags: string[], check: LaunchCheck | null): SafetyPart {
+  const past = devHistoryPenalty(check?.dev ?? null);
+  if (!rug.creator && rug.devPct == null && rug.devLaunches == null && past.notes.length === 0) {
     return { id: "dev", title: "Dev wallet", score: null, notes: ["Creator wallet not reported"] };
   }
   const notes: string[] = [];
@@ -142,19 +146,34 @@ function devPart(rug: RugReport, flags: string[]): SafetyPart {
     score -= Math.min(30, devRisks.length * 15);
     notes.push(devRisks[0]);
   }
+  if (past.notes.length > 0) {
+    score -= past.minus;
+    if (past.cap != null) score = Math.min(score, past.cap);
+    // History is the strongest dev signal, so it leads the notes.
+    notes.unshift(...past.notes);
+    flags.push(...past.flags);
+  }
   if (rug.creator) notes.push(`Creator ${rug.creator.slice(0, 4)}…${rug.creator.slice(-4)}`);
   if (rug.rugged) score = 0;
   return { id: "dev", title: "Dev wallet", score: clamp(score), notes };
 }
 
-const WEIGHTS = { rug: 0.45, holders: 0.3, dev: 0.25 } as const;
+function launchPartOf(rug: RugReport, flags: string[], check: LaunchCheck | null): SafetyPart {
+  const holders = rug.owners && rug.owners.length > 0 ? new Map(rug.owners.map((row) => [row.owner, row.pct])) : null;
+  const part = readLaunch(check?.scan ?? null, holders);
+  // Bundles and snipers lead the flags: they are the newest and least obvious risks.
+  flags.unshift(...part.flags);
+  return { id: "launch", title: "Launch", score: part.score, notes: part.notes };
+}
 
-export function scoreRug(rug: RugReport | null | undefined): Safety {
+const WEIGHTS = { rug: 0.35, holders: 0.25, dev: 0.2, launch: 0.2 } as const;
+
+export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck | null = null): Safety {
   if (!rug || (rug.label === "Unknown" && rug.score == null && rug.holders.length === 0)) {
     return { score: null, grade: "Unknown", parts: [], flags: [] };
   }
   const flags: string[] = [];
-  const parts = [rugPart(rug, flags), holderPart(rug, flags), devPart(rug, flags)];
+  const parts = [rugPart(rug, flags), holderPart(rug, flags), devPart(rug, flags, check), launchPartOf(rug, flags, check)];
   // Missing parts drop out and the rest are re-weighted.
   // Without the rug check itself there is too little to go on.
   if (parts[0].score == null) return { score: null, grade: "Unknown", parts, flags: [] };
@@ -170,11 +189,13 @@ export function scoreRug(rug: RugReport | null | undefined): Safety {
     // A few things cap the score no matter how good the rest looks.
     if (rug.rugged) score = Math.min(score, 5);
     if (rug.freezeOn) score = Math.min(score, 39);
+    if (flags.includes("Dev rugged before")) score = Math.min(score, 35);
+    if (flags.includes("Bundled launch") && (check?.scan?.bundlePct ?? 0) >= 25) score = Math.min(score, 39);
     if (rug.label === "Bad") score = Math.min(score, 35);
     else if (rug.label === "Risky") score = Math.min(score, 65);
     score = clamp(score);
   }
-  return { score, grade: gradeOf(score), parts, flags: [...new Set(flags)].slice(0, 3) };
+  return { score, grade: gradeOf(score), parts, flags: [...new Set(flags)].slice(0, 4) };
 }
 
 /* ---------- shared, rate-limited report cache ---------- */
