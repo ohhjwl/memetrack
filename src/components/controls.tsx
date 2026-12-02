@@ -69,7 +69,7 @@ export function SettingRow({
   const titleId = `${id}-title`;
   const noteId = note ? `${id}-note` : undefined;
   return (
-    <div className={cn("rounded-xl border border-line/60 bg-raise px-3.5 py-3", className)}>
+    <div data-find={title} className={cn("rounded-xl border border-line/60 bg-raise px-3.5 py-3", className)}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p id={titleId} className="text-sm font-semibold">

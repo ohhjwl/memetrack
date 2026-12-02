@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, Bell, Eye, Shield, User, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Download, Eye, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
@@ -11,21 +11,25 @@ import type { LegalDoc } from "@/components/legal";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { Segmented, SettingRow, Switch } from "@/components/controls";
 import { WalletManager, type WalletActions } from "@/components/wallet-bar";
+import { LayoutEditor } from "@/components/desk-layout";
+import type { DeskLayoutApi } from "@/lib/use-desk-layout";
+import { exportDeviceSettings, importDeviceSettings, resetDeviceSettings, searchSettings, type SettingsEntry } from "@/lib/settings-tools";
 import { useA11yPrefs, type TextSize } from "@/lib/a11y";
 import type { Me } from "@/lib/accounts";
 import { reapplyTheme, DEFAULT_THEME, THEME_FIELDS, THEME_PRESETS, type Theme } from "@/lib/themes";
 import { VENUES, type VenueId } from "@/lib/venues";
 import { cn } from "@/lib/utils";
 
-export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "display" | "privacy";
+export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "layout" | "display" | "privacy";
 
 const TABS: { id: SettingsTab; label: string; blurb: string; icon: LucideIcon }[] = [
   { id: "account", label: "Account", blurb: "Profile, plan and invites", icon: User },
   { id: "wallets", label: "Wallets", blurb: "Add, switch and remove", icon: Wallet },
   { id: "trading", label: "Trading", blurb: "Paper, slippage, fees", icon: ArrowLeftRight },
   { id: "alerts", label: "Alerts", blurb: "In-app, phone, Telegram", icon: Bell },
+  { id: "layout", label: "Layout", blurb: "Desk panels and sizes", icon: LayoutDashboard },
   { id: "display", label: "Display", blurb: "Theme, text, motion", icon: Eye },
-  { id: "privacy", label: "Privacy", blurb: "Leaderboard and data", icon: Shield },
+  { id: "privacy", label: "Privacy & data", blurb: "Leaderboard, backup, reset", icon: Shield },
 ];
 
 const TAB_KEY = "mt-settings-tab";
@@ -76,6 +80,8 @@ export type SettingsProps = {
   onThemeImport: (theme: Theme) => void;
   onOpenTracker: () => void;
   onClose: () => void;
+  /** The desk layout (panels, sizes), edited in the Layout tab. */
+  deskLayout: DeskLayoutApi;
   /** Phones hide these in the header, so Settings ends with them. */
   onLegal?: (doc: LegalDoc) => void;
   onSignOut?: () => void;
@@ -119,6 +125,52 @@ export function SettingsPage(props: SettingsProps) {
   }
 
   const current = TABS.find((item) => item.id === tab) ?? TABS[0];
+  const [find, setFind] = useState("");
+  const [findIndex, setFindIndex] = useState(0);
+  const results = searchSettings(find);
+  const findId = "settings-find-results";
+
+  function jump(entry: SettingsEntry) {
+    pick(entry.tab);
+    setFind("");
+    setFindIndex(0);
+    // Wait for the tab's cards to render, then bring the match into view.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const panel = document.getElementById(`settings-panel-${entry.tab}`);
+        if (!panel) return;
+        const want = entry.label.toLowerCase();
+        const nodes = Array.from(panel.querySelectorAll<HTMLElement>("[data-find], h2, h3, p.font-semibold"));
+        const hit =
+          nodes.find((node) => (node.dataset.find ?? node.textContent ?? "").trim().toLowerCase() === want) ??
+          nodes.find((node) => (node.textContent ?? "").trim().toLowerCase().startsWith(want));
+        const box = (hit?.closest("[data-find]") as HTMLElement | null) ?? (hit?.closest("section") as HTMLElement | null) ?? hit ?? panel;
+        box.scrollIntoView({ block: "center", behavior: "smooth" });
+        box.classList.remove("find-flash");
+        void box.offsetWidth;
+        box.classList.add("find-flash");
+        const control = box.querySelector<HTMLElement>("button, input, select, [tabindex='0']");
+        (control ?? document.getElementById(`settings-tab-${entry.tab}`))?.focus({ preventScroll: true });
+      }),
+    );
+  }
+
+  function onFindKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown" && results.length) {
+      event.preventDefault();
+      setFindIndex((i) => (i + 1) % results.length);
+    } else if (event.key === "ArrowUp" && results.length) {
+      event.preventDefault();
+      setFindIndex((i) => (i - 1 + results.length) % results.length);
+    } else if (event.key === "Enter" && results[findIndex]) {
+      event.preventDefault();
+      jump(results[findIndex]);
+    } else if (event.key === "Escape" && find) {
+      event.preventDefault();
+      event.stopPropagation();
+      setFind("");
+    }
+  }
 
   // On phones the tabs are a sideways strip: keep the selected one in view.
   useEffect(() => {
@@ -144,7 +196,74 @@ export function SettingsPage(props: SettingsProps) {
             Done
           </button>
         </div>
-        <p className="mt-1 text-sm text-muted">Changes save as you go. Account, alerts and privacy follow your sign-in. The rest stays on this device.</p>
+        <p className="mt-1 text-sm text-muted">
+          Changes save as you go. Account, alerts, privacy and your desk layout follow your sign-in. The rest stays on this device.
+        </p>
+
+        <div className="relative mt-4 max-w-xl">
+          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-faint" />
+          <input
+            type="text"
+            enterKeyHint="search"
+            value={find}
+            onChange={(event) => {
+              setFind(event.target.value.slice(0, 60));
+              setFindIndex(0);
+            }}
+            onKeyDown={onFindKey}
+            placeholder="Search settings, like slippage or telegram"
+            aria-label="Search settings"
+            role="combobox"
+            aria-expanded={results.length > 0}
+            aria-controls={findId}
+            aria-activedescendant={results[findIndex] ? `${findId}-${findIndex}` : undefined}
+            autoComplete="off"
+            className="h-11 w-full rounded-full border border-line bg-raise pl-10 pr-10 text-sm outline-none placeholder:text-faint hover:border-faint focus:border-faint"
+          />
+          {find ? (
+            <button
+              type="button"
+              onClick={() => setFind("")}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          ) : null}
+          {find.trim() ? (
+            <ul
+              id={findId}
+              role="listbox"
+              aria-label="Matching settings"
+              className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-line bg-panel py-1 shadow-xl"
+            >
+              {results.length === 0 ? (
+                <li className="px-4 py-3 text-sm text-faint">Nothing matches “{find.trim()}”.</li>
+              ) : (
+                results.map((entry, index) => {
+                  const tabInfo = TABS.find((item) => item.id === entry.tab);
+                  const Icon = tabInfo?.icon ?? Search;
+                  return (
+                    <li
+                      key={`${entry.tab}-${entry.label}`}
+                      id={`${findId}-${index}`}
+                      role="option"
+                      aria-selected={index === findIndex}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => jump(entry)}
+                      onMouseEnter={() => setFindIndex(index)}
+                      className={cn("flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm", index === findIndex ? "bg-raise text-fg" : "text-muted")}
+                    >
+                      <Icon aria-hidden className="size-4 shrink-0 text-faint" />
+                      <span className="min-w-0 flex-1 truncate font-medium text-fg">{entry.label}</span>
+                      <span className="shrink-0 text-xs text-faint">{tabInfo?.label}</span>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          ) : null}
+        </div>
 
         <div className="mt-5 grid gap-5 md:grid-cols-[13.5rem_minmax(0,1fr)] md:gap-8">
           <div
@@ -196,6 +315,7 @@ export function SettingsPage(props: SettingsProps) {
             {tab === "wallets" ? <WalletsSection {...props} /> : null}
             {tab === "trading" ? <TradingSection {...props} /> : null}
             {tab === "alerts" ? <AlertsSection {...props} /> : null}
+            {tab === "layout" ? <LayoutSection {...props} /> : null}
             {tab === "display" ? <DisplaySection {...props} /> : null}
             {tab === "privacy" ? <PrivacySection {...props} /> : null}
             {meReady && me === null && (tab === "account" || tab === "alerts" || tab === "privacy") ? <SignInNote /> : null}
@@ -231,7 +351,7 @@ export function SettingsPage(props: SettingsProps) {
 
 function Card({ title, note, children, action, className }: { title: string; note?: ReactNode; children?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-line bg-panel p-5", className)}>
+    <section data-find={title} className={cn("rounded-2xl border border-line bg-panel p-5", className)}>
       <div className="flex items-start justify-between gap-3">
         <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">{title}</h3>
         {action}
@@ -415,6 +535,24 @@ function AlertsSection({ me, alerts, dnd, onAlerts, onDnd }: SettingsProps) {
   );
 }
 
+/* ---------- Layout ---------- */
+
+function LayoutSection({ deskLayout }: SettingsProps) {
+  return (
+    <>
+      <Card
+        title="Desk layout"
+        note="Pick which panels the trading desk shows, which column each sits in and how big they are. On a computer you can also use the sidebar on the left of the desk (press L) and drag the gaps between panels."
+      >
+        <LayoutEditor api={deskLayout} />
+      </Card>
+      <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs leading-relaxed text-muted lg:hidden">
+        On a phone or tablet the desk shows one section at a time from the tab bar at the bottom, so this layout applies when you use MemeTrack on a wider screen.
+      </p>
+    </>
+  );
+}
+
 /* ---------- Display ---------- */
 
 function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: SettingsProps) {
@@ -557,6 +695,8 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
           {[
             ["/", "Search coins, perps and traders"],
             ["P", "Open Portfolio"],
+            ["L", "Open the desk layout sidebar"],
+            ["← →", "Resize a column after tabbing to the gap next to it (↑ ↓ for stacked panels)"],
             ["Esc", "Close a chart, sheet or dialog"],
             ["Tab", "Move between controls. Arrow keys move inside a group like these tabs"],
           ].map(([key, what]) => (
@@ -579,10 +719,12 @@ function PrivacySection({ me }: SettingsProps) {
   return (
     <>
       {me ? <LeaderboardPrivacyCard nameKey={`${me.displayName}|${me.handle}`} /> : null}
+      <BackupCard />
       <Card title="Your data">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted">
           <li>MemeTrack never holds your funds or private keys. Every wallet swap is signed in your own wallet.</li>
-          <li>Saved wallet addresses, the paper book you see, your theme and these settings stay in this browser.</li>
+          <li>Your saved wallet addresses (public only), starred coins and desk layout are saved to your account when you're signed in.</li>
+          <li>The paper book you see, your theme and the other settings here stay in this browser.</li>
           <li>Your account, alerts, invites and the paper ledger behind the leaderboard are stored on our server.</li>
         </ul>
         <div className="flex flex-wrap gap-2">
@@ -595,5 +737,112 @@ function PrivacySection({ me }: SettingsProps) {
         </div>
       </Card>
     </>
+  );
+}
+
+/* ---------- Backup and reset ---------- */
+
+function BackupCard() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  function download() {
+    try {
+      const backup = exportDeviceSettings(localStorage);
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `memetrack-settings-${backup.savedAt.slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`Saved ${Object.keys(backup.values).length} settings to a file`);
+    } catch {
+      toast("Couldn't save the backup in this browser");
+    }
+  }
+
+  async function restore(file: File | undefined) {
+    if (!file) return;
+    try {
+      if (file.size > 200_000) throw new Error("That file is too big to be a settings backup.");
+      const count = importDeviceSettings(localStorage, await file.text());
+      toast(`Restored ${count} settings. Reloading…`);
+      window.setTimeout(() => window.location.reload(), 700);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't read that file");
+    } finally {
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  function reset() {
+    try {
+      resetDeviceSettings(localStorage);
+      toast("Settings on this device are back to defaults. Reloading…");
+      window.setTimeout(() => window.location.reload(), 700);
+    } catch {
+      toast("Couldn't reset settings in this browser");
+    }
+  }
+
+  return (
+    <Card
+      title="Backup and reset"
+      note="Move your theme, trading presets, filters and layout to another browser, or start this one fresh. Your paper account, wallets and account details aren't touched."
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={download}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
+        >
+          <Download aria-hidden className="size-4" />
+          Download backup
+        </button>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
+        >
+          <Upload aria-hidden className="size-4" />
+          Restore from file
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(event) => void restore(event.target.files?.[0])}
+        />
+      </div>
+      {confirming ? (
+        <div role="alert" className="rounded-xl border border-down/40 bg-down/10 p-3.5">
+          <p className="text-sm font-semibold">Reset every setting on this device?</p>
+          <p className="mt-0.5 text-xs text-muted">Theme, text size, trading presets, filters and layout go back to defaults. You can't undo this unless you downloaded a backup.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={reset} className="h-10 rounded-full bg-down px-4 text-sm font-semibold text-bg hover:opacity-90">
+              Reset settings
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className="h-10 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+              Keep them
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-muted hover:border-down/50 hover:text-down"
+        >
+          <RotateCcw aria-hidden className="size-4" />
+          Reset settings on this device
+        </button>
+      )}
+    </Card>
   );
 }
