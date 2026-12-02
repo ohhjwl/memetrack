@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { cleanLaunchAlertRule } from "@/lib/launches-core";
 import { isMoveWindow, type AlertPrefs, type AlertSetup } from "./shared";
 
 type PrefRow = {
@@ -14,6 +15,11 @@ type PrefRow = {
   grad_on: boolean;
   grad_pct: string | number;
   grad_scope: string;
+  launch_on: boolean;
+  launch_min_score: string | number;
+  launch_min_liq: string | number;
+  launch_venue: string;
+  launch_cap: string | number;
 };
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) => {
@@ -26,7 +32,7 @@ async function ensureRow(userId: string) {
   await sql`insert into alert_prefs (user_id) values (${userId}) on conflict (user_id) do nothing`;
   const rows = await sql<PrefRow>`
     select p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct, p.move_window,
-      p.grad_on, p.grad_pct, p.grad_scope
+      p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap
     from alert_prefs p left join watchlists w on w.user_id = p.user_id
     where p.user_id = ${userId}
   `;
@@ -34,6 +40,12 @@ async function ensureRow(userId: string) {
 }
 
 function toPrefs(row: PrefRow): AlertPrefs {
+  const launch = cleanLaunchAlertRule({
+    minScore: row.launch_min_score,
+    minLiq: row.launch_min_liq,
+    venue: row.launch_venue,
+    cap: row.launch_cap,
+  });
   return {
     pushOn: row.push_on,
     tgOn: row.tg_on && Boolean(row.tg_chat_id),
@@ -45,6 +57,11 @@ function toPrefs(row: PrefRow): AlertPrefs {
     gradPct: Number(row.grad_pct) || 90,
     gradScope: row.grad_scope === "all" ? "all" : "watch",
     watchCount: Array.isArray(row.watch) ? row.watch.length : 0,
+    launchOn: Boolean(row.launch_on),
+    launchMinScore: launch.minScore,
+    launchMinLiq: launch.minLiq,
+    launchVenue: launch.venue,
+    launchCap: launch.cap,
   };
 }
 
@@ -72,6 +89,7 @@ export const getAlertSetup = createServerFn({ method: "GET" })
     const sql = await getSql();
     const row = await ensureRow(context.userId);
     const devices = await sql<{ n: number }>`select count(*)::int as n from push_subs where user_id = ${context.userId}`;
+    const lastRun = await sql<{ value: string }>`select value from alert_state where key = 'last_run'`;
     const targets = await sql<{ id: string; symbol: string; metric: string; target: string; above: boolean; fired_at: unknown }>`
       select id, symbol, metric, target, above, fired_at from alert_targets
       where user_id = ${context.userId} order by created_at desc limit 50
@@ -83,6 +101,7 @@ export const getAlertSetup = createServerFn({ method: "GET" })
       telegramReady: telegramConfigured(),
       telegramBot: await telegramBot(),
       devices: devices[0]?.n ?? 0,
+      lastRun: lastRun[0]?.value ?? null,
       targets: targets.map((t) => ({
         id: t.id,
         symbol: t.symbol,
@@ -105,6 +124,11 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
     gradOn: typeof input?.gradOn === "boolean" ? input.gradOn : undefined,
     gradPct: input?.gradPct === undefined ? undefined : clamp(input.gradPct, 50, 99, 90),
     gradScope: input?.gradScope === "all" || input?.gradScope === "watch" ? input.gradScope : undefined,
+    launchOn: typeof input?.launchOn === "boolean" ? input.launchOn : undefined,
+    launchMinScore: input?.launchMinScore === undefined ? undefined : cleanLaunchAlertRule({ minScore: input.launchMinScore }).minScore,
+    launchMinLiq: input?.launchMinLiq === undefined ? undefined : cleanLaunchAlertRule({ minLiq: input.launchMinLiq }).minLiq,
+    launchVenue: input?.launchVenue === undefined ? undefined : cleanLaunchAlertRule({ venue: input.launchVenue }).venue,
+    launchCap: input?.launchCap === undefined ? undefined : cleanLaunchAlertRule({ cap: input.launchCap }).cap,
   }))
   .handler(async ({ context, data }) => {
     const sql = await getSql();
@@ -118,11 +142,18 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
       grad_on: data.gradOn ?? row.grad_on,
       grad_pct: data.gradPct ?? Number(row.grad_pct),
       grad_scope: data.gradScope ?? row.grad_scope,
+      launch_on: data.launchOn ?? row.launch_on,
+      launch_min_score: data.launchMinScore ?? Number(row.launch_min_score),
+      launch_min_liq: data.launchMinLiq ?? Number(row.launch_min_liq),
+      launch_venue: data.launchVenue ?? row.launch_venue,
+      launch_cap: data.launchCap ?? Number(row.launch_cap),
     };
     await sql`
       update alert_prefs set push_on = ${next.push_on}, tg_on = ${next.tg_on}, move_on = ${next.move_on},
         move_pct = ${next.move_pct}, move_window = ${next.move_window}, grad_on = ${next.grad_on},
-        grad_pct = ${next.grad_pct}, grad_scope = ${next.grad_scope}, updated_at = now()
+        grad_pct = ${next.grad_pct}, grad_scope = ${next.grad_scope}, launch_on = ${next.launch_on},
+        launch_min_score = ${next.launch_min_score}, launch_min_liq = ${next.launch_min_liq},
+        launch_venue = ${next.launch_venue}, launch_cap = ${next.launch_cap}, updated_at = now()
       where user_id = ${context.userId}
     `;
     return toPrefs({ ...row, ...next });

@@ -10,6 +10,9 @@ import {
   parseGecko,
   passesBasic,
   profileAddresses,
+  cleanLaunchAlertRule,
+  launchAlertText,
+  pickLaunchAlerts,
 } from "./launches-core.ts";
 
 const NOW = Date.parse("2026-12-01T18:00:00Z");
@@ -133,4 +136,40 @@ test("normDex and ageShort", () => {
   assert.equal(ageShort(NOW - 8_000, NOW), "8s");
   assert.equal(ageShort(NOW - 4 * 60_000, NOW), "4m");
   assert.equal(ageShort(NOW - 3 * 3_600_000, NOW), "3h");
+});
+
+/* ---------- launch alerts ---------- */
+
+const row = (address: string, minsOld: number, liquidity: number, dex = "pumpfun") => ({
+  address,
+  liquidity,
+  dex,
+  created: NOW - minsOld * 60_000,
+});
+
+test("launch alerts: fresh, liquid, venue and score rules", () => {
+  const rows = [row("a", 2, 8_000), row("b", 30, 50_000), row("c", 1, 1_000), row("d", 5, 20_000, "raydium"), row("e", 3, 9_000)];
+  const scores: Record<string, number | null> = { a: 80, d: 70, e: null };
+  const rule = cleanLaunchAlertRule({ minScore: 60, minLiq: 5_000, venue: "all", cap: 10 });
+  const picks = pickLaunchAlerts(rows, rule, (address) => scores[address] ?? null, 0, NOW).map((r) => r.address);
+  // b too old, c too thin, e has no report yet. Newest first.
+  assert.deepEqual(picks, ["a", "d"]);
+  const pumpOnly = pickLaunchAlerts(rows, { ...rule, venue: "pump" }, (address) => scores[address] ?? null, 0, NOW).map((r) => r.address);
+  assert.deepEqual(pumpOnly, ["a"]);
+  const anyScore = pickLaunchAlerts(rows, { ...rule, minScore: 0 }, () => null, 0, NOW).map((r) => r.address);
+  assert.deepEqual(anyScore, ["a", "e", "d"]);
+});
+
+test("launch alerts: hourly cap", () => {
+  const rows = [row("a", 1, 9_000), row("b", 2, 9_000), row("c", 3, 9_000)];
+  const rule = cleanLaunchAlertRule({ minScore: 0, minLiq: 0, cap: 3 });
+  assert.equal(pickLaunchAlerts(rows, rule, () => null, 1, NOW).length, 2);
+  assert.equal(pickLaunchAlerts(rows, rule, () => null, 3, NOW).length, 0);
+});
+
+test("launch alert rule cleaning and text", () => {
+  assert.deepEqual(cleanLaunchAlertRule({ minScore: "75", minLiq: 123, venue: "x", cap: 99 }), { minScore: 75, minLiq: 5_000, venue: "all", cap: 10 });
+  const text = launchAlertText({ symbol: "WIF", name: "dogwifhat", dex: "pumpfun", marketCap: 42_000, liquidity: 9_500, created: NOW - 4 * 60_000 }, 72.4, NOW);
+  assert.equal(text.title, "New launch: WIF (dogwifhat) on pump.fun");
+  assert.equal(text.body, "MC $42.0K · Liq $9.5K · Safety 72 · 4m old");
 });

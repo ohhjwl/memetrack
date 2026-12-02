@@ -24,6 +24,8 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[contest] settle failed", err);
     }
+    // One line per run, so Vercel logs show the scheduler is calling us.
+    console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
     return Response.json({ ok: true, ...report, contests });
   } catch (err) {
     console.error("[alerts] run failed", err);
