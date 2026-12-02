@@ -20,6 +20,7 @@ import {
 import { useLaunches } from "@/lib/launches";
 import { bondingEstimate } from "@/lib/pulse";
 import { scoreRug, useRugReport } from "@/lib/safety";
+import { useLaunchCheck } from "@/lib/launch-check";
 import { SafetyBadge } from "@/components/safety-badge";
 import { cn, money, pct } from "@/lib/utils";
 
@@ -414,7 +415,8 @@ function LaunchRow({
 }) {
   // Only fetch reports for the safety floor when it is on. The badge fetches on its own when on screen.
   const { report, loading } = useRugReport(minScore > 0 ? row.address : null, minScore > 0);
-  const score = minScore > 0 ? scoreRug(report).score : null;
+  const { check } = useLaunchCheck(minScore > 0 ? row.address : null, false);
+  const score = minScore > 0 ? scoreRug(report, check).score : null;
   const checking = minScore > 0 && score == null && loading;
   if (minScore > 0 && !checking && (score == null || score < minScore)) return null;
 
@@ -484,7 +486,7 @@ function LaunchRow({
       </span>
 
       <span className="flex items-center justify-end gap-1.5">
-        <SafetyBadge token={row} />
+        <SafetyBadge token={row} deep />
         <button
           type="button"
           onClick={onBuy}

@@ -46,6 +46,8 @@ export type RugReport = {
   devPct?: number | null;
   devLaunches?: number | null;
   rugged?: boolean;
+  /** Wallet (owner) → % of supply over RugCheck's top holders. Lets launch checks see who still holds. */
+  owners?: { owner: string; pct: number }[];
 };
 
 export class RugFetchError extends Error {
@@ -359,7 +361,14 @@ export function parseRug(data: RugRaw): RugReport {
     devPct,
     devLaunches: Array.isArray(data.creatorTokens) ? data.creatorTokens.length : null,
     rugged: data.rugged === true,
+    owners: ownerShares(top),
   };
+}
+
+function ownerShares(rows: { owner?: string; pct?: number }[]) {
+  const map = new Map<string, number>();
+  for (const row of rows) if (row.owner && typeof row.pct === "number") map.set(row.owner, (map.get(row.owner) ?? 0) + row.pct);
+  return [...map.entries()].map(([owner, pct]) => ({ owner, pct }));
 }
 
 export async function loadRug(address: string): Promise<RugReport> {

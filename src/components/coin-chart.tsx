@@ -598,7 +598,7 @@ export function CoinChart({
           </h2>
           <div className="flex items-center gap-1.5 text-xs text-faint">
             {token.chain} · {shortAddr(token.address)}
-            <SafetyBadge token={token} />
+            <SafetyBadge token={token} deep />
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
