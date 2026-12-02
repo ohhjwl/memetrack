@@ -76,6 +76,8 @@ export function TraderPanel({
   onOpenCoin,
   boardIds,
   onStep,
+  onCopy,
+  copying,
 }: {
   id: string;
   followed: boolean;
@@ -85,6 +87,10 @@ export function TraderPanel({
   /** Board order, for the previous / next trader buttons. */
   boardIds?: string[];
   onStep?: (id: string) => void;
+  /** Open copy-trade settings for this trader (paper copies run on the server). */
+  onCopy?: (id: string, name: string) => void;
+  /** This trader is already copied. */
+  copying?: boolean;
 }) {
   const screenRef = useRef<HTMLDivElement>(null);
   useModal(screenRef, true, onClose);
@@ -302,6 +308,18 @@ export function TraderPanel({
                         {followed ? "Following" : "Follow"}
                       </button>
                     )}
+                    {!card.me && onCopy ? (
+                      <button
+                        type="button"
+                        onClick={() => onCopy(id, name)}
+                        className={cn(
+                          "h-10 flex-1 rounded-full text-sm font-semibold",
+                          copying ? "border border-hot/50 text-hot hover:bg-hot/10" : "border border-line text-fg hover:bg-raise",
+                        )}
+                      >
+                        {copying ? "Copying" : "Copy trade"}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={copyLink}
