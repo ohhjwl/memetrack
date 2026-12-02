@@ -1,5 +1,6 @@
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
+  Activity,
   CalendarDays,
   ChevronDown,
   ChevronUp,
@@ -55,6 +56,7 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
   callouts: Megaphone,
   platforms: Users,
   calendar: CalendarDays,
+  chain: Activity,
 };
 
 function iconOf(id: string): LucideIcon {
