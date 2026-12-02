@@ -2341,6 +2341,7 @@ export function Discover() {
           tokens={tokens}
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
+          liveFills={liveFills}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
