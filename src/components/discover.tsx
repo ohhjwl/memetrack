@@ -2070,6 +2070,10 @@ export function Discover() {
               onFollowOnly={() => setFollowOnly((on) => !on)}
               onOpen={setTrader}
               onFollow={(id) => setFollowed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+              onWallet={(address) => {
+                setWalletOpen(address);
+                setView("wallets");
+              }}
             />
           </div>
         </section>

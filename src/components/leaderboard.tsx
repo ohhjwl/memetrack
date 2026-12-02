@@ -4,6 +4,38 @@ import { toast } from "sonner";
 import { Switch } from "@/components/controls";
 import { followTrader, getLeaderboard, getLeaderboardPrivacy, setLeaderboardHidden, type Board, type BoardWindow, type LeaderRow } from "@/lib/leaderboard";
 import { cn, pnl } from "@/lib/utils";
+import { PlatformBoardList } from "@/components/platform-board";
+import { PLATFORM_LABEL, PLATFORMS, type PlatformId, type PlatformWindow } from "@/lib/platform-board-core";
+import { usePlatformBoard } from "@/lib/platform-board";
+
+/** Which board the Traders panel shows: MemeTrack paper traders, or pump.fun / Axiom / Fomo. */
+type BoardSource = "memetrack" | PlatformId;
+const SOURCE_KEY = "mt-trader-source";
+const SOURCES: readonly BoardSource[] = ["memetrack", ...PLATFORMS];
+
+function readSource(): BoardSource {
+  try {
+    const saved = globalThis.localStorage?.getItem(SOURCE_KEY);
+    return SOURCES.includes(saved as BoardSource) ? (saved as BoardSource) : "memetrack";
+  } catch {
+    return "memetrack";
+  }
+}
+
+/** The picked board, remembered on this device. */
+function useBoardSource() {
+  const [source, setSource] = useState<BoardSource>("memetrack");
+  useEffect(() => setSource(readSource()), []);
+  const pick = useCallback((next: BoardSource) => {
+    setSource(next);
+    try {
+      globalThis.localStorage?.setItem(SOURCE_KEY, next);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  }, []);
+  return [source, pick] as const;
+}
 
 /** Loads the paper-trading leaderboard and refreshes it every minute. */
 export function useLeaderboard(ready: boolean) {
@@ -71,6 +103,7 @@ export function TraderBoard({
   onFollowOnly,
   onOpen,
   onFollow,
+  onWallet,
 }: {
   board: Board | null;
   range: BoardWindow;
@@ -82,8 +115,14 @@ export function TraderBoard({
   onFollowOnly: () => void;
   onOpen: (id: string) => void;
   onFollow: (id: string) => void;
+  /** Open a wallet from a platform board in the wallet tracker. */
+  onWallet?: (address: string) => void;
 }) {
   const follow = useServerFn(followTrader);
+  const [source, setSource] = useBoardSource();
+  const [platformRange, setPlatformRange] = useState<PlatformWindow>("7d");
+  const platform = source === "memetrack" ? null : source;
+  const external = usePlatformBoard(platform, platformRange);
   const rows = (board?.rows ?? []).filter((row) => !followOnly || followed.includes(row.id));
   const mine = board?.mine ?? null;
   const showMine = mine && !(mine.rank && rows.some((row) => row.me));
@@ -93,35 +132,70 @@ export function TraderBoard({
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">Traders</h2>
-          <p className="truncate text-[0.6875rem] text-faint" title="Ranked by paper-trading results on MemeTrack. Every account starts with $10,000 of paper cash.">
-            {range === "all" ? "Paper P&L, all time" : "Closed paper P&L, 7 days"}
-          </p>
+          {platform ? (
+            <p className="truncate text-[0.6875rem] text-faint" title={`Top ${PLATFORM_LABEL[platform]} traders by realized profit, from public data providers.`}>
+              {PLATFORM_LABEL[platform]} realized P&amp;L, {platformRange === "7d" ? "7 days" : "30 days"}
+            </p>
+          ) : (
+            <p className="truncate text-[0.6875rem] text-faint" title="Ranked by paper-trading results on MemeTrack. Every account starts with $10,000 of paper cash.">
+              {range === "all" ? "Paper P&L, all time" : "Closed paper P&L, 7 days"}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {(
-            [
-              ["all", "All"],
-              ["7d", "7D"],
-            ] as const
-          ).map(([id, label]) => (
+          {(platform
+            ? ([
+                ["7d", "7D"],
+                ["30d", "30D"],
+              ] as const)
+            : ([
+                ["all", "All"],
+                ["7d", "7D"],
+              ] as const)
+          ).map(([id, label]) => {
+            const on = platform ? platformRange === id : range === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => (platform ? setPlatformRange(id as PlatformWindow) : onRange(id as BoardWindow))}
+                className={cn("h-7 rounded-full px-2.5 text-xs font-medium", on ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+              >
+                {label}
+              </button>
+            );
+          })}
+          {platform ? null : (
             <button
-              key={id}
               type="button"
-              onClick={() => onRange(id)}
-              className={cn("h-7 rounded-full px-2.5 text-xs font-medium", range === id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+              aria-pressed={followOnly}
+              onClick={onFollowOnly}
+              className={cn("h-7 rounded-full px-2.5 text-xs font-medium", followOnly ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg")}
             >
-              {label}
+              Following
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={onFollowOnly}
-            className={cn("h-7 rounded-full px-2.5 text-xs font-medium", followOnly ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg")}
-          >
-            Following
-          </button>
+          )}
         </div>
       </div>
+      <div role="tablist" aria-label="Leaderboard" className="no-scrollbar flex items-center gap-0.5 overflow-x-auto border-b border-line px-1.5 py-1.5">
+        {SOURCES.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={source === id}
+            onClick={() => setSource(id)}
+            className={cn("h-7 shrink-0 rounded-full px-2 text-xs font-medium", source === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+          >
+            {id === "memetrack" ? "MemeTrack" : PLATFORM_LABEL[id]}
+          </button>
+        ))}
+      </div>
+      {platform ? (
+        <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onWallet={onWallet} />
+      ) : (
+        <>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!board && loading ? (
           Array.from({ length: 6 }).map((_, index) => <div key={index} className="mx-3 my-2 h-10 animate-pulse rounded-xl bg-raise" />)
@@ -198,6 +272,8 @@ export function TraderBoard({
           <span className={cn("font-semibold tabular-nums", mine.pnl >= 0 ? "text-up" : "text-down")}>{pnl(mine.pnl)}</span>
         </div>
       ) : null}
+        </>
+      )}
     </>
   );
 }
