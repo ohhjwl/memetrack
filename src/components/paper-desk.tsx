@@ -1,10 +1,12 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useState } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import type { Book } from "@/lib/paper";
 import { START_CASH, summarize } from "@/lib/paper";
 import type { Token } from "@/lib/market";
 import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareResultsButton } from "@/components/share-card";
+import { PnlCalendar } from "@/components/pnl-calendar";
+import type { LiveFill } from "@/lib/live-fills";
 import { cn, money, pnl, price } from "@/lib/utils";
 import { distancePct, orderLabel, type PaperOrder } from "@/lib/orders-core";
 
@@ -19,6 +21,7 @@ export function PaperDesk({
   mission,
   wallet,
   orders,
+  liveFills,
 }: {
   book: Book;
   tokens: Token[];
@@ -36,21 +39,13 @@ export function PaperDesk({
     onCancelAll: () => void;
     onQuick: (tokenId: string, kind: "tp" | "sl", pct: number) => void;
   };
+  /** Real wallet swaps made on MemeTrack from this device, for the wallet side of the P&L calendar. */
+  liveFills?: LiveFill[];
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [cursor, setCursor] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  });
   const mark = (tokenId: string) =>
     tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   const stats = summarize(book, mark);
-  const monthLabel = new Date(cursor.year, cursor.month, 1).toLocaleString(undefined, { month: "long", year: "numeric" });
-  const cells = useMemo(() => monthCells(cursor.year, cursor.month), [cursor.year, cursor.month]);
-  let monthPnl = 0;
-  for (const day of cells) {
-    if (day) monthPnl += stats.byDay.get(`${cursor.year}-${cursor.month}-${day}`) ?? 0;
-  }
   const curve = book.equity.map((point) => ({ t: point.t, v: point.v }));
 
   return (
@@ -118,43 +113,7 @@ export function PaperDesk({
             </div>
           )}
         </section>
-        <section className="rounded-2xl border border-line bg-panel p-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold tracking-tight">Realized calendar</h3>
-            <div className="flex items-center gap-2 text-sm">
-              <span className={cn("hidden tabular-nums sm:inline", monthPnl >= 0 ? "text-up" : "text-down")}>{pnl(monthPnl)}</span>
-              <button type="button" className="tap grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, -1)} aria-label="Previous month">
-                ‹
-              </button>
-              <span className="text-muted">{monthLabel}</span>
-              <button type="button" className="tap grid size-7 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg" onClick={() => shift(setCursor, 1)} aria-label="Next month">
-                ›
-              </button>
-            </div>
-          </div>
-          <div className="mt-3 grid grid-cols-7 gap-1 text-center text-xs text-faint">
-            {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
-              <span key={`${day}-${index}`}>{day}</span>
-            ))}
-            {cells.map((day, index) => {
-              const value = day ? stats.byDay.get(`${cursor.year}-${cursor.month}-${day}`) : undefined;
-              return (
-                <div
-                  key={`${cursor.year}-${cursor.month}-${index}`}
-                  className={cn(
-                    "flex min-h-12 flex-col items-center justify-center rounded-lg",
-                    day ? "border border-line/50 bg-raise/60" : "",
-                    value !== undefined && value > 0 && "bg-up/15 text-up",
-                    value !== undefined && value < 0 && "bg-down/15 text-down",
-                  )}
-                >
-                  {day ? <span className="text-xs text-faint">{day}</span> : null}
-                  {value !== undefined ? <span className="text-xs font-semibold tabular-nums">{pnl(value)}</span> : null}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <section className="rounded-2xl border border-line bg-panel">
           <div className="flex items-center justify-between px-3 py-2">
             <h3 className="text-sm font-semibold tracking-tight">Positions</h3>
@@ -425,20 +384,4 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
       {hint ? <div className="mt-0.5 text-xs text-faint">{hint}</div> : null}
     </div>
   );
-}
-
-function shift(setCursor: Dispatch<SetStateAction<{ year: number; month: number }>>, delta: number) {
-  setCursor((current) => {
-    const date = new Date(current.year, current.month + delta, 1);
-    return { year: date.getFullYear(), month: date.getMonth() };
-  });
-}
-
-function monthCells(year: number, month: number) {
-  const first = new Date(year, month, 1).getDay();
-  const count = new Date(year, month + 1, 0).getDate();
-  const cells: Array<number | null> = Array.from({ length: first }, () => null);
-  for (let day = 1; day <= count; day += 1) cells.push(day);
-  while (cells.length % 7 !== 0) cells.push(null);
-  return cells;
 }

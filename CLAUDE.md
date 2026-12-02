@@ -52,6 +52,7 @@ Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
 - `src/lib/live-fills.ts` — real wallet swaps made on MemeTrack, logged on this device (price at send time) so the chart can show wallet entry. Swaps made elsewhere are not known.
 - `src/components/trade-ticket.tsx` — buy/sell ticket (SOL presets for wallet, dollar presets for paper)
 - `src/components/paper-desk.tsx` — Portfolio view (paper equity, calendar, fills, CSV, connected SOL)
+- `src/components/pnl-calendar.tsx` + `src/lib/pnl-calendar-core.ts` (tests) — P&L calendar on Portfolio: All / Paper / Wallet source, Month view (tinted day cells, weekly totals column, day drill-down with each closed trade, arrow keys) and Year view (12 mini heatmaps). Stats: period P&L, win rate, best/worst day, green days, avg day, green streak, trades/day. Wallet P&L is estimated from `live-fills` (average cost per wallet + coin, sells of coins bought elsewhere skipped). Source and week start (Sun/Mon) saved in `mt-pnl-cal`.
 - `src/components/trader-panel.tsx` — trader profile from the leaderboard (paper P&L, calendar, open positions, recent paper trades)
 - `src/components/leaderboard.tsx` — Traders board, `useLeaderboard`, leaderboard privacy card in Settings
 - `src/lib/leaderboard.ts` / `paper-ledger.server.ts` / `leaderboard-core.ts` — server ledger and ranking; `paper-sync.ts` mirrors new paper fills to it
