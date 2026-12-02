@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
   CalendarDays,
   ChevronDown,
@@ -32,6 +32,7 @@ import {
   movePanel,
   normalizeLayout,
   nudgePanel,
+  phonePanels,
   resizePair,
   setShown,
   setWidth,
@@ -101,6 +102,8 @@ export function DeskGrid({
   const columns = COLUMNS.map((column) => column.id);
   const visibleColumns = columns.filter((column) => visibleIn(shown, column).length > 0);
   const columnRefs = useRef<Partial<Record<ColumnId, HTMLDivElement | null>>>({});
+  const onPhone = phonePanels(shown, pane);
+  const stacked = onPhone.length > 1;
 
   function startDrag(): DeskLayout {
     return draft ?? layout;
@@ -112,7 +115,13 @@ export function DeskGrid({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-2 sm:p-3 lg:flex-row lg:gap-0">
+    <div
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-2 sm:p-3 lg:flex-row lg:gap-0 lg:overflow-hidden",
+        // Phones: a tab with several panels scrolls as a page, so none gets squeezed to a sliver.
+        stacked ? "overflow-y-auto overscroll-contain" : "overflow-hidden",
+      )}
+    >
       {visibleColumns.length === 0 ? (
         <div className="hidden flex-1 place-items-center rounded-2xl border border-dashed border-line text-sm text-faint lg:grid">
           Every panel is hidden. Turn some back on from the sidebar.
@@ -170,11 +179,16 @@ export function DeskGrid({
                     <div
                       data-panel={id}
                       className={cn(
-                        "min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel",
-                        def.pane === pane ? "flex" : "hidden",
+                        "min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel lg:min-h-0 lg:[flex:var(--panel-flex)]",
+                        onPhone.includes(id) ? "flex" : "hidden",
                         hidden ? "lg:hidden" : "lg:flex",
+                        !stacked
+                          ? "min-h-0 flex-1"
+                          : def.phoneFit
+                            ? "max-h-64 min-h-0 flex-none lg:max-h-none"
+                            : "min-h-[min(26rem,64svh)] flex-1",
                       )}
-                      style={{ flex: `${shown.sizes[id] ?? def.size} 1 0px` }}
+                      style={{ "--panel-flex": `${shown.sizes[id] ?? def.size} 1 0px` } as CSSProperties}
                     >
                       {render(id)}
                     </div>

@@ -10,6 +10,7 @@ import {
   matchPreset,
   movePanel,
   normalizeLayout,
+  phonePanels,
   nudgePanel,
   resizePair,
   sanitizeStoredLayout,
@@ -134,4 +135,14 @@ test("server sanitize keeps unknown ids but caps junk", () => {
   assert.deepEqual(stored.hidden, ["future-panel"]);
   assert.equal(stored.widths.left, WIDTH_MAX);
   assert.deepEqual(stored.sizes, { "future-panel": 2 });
+});
+
+test("phones follow show/hide but never show an empty tab", () => {
+  let layout = defaultLayout();
+  assert.deepEqual(phonePanels(layout, "traders"), ["traders"]);
+  assert.deepEqual(phonePanels(layout, "feed"), ["positions", "tape", "callouts"]);
+  layout = setShown(layout, "calendar", true);
+  assert.deepEqual(phonePanels(layout, "feed"), ["positions", "tape", "callouts", "calendar"]);
+  layout = setShown(layout, "tokens", false);
+  assert.deepEqual(phonePanels(layout, "tokens"), ["tokens"]);
 });
