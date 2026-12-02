@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanSyncFills, dailyBuckets, fillsToSync, isPublicId, pricesFromPairs, publicName, rankBoard, type StandingInput } from "./leaderboard-core.ts";
+import { cleanSyncFills, cumulative, dailyBuckets, fillsToSync, groupByDay, isPublicId, pricesFromPairs, profileStats, publicName, rankBoard, type StandingInput } from "./leaderboard-core.ts";
 
 const SOL = "solana:So11111111111111111111111111111111111111112";
 
@@ -157,4 +157,67 @@ test("publicName never falls back to an account name", () => {
   assert.equal(publicName("", "3fa9c0d1e2b4"), "Trader 3FA9");
   assert.equal(isPublicId("3fa9c0d1e2b4"), true);
   assert.equal(isPublicId("alice"), false);
+});
+
+test("profileStats: averages, profit factor and streaks", () => {
+  const now = 100 * 86_400_000;
+  const day = 86_400_000;
+  const stats = profileStats(
+    [
+      // Out of order on purpose: streaks follow time, not array order.
+      { pnl: 50, usd: 150, time: now - 1 * day },
+      { pnl: -20, usd: 80, time: now - 40 * day },
+      { pnl: 30, usd: 130, time: now - 20 * day },
+      { pnl: 20, usd: 120, time: now - 10 * day },
+      { pnl: -10, usd: 90, time: now - 35 * day },
+    ],
+    now,
+  );
+  assert.equal(stats.avgWin, 33.33);
+  assert.equal(stats.avgLoss, -15);
+  assert.equal(stats.profitFactor, 3.33);
+  assert.equal(stats.streak, 3);
+  assert.equal(stats.bestStreak, 3);
+  assert.equal(stats.pnl7d, 50);
+  assert.equal(stats.pnl30d, 100);
+  // (50/100 + -20/100 + 30/100 + 20/100 + -10/100) / 5 = 14%
+  assert.equal(stats.avgReturnPct, 14);
+});
+
+test("profileStats: empty, losing streak and break-even", () => {
+  const empty = profileStats([]);
+  assert.equal(empty.profitFactor, null);
+  assert.equal(empty.streak, 0);
+  assert.equal(empty.avgWin, 0);
+  const losing = profileStats([
+    { pnl: 5, usd: 10, time: 1 },
+    { pnl: -1, usd: 1, time: 2 },
+    { pnl: -2, usd: 1, time: 3 },
+  ]);
+  assert.equal(losing.streak, -2);
+  assert.equal(losing.bestStreak, 1);
+  assert.equal(losing.profitFactor, 1.67);
+  const flat = profileStats([
+    { pnl: 5, usd: 10, time: 1 },
+    { pnl: 0, usd: 10, time: 2 },
+  ]);
+  assert.equal(flat.streak, 0);
+  assert.equal(flat.profitFactor, null);
+});
+
+test("cumulative and groupByDay", () => {
+  assert.deepEqual(cumulative([1, -2, 0.5]), [1, -1, -0.5]);
+  const day = 86_400_000;
+  const groups = groupByDay([
+    { id: "a", time: 3 * day + 5 },
+    { id: "b", time: 3 * day + 1 },
+    { id: "c", time: 1 * day },
+  ]);
+  assert.deepEqual(
+    groups.map((group) => [group.day, group.rows.map((row) => row.id)]),
+    [
+      [3, ["a", "b"]],
+      [1, ["c"]],
+    ],
+  );
 });
