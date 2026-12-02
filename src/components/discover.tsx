@@ -2379,7 +2379,7 @@ export function Discover() {
             }}
           />
         </div>
-        <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-1.5 md:shrink-0">
           <button
             type="button"
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
@@ -2398,12 +2398,12 @@ export function Discover() {
             aria-label="Wallet tracker"
             aria-pressed={view === "wallets"}
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
               view === "wallets" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
-            <Wallet className="size-4 md:hidden" aria-hidden />
-            <span className="hidden md:inline">Wallets</span>
+            <Wallet className="size-4 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Wallets</span>
           </button>
           <button
             type="button"
@@ -2411,12 +2411,12 @@ export function Discover() {
             aria-label="Chain tracker"
             aria-pressed={view === "chain"}
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
               view === "chain" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
-            <Activity className="size-4 md:hidden" aria-hidden />
-            <span className="hidden md:inline">Chain</span>
+            <Activity className="size-4 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Chain</span>
           </button>
           {me ? (
             <button
@@ -2425,12 +2425,12 @@ export function Discover() {
               aria-label={copyTrading.pending.length ? `Copy trading, ${copyTrading.pending.length} waiting` : "Copy trading"}
               aria-pressed={view === "copy"}
               className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+                "relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
                 view === "copy" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
               )}
             >
-              <Copy className="size-4 md:hidden" aria-hidden />
-              <span className="hidden md:inline">Copy</span>
+              <Copy className="size-4 lg:hidden" aria-hidden />
+              <span className="hidden lg:inline">Copy</span>
               {copyTrading.pending.length ? <span aria-hidden className="absolute right-0.5 top-0.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
             </button>
           ) : null}
@@ -2441,12 +2441,13 @@ export function Discover() {
               aria-label="Weekly contest"
               aria-pressed={view === "contest"}
               className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-                view === "contest" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex lg:w-auto lg:px-3",
+                // Phones: the contest opens from the strip on the Traders tab, so the icon only shows while it's open.
+                view === "contest" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
               )}
             >
-              <Medal className="size-4 md:hidden" aria-hidden />
-              <span className="hidden md:inline">Contest</span>
+              <Medal className="size-4 lg:hidden" aria-hidden />
+              <span className="hidden lg:inline">Contest</span>
             </button>
           ) : null}
           <WalletBar {...walletActions} />
