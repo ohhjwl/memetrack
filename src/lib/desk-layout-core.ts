@@ -1,0 +1,303 @@
+/**
+ * Desk layout rules: which panels show, in which column and order, how wide the
+ * side columns are and how tall each panel is. Pure, so the desk, the server
+ * function and tests share it.
+ *
+ * Adding a panel: add one entry to DESK_PANELS (and a renderer in discover.tsx).
+ * Saved layouts that don't know the new panel get it in its default column,
+ * so nobody has to reset anything.
+ */
+
+export type ColumnId = "left" | "center" | "right";
+export type MobilePane = "hot" | "tokens" | "traders" | "feed";
+
+export const COLUMNS: { id: ColumnId; label: string }[] = [
+  { id: "left", label: "Left" },
+  { id: "center", label: "Middle" },
+  { id: "right", label: "Right" },
+];
+
+export type PanelDef = {
+  id: string;
+  title: string;
+  blurb: string;
+  column: ColumnId;
+  /** Share of its column's height (flex weight). */
+  size: number;
+  /** Which phone tab shows it (phones ignore the desktop layout). */
+  pane: MobilePane;
+  /** New in the catalog: added to saved layouts hidden instead of shown. */
+  startHidden?: boolean;
+};
+
+export const DESK_PANELS: PanelDef[] = [
+  { id: "hot", title: "Hot", blurb: "Biggest 24h dollar movers", column: "left", size: 1, pane: "hot" },
+  { id: "traders", title: "Traders", blurb: "Leaderboard and weekly contest", column: "left", size: 1.5, pane: "traders" },
+  { id: "tokens", title: "Coins", blurb: "Token list, filters and launches", column: "center", size: 1, pane: "tokens" },
+  { id: "positions", title: "Your positions", blurb: "Starred coins pinned", column: "right", size: 0.55, pane: "feed" },
+  { id: "tape", title: "Trade tape", blurb: "Live buys and sells", column: "right", size: 1.1, pane: "feed" },
+  { id: "callouts", title: "Callouts", blurb: "Top 1h movers feed", column: "right", size: 1.2, pane: "feed" },
+];
+
+export type DeskLayout = {
+  v: 1;
+  columns: Record<ColumnId, string[]>;
+  hidden: string[];
+  widths: { left: number; right: number };
+  sizes: Record<string, number>;
+};
+
+export const WIDTH_MIN = 220;
+export const WIDTH_MAX = 560;
+export const SIZE_MIN = 0.15;
+export const SIZE_MAX = 6;
+export const DEFAULT_WIDTHS = { left: 272, right: 300 } as const;
+
+const ID_RE = /^[a-z0-9-]{1,32}$/;
+const COLUMN_IDS: ColumnId[] = ["left", "center", "right"];
+
+export function isColumn(value: unknown): value is ColumnId {
+  return value === "left" || value === "center" || value === "right";
+}
+
+export function clampWidth(value: number): number {
+  if (!Number.isFinite(value)) return WIDTH_MIN;
+  return Math.round(Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, value)));
+}
+
+export function clampSize(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.round(Math.min(SIZE_MAX, Math.max(SIZE_MIN, value)) * 1000) / 1000;
+}
+
+export function defaultLayout(catalog: PanelDef[] = DESK_PANELS): DeskLayout {
+  const columns: Record<ColumnId, string[]> = { left: [], center: [], right: [] };
+  const sizes: Record<string, number> = {};
+  const hidden: string[] = [];
+  for (const panel of catalog) {
+    columns[panel.column].push(panel.id);
+    sizes[panel.id] = panel.size;
+    if (panel.startHidden) hidden.push(panel.id);
+  }
+  return { v: 1, columns, hidden, widths: { ...DEFAULT_WIDTHS }, sizes };
+}
+
+/**
+ * Turn anything (a saved layout from an older build, a hand-edited value, junk)
+ * into a valid layout for this catalog: every panel exactly once, unknown ids
+ * dropped, numbers clamped.
+ */
+export function normalizeLayout(raw: unknown, catalog: PanelDef[] = DESK_PANELS): DeskLayout {
+  const base = defaultLayout(catalog);
+  if (!raw || typeof raw !== "object") return base;
+  const input = raw as Partial<Record<keyof DeskLayout, unknown>>;
+  const known = new Map(catalog.map((panel) => [panel.id, panel]));
+  const seen = new Set<string>();
+  const columns: Record<ColumnId, string[]> = { left: [], center: [], right: [] };
+
+  const rawColumns = input.columns && typeof input.columns === "object" ? (input.columns as Record<string, unknown>) : {};
+  for (const column of COLUMN_IDS) {
+    const list = rawColumns[column];
+    if (!Array.isArray(list)) continue;
+    for (const id of list) {
+      if (typeof id !== "string" || !known.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      columns[column].push(id);
+    }
+  }
+  const hidden = new Set<string>();
+  if (Array.isArray(input.hidden)) {
+    for (const id of input.hidden) if (typeof id === "string" && known.has(id)) hidden.add(id);
+  }
+  // Panels the saved layout never heard of go to their home column.
+  for (const panel of catalog) {
+    if (seen.has(panel.id)) continue;
+    columns[panel.column].push(panel.id);
+    if (panel.startHidden) hidden.add(panel.id);
+  }
+
+  const rawWidths = input.widths && typeof input.widths === "object" ? (input.widths as Record<string, unknown>) : {};
+  const widths = {
+    left: typeof rawWidths.left === "number" ? clampWidth(rawWidths.left) : base.widths.left,
+    right: typeof rawWidths.right === "number" ? clampWidth(rawWidths.right) : base.widths.right,
+  };
+
+  const rawSizes = input.sizes && typeof input.sizes === "object" ? (input.sizes as Record<string, unknown>) : {};
+  const sizes: Record<string, number> = {};
+  for (const panel of catalog) {
+    const value = rawSizes[panel.id];
+    sizes[panel.id] = typeof value === "number" ? clampSize(value) : panel.size;
+  }
+
+  const order = catalog.map((panel) => panel.id).filter((id) => hidden.has(id));
+  return { v: 1, columns, hidden: order, widths, sizes };
+}
+
+/**
+ * Light server-side check: keeps the shape and caps sizes, but keeps panel ids
+ * it doesn't know, so a newer build's panels survive an older tab saving.
+ */
+export function sanitizeStoredLayout(raw: unknown): DeskLayout | null {
+  if (!raw || typeof raw !== "object") return null;
+  const input = raw as Record<string, unknown>;
+  const cols = input.columns && typeof input.columns === "object" ? (input.columns as Record<string, unknown>) : null;
+  if (!cols) return null;
+  const seen = new Set<string>();
+  const clean = (list: unknown): string[] =>
+    Array.isArray(list)
+      ? list.filter((id): id is string => typeof id === "string" && ID_RE.test(id) && !seen.has(id) && Boolean(seen.add(id))).slice(0, 40)
+      : [];
+  const columns = { left: clean(cols.left), center: clean(cols.center), right: clean(cols.right) };
+  const hidden = Array.isArray(input.hidden)
+    ? [...new Set(input.hidden.filter((id): id is string => typeof id === "string" && ID_RE.test(id)))].slice(0, 120)
+    : [];
+  const w = input.widths && typeof input.widths === "object" ? (input.widths as Record<string, unknown>) : {};
+  const widths = {
+    left: typeof w.left === "number" ? clampWidth(w.left) : DEFAULT_WIDTHS.left,
+    right: typeof w.right === "number" ? clampWidth(w.right) : DEFAULT_WIDTHS.right,
+  };
+  const s = input.sizes && typeof input.sizes === "object" ? (input.sizes as Record<string, unknown>) : {};
+  const sizes: Record<string, number> = {};
+  for (const [id, value] of Object.entries(s).slice(0, 120)) {
+    if (ID_RE.test(id) && typeof value === "number") sizes[id] = clampSize(value);
+  }
+  return { v: 1, columns, hidden, widths, sizes };
+}
+
+export function columnOf(layout: DeskLayout, id: string): ColumnId | null {
+  for (const column of COLUMN_IDS) if (layout.columns[column].includes(id)) return column;
+  return null;
+}
+
+export function isShown(layout: DeskLayout, id: string): boolean {
+  return !layout.hidden.includes(id);
+}
+
+export function visibleIn(layout: DeskLayout, column: ColumnId): string[] {
+  return layout.columns[column].filter((id) => !layout.hidden.includes(id));
+}
+
+export function setShown(layout: DeskLayout, id: string, shown: boolean): DeskLayout {
+  const hidden = layout.hidden.filter((item) => item !== id);
+  if (!shown) hidden.push(id);
+  return { ...layout, hidden };
+}
+
+/** Move a panel to a column at an index (in that column's full list, hidden panels included). */
+export function movePanel(layout: DeskLayout, id: string, column: ColumnId, index?: number): DeskLayout {
+  const from = columnOf(layout, id);
+  if (!from) return layout;
+  const columns = { ...layout.columns, [from]: layout.columns[from].filter((item) => item !== id) };
+  const target = [...columns[column]];
+  const at = index == null ? target.length : Math.max(0, Math.min(target.length, index));
+  target.splice(at, 0, id);
+  columns[column] = target;
+  return { ...layout, columns };
+}
+
+/** Move a panel one step up or down among the visible panels of its column. */
+export function nudgePanel(layout: DeskLayout, id: string, step: -1 | 1): DeskLayout {
+  const column = columnOf(layout, id);
+  if (!column) return layout;
+  const list = layout.columns[column];
+  const visible = visibleIn(layout, column);
+  const pos = visible.indexOf(id);
+  const swapWith = visible[pos + step];
+  if (pos < 0 || !swapWith) return layout;
+  const next = [...list];
+  const a = next.indexOf(id);
+  const b = next.indexOf(swapWith);
+  [next[a], next[b]] = [next[b], next[a]];
+  return { ...layout, columns: { ...layout.columns, [column]: next } };
+}
+
+export function setWidth(layout: DeskLayout, side: "left" | "right", px: number): DeskLayout {
+  return { ...layout, widths: { ...layout.widths, [side]: clampWidth(px) } };
+}
+
+/**
+ * Drag the divider between two stacked panels. `heights` are their current
+ * pixel heights; `dy` is how far the divider moved (down is positive). Keeps
+ * the pair's total weight, so the other panels in the column don't move.
+ */
+export function resizePair(layout: DeskLayout, upper: string, lower: string, heights: [number, number], dy: number, minPx = 96): DeskLayout {
+  const [hA, hB] = heights;
+  const total = hA + hB;
+  if (!(total > 0)) return layout;
+  const floor = Math.min(minPx, total / 2);
+  const nextA = Math.min(total - floor, Math.max(floor, hA + dy));
+  const weight = (layout.sizes[upper] ?? 1) + (layout.sizes[lower] ?? 1);
+  const a = clampSize((nextA / total) * weight);
+  const b = clampSize(weight - a);
+  return { ...layout, sizes: { ...layout.sizes, [upper]: a, [lower]: b } };
+}
+
+/**
+ * Which column stretches to fill the row: the middle one if it has anything
+ * showing, otherwise the right, otherwise the left. The rest keep their width.
+ */
+export function fluidColumn(layout: DeskLayout): ColumnId | null {
+  for (const column of ["center", "right", "left"] as ColumnId[]) if (visibleIn(layout, column).length) return column;
+  return null;
+}
+
+export type LayoutPreset = { id: string; label: string; blurb: string; build: () => DeskLayout };
+
+export const LAYOUT_PRESETS: LayoutPreset[] = [
+  { id: "classic", label: "Classic", blurb: "Hot and traders, coins, tape and callouts", build: () => defaultLayout() },
+  {
+    id: "focus",
+    label: "Focus",
+    blurb: "Coins up front with your positions and the tape",
+    build: () => {
+      const base = defaultLayout();
+      return {
+        ...base,
+        hidden: ["hot", "traders", "callouts"],
+        widths: { left: DEFAULT_WIDTHS.left, right: 340 },
+        sizes: { ...base.sizes, positions: 0.8, tape: 1.6 },
+      };
+    },
+  },
+  {
+    id: "scanner",
+    label: "Scanner",
+    blurb: "Movers and callouts on the left, coins wide",
+    build: () => {
+      const base = defaultLayout();
+      return {
+        ...base,
+        columns: { left: ["hot", "callouts", "traders"], center: ["tokens"], right: ["positions", "tape"] },
+        hidden: ["traders"],
+        widths: { left: 300, right: 280 },
+        sizes: { ...base.sizes, hot: 1, callouts: 1.4, positions: 0.6, tape: 1.6 },
+      };
+    },
+  },
+  {
+    id: "social",
+    label: "Social",
+    blurb: "Big trader board and the live tape",
+    build: () => {
+      const base = defaultLayout();
+      return {
+        ...base,
+        columns: { left: ["traders", "hot"], center: ["tokens"], right: ["tape", "callouts", "positions"] },
+        hidden: ["hot", "positions"],
+        widths: { left: 380, right: 300 },
+      };
+    },
+  },
+];
+
+export function sameLayout(a: DeskLayout, b: DeskLayout): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The preset this layout matches exactly, if any (for the picker's selected state). */
+export function matchPreset(layout: DeskLayout, catalog: PanelDef[] = DESK_PANELS): string | null {
+  for (const preset of LAYOUT_PRESETS) {
+    if (sameLayout(normalizeLayout(preset.build(), catalog), normalizeLayout(layout, catalog))) return preset.id;
+  }
+  return null;
+}
