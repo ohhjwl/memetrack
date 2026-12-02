@@ -406,7 +406,7 @@ export function LegalBody({ doc }: { doc: LegalDoc }) {
 
 /** A small row of links to the three pages. `tone` matches the dark landing/login pages or the themed app. */
 export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark"; className?: string }) {
-  const link = tone === "dark" ? "text-white/45 hover:text-white" : "text-faint hover:text-fg";
+  const link = tone === "dark" ? "text-white/60 hover:text-white" : "text-faint hover:text-fg";
   return (
     <nav aria-label="Legal" className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-xs", className)}>
       {LEGAL_DOCS.map((doc) => (
@@ -448,7 +448,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           ))}
         </nav>
 
-        <h1 className="mt-6 font-display text-4xl font-normal tracking-tight sm:text-5xl">{meta.title}</h1>
+        <h1 className="mt-6 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">{meta.title}</h1>
         <p className="mt-2 text-xs text-faint">Last updated {LEGAL_UPDATED}</p>
 
         <LegalBody doc={doc} />

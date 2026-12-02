@@ -97,7 +97,7 @@ function Stat({
   return (
     <div className="rounded-2xl border border-line bg-panel p-4">
       <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 font-display text-[1.75rem] leading-none tracking-tight tabular-nums">
+      <p className="mt-1 font-display font-bold text-[1.75rem] leading-none tracking-[-0.03em] tabular-nums">
         {value}
       </p>
       {note ? (
@@ -284,7 +284,7 @@ export function RevenueDesk() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">
             Revenue
           </h2>
           <p className="text-sm text-muted">
@@ -560,7 +560,7 @@ function SwapFeeCard({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className="text-xs text-muted">Collected, {rangeLabel}</p>
-              <p className="mt-1 font-display text-2xl leading-none tabular-nums">
+              <p className="mt-1 font-display font-bold text-2xl leading-none tabular-nums">
                 {sol(fee.collectedSol)}
               </p>
               <p className="mt-1 text-xs text-faint">
@@ -570,7 +570,7 @@ function SwapFeeCard({
             </div>
             <div>
               <p className="text-xs text-muted">In the fee account now</p>
-              <p className="mt-1 font-display text-2xl leading-none tabular-nums">
+              <p className="mt-1 font-display font-bold text-2xl leading-none tabular-nums">
                 {sol(fee.balanceSol)}
               </p>
               <p className="mt-1 text-xs text-faint">
@@ -625,7 +625,7 @@ function RefundsCard({ data }: { data: Revenue }) {
     >
       {r.state === "ready" ? (
         <>
-          <p className="font-display text-2xl leading-none tabular-nums">{usd(r.total)}</p>
+          <p className="font-display font-bold text-2xl leading-none tabular-nums">{usd(r.total)}</p>
           <p className="mt-1 text-xs text-faint">
             {data.totals.card > 0
               ? `${((r.total / data.totals.card) * 100).toFixed(1)}% of card revenue in this range`

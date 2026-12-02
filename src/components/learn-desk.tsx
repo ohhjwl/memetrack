@@ -74,7 +74,7 @@ export function LearnDesk({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Learn</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Learn</h2>
         <p className="text-xs text-faint">
           {me.plan === "free" ? `${clock(left)} free left` : me.plan === "starter" ? "Starter · 3 modules" : me.plan === "desk" ? "Desk" : "Unlimited"}
         </p>
@@ -218,7 +218,7 @@ function ModuleView({
       {mode === "read" && !locked ? (
         <>
           <p className="mt-4 text-xs text-faint">About {mod.minutes} minutes. This is a process, not a promise of profit.</p>
-          <h3 className="mt-1 font-display text-3xl font-normal tracking-tight">{mod.title}</h3>
+          <h3 className="mt-1 font-display text-3xl font-bold tracking-[-0.03em]">{mod.title}</h3>
           <p className="mt-3 text-sm leading-relaxed text-muted">{mod.lead}</p>
           <div className="mt-4 space-y-3">
             {mod.sections.map((section) => (
@@ -241,7 +241,7 @@ function ModuleView({
       ) : null}
       {mode === "quiz" && !locked ? (
         <div className="mt-4 space-y-4">
-          <h3 className="font-display text-2xl font-normal tracking-tight">Quiz · {mod.title}</h3>
+          <h3 className="font-display text-2xl font-bold tracking-[-0.03em]">Quiz · {mod.title}</h3>
           <p className="text-sm text-muted">Pass is 2 of 3. {passed ? "Passed." : "Not passed yet."}</p>
           {mod.quiz.map((q, qi) => (
             <fieldset key={q.prompt} className="space-y-1">
@@ -322,7 +322,7 @@ function ModuleView({
       ) : null}
       {mode === "review" && reviewOn ? (
         <div className="mt-4 space-y-2">
-          <h3 className="font-display text-2xl font-normal tracking-tight">Session review</h3>
+          <h3 className="font-display text-2xl font-bold tracking-[-0.03em]">Session review</h3>
           <p className="text-sm text-muted">Unlimited only. Four lines. The grade is the rule.</p>
           {[
             ["filter", "Filter passed or I skipped"],
@@ -347,7 +347,7 @@ function Paywall({ used, onClose }: { used: number; onClose: () => void }) {
   return (
     <div className="mx-auto max-w-5xl">
       <p className="text-xs font-semibold text-faint">Free 30 minutes used · {clock(used)} on the clock</p>
-      <h3 className="mt-1 font-display text-3xl font-normal tracking-tight">Learn stopped</h3>
+      <h3 className="mt-1 font-display text-3xl font-bold tracking-[-0.03em]">Learn stopped</h3>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
         Paper trading, the rug check, and the tape are still free. Learn needs a plan. Starter is the tight one. Desk opens the full course. Unlimited adds the review log.
       </p>

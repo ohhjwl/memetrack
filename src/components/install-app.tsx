@@ -177,7 +177,7 @@ export function InstallSheet({ kind, onClose }: { kind: DeviceKind; onClose: () 
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <LogoMark size={40} className="shrink-0 rounded-xl" />
-            <h2 id={titleId} className="font-display text-2xl tracking-tight">
+            <h2 id={titleId} className="font-display font-bold text-2xl tracking-[-0.03em]">
               Install MemeTrack
             </h2>
           </div>

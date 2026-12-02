@@ -87,7 +87,7 @@ function PlansPage() {
             </Link>
           ) : null}
         </div>
-        <h1 className="mt-6 font-display text-4xl font-normal tracking-tight sm:text-5xl">Plans</h1>
+        <h1 className="mt-6 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">Plans</h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
           The desk, paper trading, the rug check and the tape are free. Plans unlock the full Learn course.
         </p>

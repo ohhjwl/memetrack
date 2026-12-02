@@ -68,10 +68,10 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
         {avatar ? (
           <img src={avatar} alt="" className="size-16 rounded-full object-cover" />
         ) : (
-          <span className="grid size-16 place-items-center rounded-full bg-chip font-display text-2xl ring-1 ring-inset ring-fg/10">{(displayName || handle || me.name || "?").slice(0, 1).toUpperCase()}</span>
+          <span className="grid size-16 place-items-center rounded-full bg-chip font-display text-2xl font-bold ring-1 ring-inset ring-fg/10">{(displayName || handle || me.name || "?").slice(0, 1).toUpperCase()}</span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Your profile</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Your profile</h2>
           <p className="truncate text-xs text-faint">{me.email || "Signed in"} · {me.role === "admin" ? "Admin" : "Member"}</p>
           <p className="mt-1 text-xs text-muted">{me.followers} followers · {me.following} following</p>
         </div>
@@ -171,7 +171,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           role="tab"
           aria-selected={tab === id}
           onClick={() => setTab(id)}
-          className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+          className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
           {id === "accounts" ? "Accounts" : "Revenue"}
         </button>
@@ -193,7 +193,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         {!error && tab === "accounts" ? (
           <>
             <div>
-              <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Accounts</h2>
+              <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Accounts</h2>
               <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
             </div>
         {rows.length > 0 ? <FeeAccountCard /> : null}

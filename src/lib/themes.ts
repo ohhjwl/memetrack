@@ -16,6 +16,21 @@ export type Theme = {
 };
 
 export const DEFAULT_THEME: Theme = {
+  bg: "#0a0b0e",
+  panel: "#111318",
+  raise: "#171a20",
+  chip: "#1f232b",
+  line: "#22262e",
+  fg: "#f3f5f7",
+  muted: "#a8afbb",
+  faint: "#858d9b",
+  up: "#3ee08f",
+  down: "#ff5470",
+  hot: "#c8f169",
+};
+
+/** The site's original grey, kept as a preset after the makeover. */
+export const CLASSIC_GREY: Theme = {
   bg: "#2a2d33",
   panel: "#34383f",
   raise: "#3e434c",
@@ -28,6 +43,14 @@ export const DEFAULT_THEME: Theme = {
   down: "#ff5d73",
   hot: "#f0b429",
 };
+
+/** Set once a device has been moved from the old grey default to Ink (see readTheme in discover.tsx). */
+export const THEME_VERSION_KEY = "mt-theme-v";
+
+/** True when a saved theme has exactly these colours (case-insensitive). */
+export function sameTheme(saved: Partial<Theme>, theme: Theme) {
+  return (Object.keys(theme) as (keyof Theme)[]).every((key) => String(saved[key] ?? "").toLowerCase() === theme[key].toLowerCase());
+}
 
 export const THEME_FIELDS: { key: keyof Theme; label: string }[] = [
   { key: "bg", label: "Background" },
@@ -44,7 +67,8 @@ export const THEME_FIELDS: { key: keyof Theme; label: string }[] = [
 ];
 
 export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
-  { id: "grey", label: "Grey", theme: DEFAULT_THEME },
+  { id: "ink", label: "Ink", theme: DEFAULT_THEME },
+  { id: "grey", label: "Grey", theme: CLASSIC_GREY },
   {
     id: "dark",
     label: "Dark",
@@ -53,7 +77,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#0b1018",
       raise: "#121a26",
       chip: "#182232",
-      line: "#243044",
+      line: "#1d2738",
       fg: "#eef6ff",
       muted: "#9eb4c8",
       faint: "#6e879c",
@@ -70,7 +94,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#ffffff",
       raise: "#ececf1",
       chip: "#e1e1e8",
-      line: "#d0d0d8",
+      line: "#dcdce3",
       fg: "#141418",
       muted: "#555560",
       faint: "#6e6e7a",
@@ -87,7 +111,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#1c1228",
       raise: "#261833",
       chip: "#321e44",
-      line: "#4a3264",
+      line: "#3a2850",
       fg: "#f6f0ff",
       muted: "#b9a8cc",
       faint: "#8d7a9e",
@@ -104,7 +128,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#0e1c2a",
       raise: "#132536",
       chip: "#1a3148",
-      line: "#2a4a66",
+      line: "#213b53",
       fg: "#eef6ff",
       muted: "#9eb4c8",
       faint: "#6e879c",
@@ -121,7 +145,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#221c12",
       raise: "#2c2416",
       chip: "#3a2e1c",
-      line: "#5a4630",
+      line: "#453624",
       fg: "#fff6e8",
       muted: "#cbb89a",
       faint: "#8f7d64",
@@ -138,7 +162,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#0e1c16",
       raise: "#13261d",
       chip: "#1a3328",
-      line: "#2a5240",
+      line: "#21402f",
       fg: "#eefaf3",
       muted: "#9ec4b0",
       faint: "#6e9482",
@@ -155,7 +179,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#232733",
       raise: "#2a3040",
       chip: "#343b4d",
-      line: "#3e465c",
+      line: "#353c4f",
       fg: "#eef1f6",
       muted: "#b7c0d0",
       faint: "#8b95a8",
@@ -172,7 +196,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#f5f6f8",
       raise: "#ffffff",
       chip: "#d8dbe3",
-      line: "#c5cad4",
+      line: "#d0d4dc",
       fg: "#1c1e24",
       muted: "#4e5563",
       faint: "#6a7180",
@@ -189,13 +213,13 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#fffaf2",
       raise: "#fffdf8",
       chip: "#efe4d2",
-      line: "#e0d2ba",
+      line: "#e6dac6",
       fg: "#2a241c",
       muted: "#5c5144",
       faint: "#7a6d5c",
       up: "#0f7a3a",
       down: "#c81e3a",
-      hot: "#c2410c",
+      hot: "#c15f3c",
     },
   },
   {
@@ -206,7 +230,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#f7fbff",
       raise: "#ffffff",
       chip: "#d3e6f7",
-      line: "#c0d7ee",
+      line: "#cbdef1",
       fg: "#122033",
       muted: "#3d536b",
       faint: "#5c738c",
@@ -223,7 +247,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#fff7f8",
       raise: "#ffffff",
       chip: "#f6d8df",
-      line: "#ecc4ce",
+      line: "#efcdd5",
       fg: "#2c1820",
       muted: "#6a4450",
       faint: "#8a6270",
@@ -240,7 +264,7 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
       panel: "#f6fbf7",
       raise: "#ffffff",
       chip: "#d3e8da",
-      line: "#bdd6c6",
+      line: "#c8ddcf",
       fg: "#14241b",
       muted: "#3d5c4a",
       faint: "#5d7a68",

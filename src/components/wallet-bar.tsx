@@ -72,7 +72,7 @@ export function WalletBar(props: WalletActions) {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 id={titleId} className="font-display text-2xl tracking-tight">
+              <h2 id={titleId} className="font-display font-bold text-2xl tracking-[-0.03em]">
                 Wallets
               </h2>
               <button

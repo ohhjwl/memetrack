@@ -171,7 +171,7 @@ export function WalletDesk({
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Wallet tracker</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Wallet tracker</h2>
             <p className="text-sm text-muted">Paste any Solana wallet to see what it holds and trades. Follow it to get an alert when it buys.</p>
           </div>
           <button
@@ -324,7 +324,7 @@ export function WalletDesk({
                   aria-selected={tab === id}
                   aria-controls={`wallet-panel-${id}`}
                   onClick={() => setTab(id)}
-                  className={cn("h-8 rounded-full px-3.5 text-xs font-semibold", tab === id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+                  className={cn("h-8 rounded-full px-3.5 text-xs font-semibold", tab === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
                 >
                   {id === "holdings" ? "Holdings" : "Trades"}
                   {shown ? <span className="ml-1 tabular-nums opacity-70">{id === "holdings" ? holdings.length : shown.trades.length}</span> : null}

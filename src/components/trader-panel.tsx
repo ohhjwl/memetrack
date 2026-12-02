@@ -91,7 +91,7 @@ export function TraderPanel({
         {card?.avatar ? (
           <img src={card.avatar} alt="" className="size-11 shrink-0 rounded-full object-cover" />
         ) : (
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-chip font-display text-xl ring-1 ring-inset ring-fg/10">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-chip font-display font-bold text-xl ring-1 ring-inset ring-fg/10">
             {(name || "?").slice(0, 1).toUpperCase()}
           </span>
         )}
@@ -129,7 +129,7 @@ export function TraderPanel({
             <>
               <section className="rounded-2xl border border-line bg-panel p-5">
                 <p className="eyebrow">Paper P&amp;L, all time</p>
-                <p className={`mt-2 font-display text-5xl tracking-tight tabular-nums ${card.pnl >= 0 ? "text-up" : "text-down"}`}>{pnl(card.pnl)}</p>
+                <p className={`mt-2 font-display text-5xl font-extrabold tracking-[-0.04em] tabular-nums ${card.pnl >= 0 ? "text-up" : "text-down"}`}>{pnl(card.pnl)}</p>
                 <p className="mt-1 text-sm text-muted tabular-nums">
                   {card.returnPct >= 0 ? "+" : ""}
                   {card.returnPct.toFixed(1)}% on $10,000 · equity {money(card.equity)}

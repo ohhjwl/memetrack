@@ -68,7 +68,7 @@ function SharePage() {
 
         {stats.found ? (
           <>
-            <h1 className="mt-8 font-display text-[2rem] font-normal leading-tight tracking-[-0.02em] sm:text-[2.5rem]">
+            <h1 className="mt-8 font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">
               {stats.name}&apos;s paper results
             </h1>
             <p className="mt-1 text-sm text-white/60">
@@ -90,7 +90,7 @@ function SharePage() {
           </>
         ) : (
           <div className="landing-card mt-10 p-6 sm:p-8">
-            <h1 className="font-display text-[2rem] font-normal leading-tight tracking-[-0.02em]">These results are private</h1>
+            <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em]">These results are private</h1>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               This trader hid themselves from the leaderboard, or the link is wrong. Their results aren&apos;t shown.
             </p>

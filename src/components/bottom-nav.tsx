@@ -34,12 +34,12 @@ export function BottomNav({
                 aria-current={on ? "page" : undefined}
                 onClick={() => onPick(id)}
                 className={cn(
-                  "relative flex h-full w-full flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                  "relative flex h-full w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium",
                   on ? "text-fg" : "text-faint hover:text-muted",
                 )}
               >
-                <span className={cn("grid h-7 w-12 place-items-center rounded-full", on ? "bg-raise" : "")}>
-                  <Icon className={cn("size-[18px]", on ? "text-up" : "")} aria-hidden />
+                <span className={cn("grid h-7 w-12 place-items-center rounded-full", on ? "bg-hot/15" : "")}>
+                  <Icon className={cn("size-[18px]", on ? "text-hot" : "")} aria-hidden />
                 </span>
                 <span className="max-w-full truncate px-1 leading-none">{label}</span>
                 {badge?.[id] ? (

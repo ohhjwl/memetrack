@@ -29,7 +29,7 @@ export function ReferralCard() {
       .catch(() => setFailed(true));
   }, [load]);
 
-  const title = <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Invite friends</h2>;
+  const title = <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Invite friends</h2>;
 
   if (!stats) {
     return (

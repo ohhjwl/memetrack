@@ -5,7 +5,7 @@ export function InstagramSupport({ open, onDismiss, onFollow }: { open: boolean;
   return (
     <aside aria-label="Support MemeTrack" className="shadow-pop fixed right-4 bottom-[calc(var(--bottom-nav-h)+1rem)] left-4 z-40 max-w-xs rounded-2xl border border-line bg-panel p-5 text-left sm:left-auto sm:w-full">
       <p className="eyebrow">Show support</p>
-      <h2 className="mt-1 font-display text-2xl font-normal tracking-tight">Follow on Instagram</h2>
+      <h2 className="mt-1 font-display text-2xl font-bold tracking-[-0.03em]">Follow on Instagram</h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">
         MemeTrack stays free. A follow on {INSTAGRAM_HANDLE} is the support that actually helps.
       </p>
