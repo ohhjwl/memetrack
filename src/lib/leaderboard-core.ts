@@ -55,7 +55,43 @@ export type CardTrade = {
   usd: number;
   pnl: number;
   time: number;
+  /** Fill price in USD. */
+  price?: number;
+  /** quick, copy, tp, sl, limit or wallet. */
+  source?: string;
 };
+
+/** One coin in a trader's history: everything they did on it. */
+export type CoinRecord = {
+  symbol: string;
+  chain: string;
+  address: string;
+  trades: number;
+  sells: number;
+  wins: number;
+  bought: number;
+  sold: number;
+  realized: number;
+  lastTime: number;
+};
+
+/** Trade-quality numbers for a profile, from closed (sell) trades. */
+export type ProfileStats = {
+  avgWin: number;
+  avgLoss: number;
+  /** Gross wins / gross losses. Null when there are no losing trades yet. */
+  profitFactor: number | null;
+  /** Average return per closed trade, in % of what the sold part cost. */
+  avgReturnPct: number;
+  /** Positive = current winning streak, negative = losing streak. */
+  streak: number;
+  bestStreak: number;
+  pnl7d: number;
+  pnl30d: number;
+};
+
+/** One page of a trader's paper trades, newest first. */
+export type TradePage = { trades: CardTrade[]; more: boolean };
 
 export type TraderCard = {
   found: boolean;
@@ -78,8 +114,19 @@ export type TraderCard = {
   worstTrade: number;
   /** 84 days of realized P&L, oldest first; the last entry is today (UTC). */
   days: number[];
-  open: { symbol: string; chain: string; address: string; value: number; pnl: number }[];
+  open: { symbol: string; chain: string; address: string; value: number; pnl: number; cost?: number }[];
   recent: CardTrade[];
+  /** All-time board rank; null when hidden or not ranked yet. */
+  rank?: number | null;
+  ranked?: number;
+  followers?: number;
+  following?: number;
+  /** Dollars bought plus dollars sold, all time. */
+  volume?: number;
+  stats?: ProfileStats;
+  coins?: CoinRecord[];
+  /** True when there are older trades than `recent` holds. */
+  moreTrades?: boolean;
 };
 
 type BookLike = {
@@ -315,4 +362,78 @@ export function dailyBuckets(sells: { pnl: number; time: number }[], now = Date.
     if (index >= 0 && index < days) out[index] += num(sell.pnl);
   }
   return out.map((value) => Math.round(value * 100) / 100);
+}
+
+/**
+ * Win/loss quality for a profile. `sells` can be in any order; streaks are
+ * counted oldest to newest. A break-even sell ends a streak.
+ */
+export function profileStats(sells: { pnl: number; usd: number; time: number }[], now = Date.now()): ProfileStats {
+  const ordered = [...sells].sort((a, b) => num(a.time) - num(b.time));
+  let grossWin = 0;
+  let grossLoss = 0;
+  let wins = 0;
+  let losses = 0;
+  let pctSum = 0;
+  let pctCount = 0;
+  let streak = 0;
+  let bestStreak = 0;
+  let pnl7d = 0;
+  let pnl30d = 0;
+  for (const sell of ordered) {
+    const pnl = num(sell.pnl);
+    const usd = num(sell.usd);
+    const age = now - num(sell.time);
+    if (age <= 7 * 86_400_000) pnl7d += pnl;
+    if (age <= 30 * 86_400_000) pnl30d += pnl;
+    const cost = usd - pnl;
+    if (cost > 0) {
+      pctSum += (pnl / cost) * 100;
+      pctCount += 1;
+    }
+    if (pnl > 0) {
+      grossWin += pnl;
+      wins += 1;
+      streak = streak > 0 ? streak + 1 : 1;
+    } else if (pnl < 0) {
+      grossLoss += -pnl;
+      losses += 1;
+      streak = streak < 0 ? streak - 1 : -1;
+    } else {
+      streak = 0;
+    }
+    if (streak > bestStreak) bestStreak = streak;
+  }
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return {
+    avgWin: wins ? round(grossWin / wins) : 0,
+    avgLoss: losses ? round(-grossLoss / losses) : 0,
+    profitFactor: grossLoss > 0 ? Math.round((grossWin / grossLoss) * 100) / 100 : null,
+    avgReturnPct: pctCount ? Math.round((pctSum / pctCount) * 10) / 10 : 0,
+    streak,
+    bestStreak,
+    pnl7d: round(pnl7d),
+    pnl30d: round(pnl30d),
+  };
+}
+
+/** Running total of daily P&L, for the profile curve. */
+export function cumulative(days: number[]): number[] {
+  let run = 0;
+  return days.map((value) => {
+    run += num(value);
+    return Math.round(run * 100) / 100;
+  });
+}
+
+/** Group trades into one row per day (UTC), newest day first, keeping order inside a day. */
+export function groupByDay<T extends { time: number }>(rows: T[]): { day: number; rows: T[] }[] {
+  const out: { day: number; rows: T[] }[] = [];
+  for (const row of rows) {
+    const day = Math.floor(num(row.time) / 86_400_000);
+    const last = out[out.length - 1];
+    if (last && last.day === day) last.rows.push(row);
+    else out.push({ day, rows: [row] });
+  }
+  return out;
 }

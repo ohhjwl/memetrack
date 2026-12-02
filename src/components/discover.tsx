@@ -30,13 +30,18 @@ import { PulseBoard } from "@/components/pulse-board";
 import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
+import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
+import { useDeskLayout } from "@/lib/use-desk-layout";
 import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
 import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { SettingsPage } from "@/components/settings-page";
 import { useModal } from "@/lib/a11y";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
-import { TraderPanel } from "@/components/trader-panel";
+import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
+import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
+import { PlatformPanel } from "@/components/platform-board";
+import { PnlCalendar } from "@/components/pnl-calendar";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
@@ -293,6 +298,8 @@ export function Discover() {
   const [stored, setStored] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [meReady, setMeReady] = useState(false);
+  const deskLayout = useDeskLayout(me?.userId ?? null, meReady);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const [mission, setMission] = useState("");
   const [notes, setNotes] = useState<DeskNote[]>([]);
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -647,6 +654,42 @@ export function Discover() {
     setView("wallets");
   }, [stored]);
 
+  // /app?trader=<board id> opens that trader's profile.
+  useEffect(() => {
+    if (!stored || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("trader")?.trim().toLowerCase();
+    if (!id) return;
+    params.delete("trader");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    if (isPublicId(id)) setTrader(id);
+  }, [stored]);
+
+  /** A coin picked on a trader profile: open it from the desk list, or look it up. */
+  function openProfileCoin(coin: ProfileCoin) {
+    const id = `${coin.chain}:${coin.address}`;
+    const known = tokensRef.current.find((item) => item.id === id);
+    if (known) {
+      setTrader(null);
+      setSelected(known);
+      return;
+    }
+    const wait = toast.loading(`Opening ${coin.symbol}…`);
+    searchTokens(coin.address)
+      .then((found) => {
+        const match = found.find((item) => item.id === id) ?? found.find((item) => item.address === coin.address);
+        if (!match) {
+          toast(`${coin.symbol} has no live market right now`, { id: wait });
+          return;
+        }
+        toast.dismiss(wait);
+        setTrader(null);
+        setSelected(match);
+      })
+      .catch(() => toast("Couldn't open that coin. Try again.", { id: wait }));
+  }
+
   function followTracked(address: string, label: string) {
     if (!isWalletAddress(address)) {
       toast("That doesn't look like a Solana wallet");
@@ -846,6 +889,10 @@ export function Discover() {
       }
       if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
+      }
+      if ((event.key === "l" || event.key === "L") && !typing && !inDialog && plain && window.matchMedia("(min-width: 1024px)").matches) {
+        setView("discover");
+        setLayoutOpen((open) => !open);
       }
       if (event.key === "Escape") {
         setSearchOpen(false);
@@ -1688,6 +1735,370 @@ export function Discover() {
     );
   }
 
+  function renderDeskPanel(id: string): ReactNode {
+    switch (id) {
+      case "hot":
+        return (
+          <>
+            <PanelHead
+              title="Hot"
+              extra={
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-up/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-up">
+                  <span className="size-1.5 animate-pulse rounded-full bg-up" />
+                  Live
+                </span>
+              }
+            />
+            <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto px-3 pb-3">
+              {loading && movers.length === 0
+                ? Array.from({ length: 6 }).map((_, index) => (
+                    <div key={index} className="h-[4.5rem] animate-pulse rounded-xl bg-raise" />
+                  ))
+                : movers.map((token) => {
+                    const move = dollarMove(token, "h24");
+                    return (
+                      <button
+                        key={token.id}
+                        type="button"
+                        onClick={() => setSelected(token)}
+                        className="flex min-w-0 flex-col gap-2 rounded-xl border border-line/60 bg-raise p-2.5 text-left hover:border-line hover:bg-chip"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Mark token={token} className="size-7" />
+                          <span className="truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
+                        </span>
+                        <span className="flex min-w-0 items-center justify-between gap-1">
+                          <span className={cn("truncate text-[0.8125rem] font-semibold tabular-nums", move >= 0 ? "text-up" : "text-down")}>
+                            {move >= 0 ? "+" : ""}
+                            {money(move)}
+                          </span>
+                          <SafetyBadge token={token} compact />
+                        </span>
+                      </button>
+                    );
+                  })}
+            </div>
+          </>
+        );
+      case "traders":
+        return (
+          <>
+            <ContestStrip contest={contest.contest} onOpen={() => setView("contest")} />
+            <TraderBoard
+              board={leaders.board}
+              range={leaders.range}
+              onRange={leaders.setRange}
+              loading={leaders.loading}
+              error={leaders.error}
+              followed={followed}
+              followOnly={followOnly}
+              onFollowOnly={() => setFollowOnly((on) => !on)}
+              onOpen={setTrader}
+              onFollow={(id) => setFollowed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+              onWallet={(address) => {
+                setWalletOpen(address);
+                setView("wallets");
+              }}
+            />
+          </>
+        );
+      case "tokens":
+        return (
+          <>
+
+            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-2 sm:flex-wrap">
+              {FILTERS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFilter(item.id)}
+                  aria-pressed={filter === item.id}
+                  className={cn(
+                    "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
+                    filter === item.id ? "bg-hot text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
+              <div role="group" aria-label="Change window" className="flex items-center rounded-full bg-raise p-0.5">
+              {WINDOWS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setWindowKey(item.id)}
+                  aria-pressed={windowKey === item.id}
+                  aria-label={`Change over ${item.label}`}
+                  className={cn(
+                    "h-6 rounded-full px-2.5 text-[0.6875rem] font-medium tabular-nums",
+                    windowKey === item.id ? "bg-chip text-fg shadow-sm" : "text-faint hover:text-fg",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+              </div>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as SortId)}
+                aria-label="Sort by"
+                className="ml-auto h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
+              >
+                <option value="mcap">Market cap</option>
+                <option value="liq">Liquidity</option>
+                <option value="age">Age</option>
+              </select>
+              <select
+                value={chain}
+                onChange={(event) => setChain(event.target.value)}
+                aria-label="Chain"
+                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs capitalize text-fg outline-none hover:border-faint"
+              >
+                {chains.map((item) => (
+                  <option key={item} value={item}>
+                    {item === "all" ? "All chains" : item}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={mcMin}
+                onChange={(event) => setMcMin(event.target.value.slice(0, 12))}
+                onBlur={() => localStorage.setItem("mt-mc-min", mcMin)}
+                placeholder="Min MC"
+                aria-label="Minimum market cap, like 50k or 1.2m"
+                inputMode="decimal"
+                className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
+              />
+              <input
+                value={mcMax}
+                onChange={(event) => setMcMax(event.target.value.slice(0, 12))}
+                onBlur={() => localStorage.setItem("mt-mc-max", mcMax)}
+                placeholder="Max MC"
+                aria-label="Maximum market cap, like 2b"
+                inputMode="decimal"
+                className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
+              />
+            </div>
+            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
+              <input
+                value={viewName}
+                onChange={(event) => setViewName(event.target.value)}
+                placeholder="Save this view"
+                aria-label="Name for this view"
+                className="h-7 w-32 rounded-full border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint hover:border-faint"
+              />
+              <button type="button" onClick={saveView} className="h-7 rounded-full bg-chip px-3 text-xs font-medium text-fg hover:bg-line">
+                Save
+              </button>
+              {views.map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  onClick={() => applyView(item)}
+                  className="h-7 rounded-full border border-line px-2.5 text-xs text-muted hover:bg-raise hover:text-fg"
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+            {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
+            <div className="eyebrow grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/60 px-3 py-2 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]">
+              <span>Token</span>
+              <span className="hidden text-right sm:block">Copy</span>
+              <span className="text-right">
+                <span className="sm:hidden">MCap</span>
+                <span className="hidden sm:inline">Market cap</span>
+              </span>
+              <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
+            </div>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {filter === "perps" ? (
+                perps.length === 0 ? (
+                  <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
+                ) : (
+                  perps.map((row) => (
+                    <div key={row.symbol} className="flex items-center gap-3 border-b border-line/50 px-3 py-3">
+                      <span style={tint(row.symbol)} className="grid size-8 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold">{row.symbol}</span>
+                        <span className="block text-xs text-faint">{row.name}</span>
+                      </span>
+                      <span className="text-sm tabular-nums">{price(row.price)}</span>
+                      <span className={cn("w-16 text-right text-sm font-medium tabular-nums", row.change >= 0 ? "text-up" : "text-down")}>
+                        {pct(row.change)}
+                      </span>
+                    </div>
+                  ))
+                )
+              ) : filter === "launches" ? (
+                <LaunchFeed
+                  active={view === "discover"}
+                  onPick={setSelected}
+                  paperOn={paperOn}
+                  paperSizes={quickUsd}
+                  walletConnected={Boolean(walletAddr)}
+                  walletBusy={swapBusy}
+                  onPaperBuy={(token, usd) => tradeBuy(token, usd, "quick")}
+                  onWalletBuy={(token, sol) => void tradeLiveSol(token, sol)}
+                />
+              ) : filter === "pulse" ? (
+                <PulseBoard tokens={tokens.filter((token) => chain === "all" || token.chain === chain)} onPick={setSelected} />
+              ) : loading && tokens.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-faint">Loading live coins…</p>
+              ) : error && tokens.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-down">{error}</p>
+              ) : visible.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-faint">Nothing in this filter.</p>
+              ) : (
+                visible.map((token) => {
+                  const change = changeOf(token, windowKey);
+                  const hot = token.change.h24 > 40 || token.volume > 1_000_000;
+                  const starred = watch.includes(token.id);
+                  return (
+                    <div
+                      key={token.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`}
+                      onClick={() => setSelected(token)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelected(token);
+                        }
+                      }}
+                      className="group grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={starred ? `Unstar ${token.symbol}` : `Star ${token.symbol}`}
+                          aria-pressed={starred}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleWatch(token);
+                          }}
+                          className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
+                        >
+                          <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
+                        </button>
+                        <Mark token={token} className="size-8" />
+                        <span className="min-w-0">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
+                            {hot ? (
+                              <span className="shrink-0 rounded-full bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide text-hot">Hot</span>
+                            ) : null}
+                            <SafetyBadge token={token} />
+                          </span>
+                          <span className="block truncate text-xs text-faint">
+                            {token.name} · {token.chain}
+                            {filter === "new" && token.created ? ` · ${ago(token.created)}` : ""}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="hidden text-right sm:block">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            copyCa(token.address);
+                          }}
+                          className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
+                        >
+                          <Copy className="size-3" />
+                          CA
+                        </button>
+                      </span>
+                      <span className="text-right text-[0.8125rem] font-semibold tabular-nums">{money(token.marketCap)}</span>
+                      <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
+                        {pct(change)}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        );
+      case "positions":
+        return (
+          <>
+            <PanelHead title="Your positions" />
+            {watched.length === 0 ? (
+              <p className="mx-3 mb-3 rounded-xl border border-dashed border-line px-3 py-3 text-center text-xs text-faint">Star assets to pin them here</p>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {watched.map((token) => (
+                  <button
+                    key={token.id}
+                    type="button"
+                    onClick={() => setSelected(token)}
+                    className="flex w-full items-center gap-2.5 border-t border-line/60 px-3 py-2 text-left hover:bg-raise"
+                  >
+                    <Mark token={token} className="size-7" />
+                    <span className="min-w-0 flex-1 truncate text-sm">{token.symbol}</span>
+                    <span className={cn("text-xs font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>
+                      {pct(token.change.h24)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        );
+      case "tape":
+        return (
+          <TradeTape
+            tokens={tokens}
+            paperOn={paperOn}
+            sound={book.sound}
+            onToggleSound={() => setBook((current) => ({ ...current, sound: !current.sound }))}
+            onPick={(print) => setSelected(tokenFromPrint(print))}
+            onCopy={(print, size) => {
+              const token = tokenFromPrint(print);
+              if (!paperOn) {
+                toast("Turn on paper trade in Settings");
+                return;
+              }
+              tradeBuy(token, size, "copy");
+            }}
+          />
+        );
+      case "callouts":
+        return (
+          <CalloutsFeed
+            tokens={tokens}
+            onPick={(token) => {
+              setSelected(token);
+              setPane("tokens");
+            }}
+          />
+        );
+      case "platforms":
+        return (
+          <PlatformPanel
+            onWallet={(address) => {
+              setWalletOpen(address);
+              setView("wallets");
+            }}
+          />
+        );
+      case "calendar":
+        return (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <PnlCalendar fills={book.fills} liveFills={liveFills} bare />
+          </div>
+        );
+      default:
+        return null;
+    }
+  }
+
   return (
     <div className="has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg">
       <a href="#main" className="skip-link" onClick={() => window.setTimeout(() => document.getElementById("main")?.focus(), 0)}>
@@ -1931,6 +2342,7 @@ export function Discover() {
           onThemeImport={(next) => setTheme(next)}
           onOpenTracker={() => setView("wallets")}
           onClose={() => setView("discover")}
+          deskLayout={deskLayout}
           onLegal={setLegal}
           onSignOut={() => void signOut()}
         />
@@ -1950,6 +2362,7 @@ export function Discover() {
           tokens={tokens}
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
+          liveFills={liveFills}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
@@ -2015,332 +2428,9 @@ export function Discover() {
           onPick={openWalletCoin}
         />
       ) : (
-      <div className="grid min-h-0 min-w-0 flex-1 gap-3 overflow-hidden p-2 sm:p-3 lg:grid-cols-[272px_minmax(0,1fr)_300px]">
-        <section className={cn("min-h-0 min-w-0 flex-col gap-3", pane === "hot" || pane === "traders" ? "flex" : "hidden", "lg:flex")}>
-          <div className={cn("min-h-0 flex-col rounded-2xl border border-line bg-panel", pane === "traders" ? "hidden lg:flex" : "flex")}>
-            <PanelHead
-              title="Hot"
-              extra={
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-up/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-up">
-                  <span className="size-1.5 animate-pulse rounded-full bg-up" />
-                  Live
-                </span>
-              }
-            />
-            <div className="grid grid-cols-2 gap-2 px-3 pb-3">
-              {loading && movers.length === 0
-                ? Array.from({ length: 6 }).map((_, index) => (
-                    <div key={index} className="h-[4.5rem] animate-pulse rounded-xl bg-raise" />
-                  ))
-                : movers.map((token) => {
-                    const move = dollarMove(token, "h24");
-                    return (
-                      <button
-                        key={token.id}
-                        type="button"
-                        onClick={() => setSelected(token)}
-                        className="flex min-w-0 flex-col gap-2 rounded-xl border border-line/60 bg-raise p-2.5 text-left hover:border-line hover:bg-chip"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Mark token={token} className="size-7" />
-                          <span className="truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
-                        </span>
-                        <span className="flex min-w-0 items-center justify-between gap-1">
-                          <span className={cn("truncate text-[0.8125rem] font-semibold tabular-nums", move >= 0 ? "text-up" : "text-down")}>
-                            {move >= 0 ? "+" : ""}
-                            {money(move)}
-                          </span>
-                          <SafetyBadge token={token} compact />
-                        </span>
-                      </button>
-                    );
-                  })}
-            </div>
-          </div>
-          <div className={cn("min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-panel", pane === "hot" ? "hidden lg:flex" : "flex")}>
-            <ContestStrip contest={contest.contest} onOpen={() => setView("contest")} />
-            <TraderBoard
-              board={leaders.board}
-              range={leaders.range}
-              onRange={leaders.setRange}
-              loading={leaders.loading}
-              error={leaders.error}
-              followed={followed}
-              followOnly={followOnly}
-              onFollowOnly={() => setFollowOnly((on) => !on)}
-              onOpen={setTrader}
-              onFollow={(id) => setFollowed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
-            />
-          </div>
-        </section>
-
-        <section className={cn("min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel", pane === "tokens" ? "flex" : "hidden", "lg:flex")}>
-          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-2 sm:flex-wrap">
-            {FILTERS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setFilter(item.id)}
-                aria-pressed={filter === item.id}
-                className={cn(
-                  "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
-                  filter === item.id ? "bg-hot text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
-            <div role="group" aria-label="Change window" className="flex items-center rounded-full bg-raise p-0.5">
-            {WINDOWS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setWindowKey(item.id)}
-                aria-pressed={windowKey === item.id}
-                aria-label={`Change over ${item.label}`}
-                className={cn(
-                  "h-6 rounded-full px-2.5 text-[0.6875rem] font-medium tabular-nums",
-                  windowKey === item.id ? "bg-chip text-fg shadow-sm" : "text-faint hover:text-fg",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-            </div>
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value as SortId)}
-              aria-label="Sort by"
-              className="ml-auto h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
-            >
-              <option value="mcap">Market cap</option>
-              <option value="liq">Liquidity</option>
-              <option value="age">Age</option>
-            </select>
-            <select
-              value={chain}
-              onChange={(event) => setChain(event.target.value)}
-              aria-label="Chain"
-              className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs capitalize text-fg outline-none hover:border-faint"
-            >
-              {chains.map((item) => (
-                <option key={item} value={item}>
-                  {item === "all" ? "All chains" : item}
-                </option>
-              ))}
-            </select>
-            <input
-              value={mcMin}
-              onChange={(event) => setMcMin(event.target.value.slice(0, 12))}
-              onBlur={() => localStorage.setItem("mt-mc-min", mcMin)}
-              placeholder="Min MC"
-              aria-label="Minimum market cap, like 50k or 1.2m"
-              inputMode="decimal"
-              className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
-            />
-            <input
-              value={mcMax}
-              onChange={(event) => setMcMax(event.target.value.slice(0, 12))}
-              onBlur={() => localStorage.setItem("mt-mc-max", mcMax)}
-              placeholder="Max MC"
-              aria-label="Maximum market cap, like 2b"
-              inputMode="decimal"
-              className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
-            />
-          </div>
-          <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
-            <input
-              value={viewName}
-              onChange={(event) => setViewName(event.target.value)}
-              placeholder="Save this view"
-              aria-label="Name for this view"
-              className="h-7 w-32 rounded-full border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint hover:border-faint"
-            />
-            <button type="button" onClick={saveView} className="h-7 rounded-full bg-chip px-3 text-xs font-medium text-fg hover:bg-line">
-              Save
-            </button>
-            {views.map((item) => (
-              <button
-                key={item.name}
-                type="button"
-                onClick={() => applyView(item)}
-                className="h-7 rounded-full border border-line px-2.5 text-xs text-muted hover:bg-raise hover:text-fg"
-              >
-                {item.name}
-              </button>
-            ))}
-          </div>
-          {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
-          <div className="eyebrow grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/60 px-3 py-2 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]">
-            <span>Token</span>
-            <span className="hidden text-right sm:block">Copy</span>
-            <span className="text-right">
-              <span className="sm:hidden">MCap</span>
-              <span className="hidden sm:inline">Market cap</span>
-            </span>
-            <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
-          </div>
-          )}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {filter === "perps" ? (
-              perps.length === 0 ? (
-                <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
-              ) : (
-                perps.map((row) => (
-                  <div key={row.symbol} className="flex items-center gap-3 border-b border-line/50 px-3 py-3">
-                    <span style={tint(row.symbol)} className="grid size-8 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{row.symbol}</span>
-                      <span className="block text-xs text-faint">{row.name}</span>
-                    </span>
-                    <span className="text-sm tabular-nums">{price(row.price)}</span>
-                    <span className={cn("w-16 text-right text-sm font-medium tabular-nums", row.change >= 0 ? "text-up" : "text-down")}>
-                      {pct(row.change)}
-                    </span>
-                  </div>
-                ))
-              )
-            ) : filter === "launches" ? (
-              <LaunchFeed
-                active={view === "discover"}
-                onPick={setSelected}
-                paperOn={paperOn}
-                paperSizes={quickUsd}
-                walletConnected={Boolean(walletAddr)}
-                walletBusy={swapBusy}
-                onPaperBuy={(token, usd) => tradeBuy(token, usd, "quick")}
-                onWalletBuy={(token, sol) => void tradeLiveSol(token, sol)}
-              />
-            ) : filter === "pulse" ? (
-              <PulseBoard tokens={tokens.filter((token) => chain === "all" || token.chain === chain)} onPick={setSelected} />
-            ) : loading && tokens.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-faint">Loading live coins…</p>
-            ) : error && tokens.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-down">{error}</p>
-            ) : visible.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-faint">Nothing in this filter.</p>
-            ) : (
-              visible.map((token) => {
-                const change = changeOf(token, windowKey);
-                const hot = token.change.h24 > 40 || token.volume > 1_000_000;
-                const starred = watch.includes(token.id);
-                return (
-                  <div
-                    key={token.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`}
-                    onClick={() => setSelected(token)}
-                    onKeyDown={(event) => {
-                      if (event.target !== event.currentTarget) return;
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setSelected(token);
-                      }
-                    }}
-                    className="group grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={starred ? `Unstar ${token.symbol}` : `Star ${token.symbol}`}
-                        aria-pressed={starred}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          toggleWatch(token);
-                        }}
-                        className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
-                      >
-                        <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
-                      </button>
-                      <Mark token={token} className="size-8" />
-                      <span className="min-w-0">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
-                          {hot ? (
-                            <span className="shrink-0 rounded-full bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide text-hot">Hot</span>
-                          ) : null}
-                          <SafetyBadge token={token} />
-                        </span>
-                        <span className="block truncate text-xs text-faint">
-                          {token.name} · {token.chain}
-                          {filter === "new" && token.created ? ` · ${ago(token.created)}` : ""}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="hidden text-right sm:block">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          copyCa(token.address);
-                        }}
-                        className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
-                      >
-                        <Copy className="size-3" />
-                        CA
-                      </button>
-                    </span>
-                    <span className="text-right text-[0.8125rem] font-semibold tabular-nums">{money(token.marketCap)}</span>
-                    <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
-                      {pct(change)}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        <section className={cn("min-h-0 min-w-0 flex-col gap-3", pane === "feed" ? "flex" : "hidden", "lg:flex")}>
-          <div className="rounded-2xl border border-line bg-panel">
-            <PanelHead title="Your positions" />
-            {watched.length === 0 ? (
-              <p className="mx-3 mb-3 rounded-xl border border-dashed border-line px-3 py-3 text-center text-xs text-faint">Star assets to pin them here</p>
-            ) : (
-              <div className="max-h-40 overflow-y-auto">
-                {watched.map((token) => (
-                  <button
-                    key={token.id}
-                    type="button"
-                    onClick={() => setSelected(token)}
-                    className="flex w-full items-center gap-2.5 border-t border-line/60 px-3 py-2 text-left hover:bg-raise"
-                  >
-                    <Mark token={token} className="size-7" />
-                    <span className="min-w-0 flex-1 truncate text-sm">{token.symbol}</span>
-                    <span className={cn("text-xs font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>
-                      {pct(token.change.h24)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <TradeTape
-            tokens={tokens}
-            paperOn={paperOn}
-            sound={book.sound}
-            onToggleSound={() => setBook((current) => ({ ...current, sound: !current.sound }))}
-            onPick={(print) => setSelected(tokenFromPrint(print))}
-            onCopy={(print, size) => {
-              const token = tokenFromPrint(print);
-              if (!paperOn) {
-                toast("Turn on paper trade in Settings");
-                return;
-              }
-              tradeBuy(token, size, "copy");
-            }}
-          />
-          <CalloutsFeed
-            tokens={tokens}
-            onPick={(token) => {
-              setSelected(token);
-              setPane("tokens");
-            }}
-          />
-        </section>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <LayoutRail api={deskLayout} onCustomize={() => setLayoutOpen(true)} />
+        <DeskGrid layout={deskLayout.layout} onLayout={deskLayout.setLayout} pane={pane} render={renderDeskPanel} />
       </div>
       )}
       </main>
@@ -2391,6 +2481,7 @@ export function Discover() {
         }}
       />
       <InstallBanner />
+      <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
 
       {selected ? (
         <CoinChart
@@ -2497,6 +2588,9 @@ export function Discover() {
           id={trader}
           followed={followed.includes(trader)}
           onClose={() => setTrader(null)}
+          onOpenCoin={openProfileCoin}
+          boardIds={leaders.board?.rows.map((row) => row.id)}
+          onStep={setTrader}
           onLocal={(on) =>
             setFollowed((current) =>
               on ? (current.includes(trader) ? current : [...current, trader]) : current.filter((handle) => handle !== trader),

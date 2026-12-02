@@ -278,7 +278,7 @@ export function CalloutsFeed({ tokens, onPick }: { tokens: Token[]; onPick: (tok
         : "Live";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-panel">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
         <h2 id="callouts-title" className="text-sm font-semibold tracking-tight">
           Callouts

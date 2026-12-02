@@ -602,3 +602,34 @@ html.standalone nav a {
     display: none;
   }
 }
+
+/* Desk layout: the Layout drawer slides in from the left; range inputs use the lime accent. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.drawer-in {
+  animation: drawer-in 180ms ease-out;
+}
+.range-hot {
+  accent-color: var(--color-hot);
+}
+/* Settings search: the card a result jumps to flashes briefly. */
+@keyframes find-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 2px var(--color-hot);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.find-flash {
+  animation: find-flash 1.6s ease-out;
+}
