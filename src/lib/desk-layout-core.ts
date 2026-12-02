@@ -39,6 +39,7 @@ export const DESK_PANELS: PanelDef[] = [
   { id: "callouts", title: "Callouts", blurb: "Top 1h movers feed", column: "right", size: 1.2, pane: "feed" },
   { id: "platforms", title: "Platform traders", blurb: "pump.fun, Axiom and Fomo top traders", column: "left", size: 1.2, pane: "traders", startHidden: true },
   { id: "calendar", title: "P&L calendar", blurb: "Paper and wallet P&L by day", column: "right", size: 1.4, pane: "feed", startHidden: true },
+  { id: "chain", title: "Chain tracker", blurb: "Whale swaps, new pools, liquidity drains", column: "right", size: 1.3, pane: "feed", startHidden: true },
 ];
 
 export type DeskLayout = {

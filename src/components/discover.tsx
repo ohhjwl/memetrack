@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
-import { Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
+import type { ChainToken } from "@/lib/chain-core";
+import { isShown, setShown } from "@/lib/desk-layout-core";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMentions, type Mention } from "@/lib/mentions";
 import {
@@ -71,7 +74,7 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
 type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "admin";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "admin" | "chain";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -758,6 +761,30 @@ export function Discover() {
     });
     setSelected(token.image || !coin.image ? token : { ...token, image: coin.image });
   }
+
+  const chainActions: ChainActions = {
+    onCoin: (coin: ChainToken) => {
+      const token = tokenFromPrint({
+        id: coin.address,
+        time: Date.now(),
+        side: "buy",
+        symbol: coin.symbol,
+        name: coin.name,
+        address: coin.address,
+        chain: "solana",
+        pair: coin.pair,
+        price: coin.price,
+        usd: 0,
+        liquidity: coin.liquidity,
+        marketCap: coin.marketCap,
+      });
+      setSelected(token.image || !coin.image ? token : { ...token, image: coin.image });
+    },
+    onWallet: (address: string) => {
+      setWalletOpen(address);
+      setView("wallets");
+    },
+  };
   alertsRef.current = alerts;
 
   useEffect(() => {
@@ -2088,6 +2115,8 @@ export function Discover() {
             }}
           />
         );
+      case "chain":
+        return <ChainPanel actions={chainActions} onOpen={() => setView("chain")} />;
       case "calendar":
         return (
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -2175,6 +2204,19 @@ export function Discover() {
           >
             <Wallet className="size-4 md:hidden" aria-hidden />
             <span className="hidden md:inline">Wallets</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setView(view === "chain" ? "discover" : "chain")}
+            aria-label="Chain tracker"
+            aria-pressed={view === "chain"}
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+              view === "chain" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+            )}
+          >
+            <Activity className="size-4 md:hidden" aria-hidden />
+            <span className="hidden md:inline">Chain</span>
           </button>
           {me ? (
             <button
@@ -2353,6 +2395,13 @@ export function Discover() {
           error={contest.error}
           onClose={() => setView("discover")}
           onOpenTrader={setTrader}
+        />
+      ) : view === "chain" ? (
+        <ChainDesk
+          actions={chainActions}
+          onClose={() => setView("discover")}
+          pinned={isShown(deskLayout.layout, "chain")}
+          onPin={(shown) => deskLayout.setLayout(setShown(deskLayout.layout, "chain", shown))}
         />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
