@@ -35,7 +35,8 @@ import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { SettingsPage } from "@/components/settings-page";
 import { useModal } from "@/lib/a11y";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
-import { TraderPanel } from "@/components/trader-panel";
+import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
+import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import type { LeaderRow } from "@/lib/leaderboard";
@@ -646,6 +647,42 @@ export function Discover() {
     setWalletOpen(wallet);
     setView("wallets");
   }, [stored]);
+
+  // /app?trader=<board id> opens that trader's profile.
+  useEffect(() => {
+    if (!stored || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("trader")?.trim().toLowerCase();
+    if (!id) return;
+    params.delete("trader");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    if (isPublicId(id)) setTrader(id);
+  }, [stored]);
+
+  /** A coin picked on a trader profile: open it from the desk list, or look it up. */
+  function openProfileCoin(coin: ProfileCoin) {
+    const id = `${coin.chain}:${coin.address}`;
+    const known = tokensRef.current.find((item) => item.id === id);
+    if (known) {
+      setTrader(null);
+      setSelected(known);
+      return;
+    }
+    const wait = toast.loading(`Opening ${coin.symbol}…`);
+    searchTokens(coin.address)
+      .then((found) => {
+        const match = found.find((item) => item.id === id) ?? found.find((item) => item.address === coin.address);
+        if (!match) {
+          toast(`${coin.symbol} has no live market right now`, { id: wait });
+          return;
+        }
+        toast.dismiss(wait);
+        setTrader(null);
+        setSelected(match);
+      })
+      .catch(() => toast("Couldn't open that coin. Try again.", { id: wait }));
+  }
 
   function followTracked(address: string, label: string) {
     if (!isWalletAddress(address)) {
@@ -2497,6 +2534,9 @@ export function Discover() {
           id={trader}
           followed={followed.includes(trader)}
           onClose={() => setTrader(null)}
+          onOpenCoin={openProfileCoin}
+          boardIds={leaders.board?.rows.map((row) => row.id)}
+          onStep={setTrader}
           onLocal={(on) =>
             setFollowed((current) =>
               on ? (current.includes(trader) ? current : [...current, trader]) : current.filter((handle) => handle !== trader),

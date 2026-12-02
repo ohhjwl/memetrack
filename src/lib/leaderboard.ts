@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { cleanSyncFills, isPublicId, publicName, type Board, type BoardWindow, type TraderCard } from "@/lib/leaderboard-core";
+import { cleanSyncFills, isPublicId, publicName, type Board, type BoardWindow, type TradePage, type TraderCard } from "@/lib/leaderboard-core";
 
-export type { Board, BoardWindow, LeaderRow, TraderCard, SyncFill } from "@/lib/leaderboard-core";
+export type { Board, BoardWindow, CardTrade, CoinRecord, LeaderRow, ProfileStats, TradePage, TraderCard, SyncFill } from "@/lib/leaderboard-core";
 
 /** Send new paper fills to the server ledger. Safe to resend: each id counts once. */
 export const syncPaperFills = createServerFn({ method: "POST" })
@@ -43,6 +43,19 @@ export const getTraderCard = createServerFn({ method: "GET" })
     const sql = await getSql();
     const { buildCard } = await import("@/lib/paper-ledger.server");
     return buildCard(sql, data, context.userId);
+  });
+
+/** Older trades for the profile viewer's Trades tab ("Load more"). */
+export const getTraderTrades = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { id?: unknown; before?: unknown }) => {
+    const before = Number(input?.before);
+    return { id: isPublicId(input?.id) ? input.id : "", before: Number.isSafeInteger(before) && before > 0 ? before : 0 };
+  })
+  .handler(async ({ context, data }): Promise<TradePage> => {
+    const sql = await getSql();
+    const { buildTradePage } = await import("@/lib/paper-ledger.server");
+    return buildTradePage(sql, data.id, data.before, context.userId);
   });
 
 export const getLeaderboardPrivacy = createServerFn({ method: "GET" })

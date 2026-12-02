@@ -5,13 +5,16 @@ import {
   dailyBuckets,
   equityOf,
   pricesFromPairs,
+  profileStats,
   publicName,
   rankBoard,
   type Board,
   type BoardWindow,
   type PairLike,
   type StandingInput,
+  type CardTrade,
   type SyncFill,
+  type TradePage,
   type TraderCard,
 } from "@/lib/leaderboard-core";
 import { emptyShare, tradePct, type ShareStats } from "@/lib/share-card-core";
@@ -435,24 +438,56 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
     select token_id, chain, address, symbol, qty, cost, last_price from paper_positions
     where user_id = ${profile.user_id} and qty > 0
   `;
-  const totals = await sql<{ trades: number; sells: number; wins: number; realized: number; best: number; worst: number }>`
+  const totals = await sql<{ trades: number; sells: number; wins: number; realized: number; best: number; worst: number; volume: number }>`
     select count(*)::int as trades,
       count(*) filter (where side = 'sell')::int as sells,
       count(*) filter (where side = 'sell' and pnl > 0)::int as wins,
       coalesce(sum(pnl) filter (where side = 'sell'), 0)::float8 as realized,
       coalesce(max(pnl) filter (where side = 'sell'), 0)::float8 as best,
-      coalesce(min(pnl) filter (where side = 'sell'), 0)::float8 as worst
+      coalesce(min(pnl) filter (where side = 'sell'), 0)::float8 as worst,
+      coalesce(sum(usd), 0)::float8 as volume
     from paper_trades where user_id = ${profile.user_id}
   `;
-  const sells = await sql<{ pnl: number; created_at: unknown }>`
-    select pnl, created_at from paper_trades
-    where user_id = ${profile.user_id} and side = 'sell' and created_at > now() - interval '85 days'
-  `;
-  const recent = await sql<{ id: number; side: string; symbol: string; chain: string; address: string; usd: number; pnl: number; created_at: unknown }>`
-    select id, side, symbol, chain, address, usd, pnl, created_at from paper_trades
-    where user_id = ${profile.user_id}
+  const sells = await sql<{ pnl: number; usd: number; created_at: unknown }>`
+    select pnl, usd, created_at from paper_trades
+    where user_id = ${profile.user_id} and side = 'sell'
     order by created_at desc, id desc
-    limit 15
+    limit 2000
+  `;
+  const recent = await sql<TradeRow>`
+    select id, side, symbol, chain, address, usd, pnl, price, source, created_at from paper_trades
+    where user_id = ${profile.user_id}
+    order by id desc
+    limit ${CARD_TRADES + 1}
+  `;
+  const coinRows = await sql<{
+    symbol: string;
+    chain: string;
+    address: string;
+    trades: number;
+    sells: number;
+    wins: number;
+    bought: number;
+    sold: number;
+    realized: number;
+    last_at: unknown;
+  }>`
+    select (array_agg(symbol order by created_at desc))[1] as symbol, chain, address,
+      count(*)::int as trades,
+      count(*) filter (where side = 'sell')::int as sells,
+      count(*) filter (where side = 'sell' and pnl > 0)::int as wins,
+      coalesce(sum(usd) filter (where side = 'buy'), 0)::float8 as bought,
+      coalesce(sum(usd) filter (where side = 'sell'), 0)::float8 as sold,
+      coalesce(sum(pnl) filter (where side = 'sell'), 0)::float8 as realized,
+      max(created_at) as last_at
+    from paper_trades where user_id = ${profile.user_id}
+    group by chain, address
+    order by max(created_at) desc
+    limit 60
+  `;
+  const social = await sql<{ followers: number; following: number }>`
+    select (select count(*)::int from follows where following_id = ${profile.user_id}) as followers,
+      (select count(*)::int from follows where follower_id = ${profile.user_id}) as following
   `;
   const follows = me
     ? []
@@ -467,9 +502,23 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
   const open = positions.map((row) => {
     const px = mark(row.token_id) || num(row.last_price);
     const value = num(row.qty) * px;
-    return { symbol: row.symbol, chain: row.chain, address: row.address, value, pnl: value - num(row.cost) };
+    return { symbol: row.symbol, chain: row.chain, address: row.address, value, pnl: value - num(row.cost), cost: num(row.cost) };
   });
   const pnlTotal = equity - BOARD_START_CASH;
+  const sellList = sells.map((row) => ({ pnl: num(row.pnl), usd: num(row.usd), time: ms(row.created_at) }));
+
+  // Rank from the same cached board the Traders list shows, so the two agree.
+  let rank: number | null = null;
+  let ranked = 0;
+  try {
+    const entry = await boardEntry(sql, "all");
+    const board = rankBoard(entry.people, "all", (tokenId) => entry.marks.get(tokenId) ?? 0, profile.user_id, Number.MAX_SAFE_INTEGER);
+    rank = board.mine?.rank ?? null;
+    ranked = board.rows.length;
+  } catch {
+    // Rank is a nice-to-have; the card still loads without it.
+  }
+
   return {
     found: true,
     id,
@@ -489,19 +538,90 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
     winRate: num(total?.sells) > 0 ? Math.round((num(total?.wins) / num(total?.sells)) * 100) : null,
     bestTrade: num(total?.best),
     worstTrade: num(total?.worst),
-    days: dailyBuckets(sells.map((row) => ({ pnl: num(row.pnl), time: ms(row.created_at) }))),
-    open: open.sort((a, b) => b.value - a.value).slice(0, 10),
-    recent: recent.map((row) => ({
-      id: String(row.id),
-      side: row.side === "sell" ? "sell" : "buy",
+    days: dailyBuckets(sellList),
+    open: open.sort((a, b) => b.value - a.value).slice(0, 20),
+    recent: recent.slice(0, CARD_TRADES).map(cardTrade),
+    moreTrades: recent.length > CARD_TRADES,
+    rank,
+    ranked,
+    followers: num(social[0]?.followers),
+    following: num(social[0]?.following),
+    volume: num(total?.volume),
+    stats: profileStats(sellList),
+    coins: coinRows.map((row) => ({
       symbol: row.symbol,
       chain: row.chain,
       address: row.address,
-      usd: num(row.usd),
-      pnl: num(row.pnl),
-      time: ms(row.created_at),
+      trades: num(row.trades),
+      sells: num(row.sells),
+      wins: num(row.wins),
+      bought: num(row.bought),
+      sold: num(row.sold),
+      realized: num(row.realized),
+      lastTime: ms(row.last_at),
     })),
   };
+}
+
+const CARD_TRADES = 30;
+const PAGE_TRADES = 40;
+
+type TradeRow = {
+  id: number;
+  side: string;
+  symbol: string;
+  chain: string;
+  address: string;
+  usd: number;
+  pnl: number;
+  price: number;
+  source: string;
+  created_at: unknown;
+};
+
+function cardTrade(row: TradeRow): CardTrade {
+  return {
+    id: String(row.id),
+    side: row.side === "sell" ? "sell" : "buy",
+    symbol: row.symbol,
+    chain: row.chain,
+    address: row.address,
+    usd: num(row.usd),
+    pnl: num(row.pnl),
+    price: num(row.price),
+    source: row.source || "quick",
+    time: ms(row.created_at),
+  };
+}
+
+/**
+ * Older paper trades for a profile, newest first, before trade id `before`.
+ * Same privacy rule as the card: a hidden trader is only visible to themselves.
+ */
+export async function buildTradePage(sql: Sql, id: string, before: number, viewerId: string): Promise<TradePage> {
+  if (!id) return { trades: [], more: false };
+  const profiles = await sql<{ user_id: string; hidden: boolean }>`
+    select user_id, leaderboard_hidden as hidden from profiles
+    where left(md5(user_id), 12) = ${id} and banned = false
+    limit 1
+  `;
+  const profile = profiles[0];
+  if (!profile || (profile.hidden && profile.user_id !== viewerId)) return { trades: [], more: false };
+  const rows =
+    before > 0
+      ? await sql<TradeRow>`
+          select id, side, symbol, chain, address, usd, pnl, price, source, created_at from paper_trades
+          where user_id = ${profile.user_id} and id < ${before}
+          order by id desc
+          limit ${PAGE_TRADES + 1}
+        `
+      : await sql<TradeRow>`
+          select id, side, symbol, chain, address, usd, pnl, price, source, created_at from paper_trades
+          where user_id = ${profile.user_id}
+          order by id desc
+          limit ${PAGE_TRADES + 1}
+        `;
+  return { trades: rows.slice(0, PAGE_TRADES).map(cardTrade), more: rows.length > PAGE_TRADES };
 }
 
 /** Follow or unfollow a trader by their public board id. */
