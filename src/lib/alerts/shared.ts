@@ -39,6 +39,13 @@ export type AlertPrefs = {
   gradPct: number;
   gradScope: "watch" | "all";
   watchCount: number;
+  /** New launches (GeckoTerminal + DexScreener feed) that pass the rule below. */
+  launchOn: boolean;
+  launchMinScore: number;
+  launchMinLiq: number;
+  launchVenue: "all" | "pump" | "dex";
+  /** Most launch alerts per hour. */
+  launchCap: number;
 };
 
 export type AlertSetup = {
@@ -48,5 +55,7 @@ export type AlertSetup = {
   telegramReady: boolean;
   telegramBot: string;
   devices: number;
+  /** When the scheduled alert check last ran (ISO), or null if it never has. */
+  lastRun: string | null;
   targets: { id: string; symbol: string; metric: "price" | "mcap"; target: number; above: boolean; firedAt: string | null }[];
 };

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
-import { Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
+import type { ChainToken } from "@/lib/chain-core";
+import { isShown, setShown } from "@/lib/desk-layout-core";
 import { useServerFn } from "@tanstack/react-start";
 import { loadMentions, type Mention } from "@/lib/mentions";
 import {
@@ -37,12 +40,17 @@ import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { SettingsPage } from "@/components/settings-page";
 import { useModal } from "@/lib/a11y";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
+import { useWalletHistory } from "@/lib/use-wallet-history";
+import { mergeWalletFills } from "@/lib/wallet-history-core";
 import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
 import { PlatformPanel } from "@/components/platform-board";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
+import { CopyDesk, CopyPrompts, CopyRuleEditor, type CopySource } from "@/components/copy-desk";
+import { useCopyTrading } from "@/lib/copy-trade-client";
+import { defaultRule, exitPrices, type CopyRule, type CopyTrade } from "@/lib/copy-trade-core";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
 import { useClaimInvite } from "@/lib/referral-claim";
@@ -63,6 +71,7 @@ import { MAX_FOLLOWS, cleanLabel, isWalletAddress, type FollowedWallet } from "@
 import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
+import { QuickBuy } from "@/components/quick-buy";
 import { InstallBanner } from "@/components/install-app";
 import { useBackClose } from "@/lib/back-close";
 import { Link } from "@tanstack/react-router";
@@ -71,7 +80,7 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
 type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "admin";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -280,6 +289,8 @@ export function Discover() {
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
   const [trader, setTrader] = useState<string | null>(null);
+  const [quickBuyOpen, setQuickBuyOpen] = useState(false);
+  const [moreFilters, setMoreFilters] = useState(false);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
   const legalRef = useRef<HTMLDivElement>(null);
   useModal(legalRef, legal !== null, () => setLegal(null));
@@ -318,10 +329,10 @@ export function Discover() {
   const [solBal, setSolBal] = useState(0);
   const [solOk, setSolOk] = useState(true);
   const [solPx, setSolPx] = useState(0);
-  const [liveFills, setLiveFills] = useState<LiveFill[]>([]);
+  const [deviceFills, setDeviceFills] = useState<LiveFill[]>([]);
   useEffect(() => {
-    setLiveFills(readLiveFills());
-    return onLiveFills(() => setLiveFills(readLiveFills()));
+    setDeviceFills(readLiveFills());
+    return onLiveFills(() => setDeviceFills(readLiveFills()));
   }, []);
   const [seedSol, setSeedSol] = useState<number | null>(null);
   const [holding, setHolding] = useState(0);
@@ -332,6 +343,19 @@ export function Discover() {
   const leaders = useLeaderboard(me != null);
   const saved = useSavedWallets(me?.userId ?? null);
   const wallets = saved.wallets;
+  // Full on-chain swap history of the account's wallets, merged with swaps logged on this device.
+  const walletHistory = useWalletHistory(
+    wallets.map((row) => row.address),
+    me != null && saved.sync === "account",
+  );
+  const readWallets = useMemo(
+    () => Object.values(walletHistory.status).filter((row) => row.done).map((row) => row.address).sort().join(","),
+    [walletHistory.status],
+  );
+  const liveFills = useMemo<LiveFill[]>(
+    () => mergeWalletFills(deviceFills, walletHistory.fills, new Set(readWallets ? readWallets.split(",") : [])),
+    [deviceFills, walletHistory.fills, readWallets],
+  );
   const contest = useContest(me != null);
   const contestRefresh = contest.refresh;
   const leadersRefresh = leaders.refresh;
@@ -341,6 +365,11 @@ export function Discover() {
   }, [leadersRefresh, contestRefresh]);
   const paperSync = usePaperSync(book, stored && me != null, onPaperSynced);
   const paperOrders = usePaperOrders(stored && me != null, (order) => applyOrderFill(order));
+  const copyTrading = useCopyTrading(stored && me != null, (trade) => applyCopyFill(trade));
+  const [copyEdit, setCopyEdit] = useState<{ source: CopySource; rule?: CopyRule } | null>(null);
+  const [copyBusy, setCopyBusy] = useState<string | null>(null);
+  const signedInRef = useRef(false);
+  signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
   const booted = useRef(false);
   const tokensLoaded = useRef(false);
@@ -351,12 +380,45 @@ export function Discover() {
   useClaimInvite(Boolean(me));
   useCoinDeepLink(stored, setSelected);
 
+  // Device-only copy (older desks) moves to a server paper rule the first time a signed-in desk loads.
+  const copyReady = copyTrading.ready;
+  useEffect(() => {
+    if (!copyReady || !me || !stored) return;
+    const legacy = bookRef.current.wallets.filter((wallet) => wallet.copy);
+    if (!legacy.length) return;
+    void (async () => {
+      let moved = 0;
+      for (const wallet of legacy) {
+        if (copyTrading.rules.some((rule) => rule.sourceKind === "wallet" && rule.sourceId === wallet.address)) continue;
+        const size = wallet.filter.size >= 5 ? wallet.filter.size : bookRef.current.copySize;
+        const result = await copyTrading.save({
+          ...defaultRule("paper"),
+          sourceKind: "wallet",
+          sourceId: wallet.address,
+          label: wallet.label.slice(0, 24),
+          amount: size,
+          maxPerTrade: 0,
+          minMcap: wallet.filter.minMcap,
+          minLiquidity: wallet.filter.minLiq,
+          stopLossPct: 0,
+          takeProfitPct: 0,
+          copySells: false,
+        });
+        if (result.ok) moved += 1;
+      }
+      setBook((current) => ({ ...current, wallets: current.wallets.map((wallet) => (wallet.copy ? { ...wallet, copy: false } : wallet)) }));
+      if (moved) toast("Copy trading now runs on your account", { description: "Your wallet copies keep going with MemeTrack closed. Manage them under Copy." });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copyReady, me?.userId, stored]);
+
   // Home-screen shortcuts open a section: /app?tab=tokens|traders|feed|hot|portfolio.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
     if (!tab && !params.has("source")) return;
     if (tab === "portfolio") setView("paper");
+    else if (tab === "copy") setView("copy");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");
@@ -368,6 +430,7 @@ export function Discover() {
   useBackClose(view !== "discover", () => setView("discover"));
   useBackClose(Boolean(selected), () => setSelected(null));
   useBackClose(Boolean(trader), () => setTrader(null));
+  useBackClose(quickBuyOpen, () => setQuickBuyOpen(false));
   const bookRef = useRef(book);
   const tokensRef = useRef(tokens);
   bookRef.current = book;
@@ -758,6 +821,30 @@ export function Discover() {
     });
     setSelected(token.image || !coin.image ? token : { ...token, image: coin.image });
   }
+
+  const chainActions: ChainActions = {
+    onCoin: (coin: ChainToken) => {
+      const token = tokenFromPrint({
+        id: coin.address,
+        time: Date.now(),
+        side: "buy",
+        symbol: coin.symbol,
+        name: coin.name,
+        address: coin.address,
+        chain: "solana",
+        pair: coin.pair,
+        price: coin.price,
+        usd: 0,
+        liquidity: coin.liquidity,
+        marketCap: coin.marketCap,
+      });
+      setSelected(token.image || !coin.image ? token : { ...token, image: coin.image });
+    },
+    onWallet: (address: string) => {
+      setWalletOpen(address);
+      setView("wallets");
+    },
+  };
   alertsRef.current = alerts;
 
   useEffect(() => {
@@ -793,7 +880,8 @@ export function Discover() {
           }
         }
         if (freshIds.length) next = { ...next, alerted: [...freshIds, ...next.alerted].slice(0, 400) };
-        if (paperOn) {
+        // Signed in, copies run on the server (copy trading); this device-only copy is the signed-out fallback.
+        if (paperOn && !signedInRef.current) {
           const buys = groups.flatMap((group) =>
             group.copy
               ? group.events
@@ -1130,7 +1218,7 @@ export function Discover() {
       if (stop) return;
       const hit = armed.filter((row) => {
         const px = prices.get(row.mint) ?? 0;
-        return px > 0 && px <= row.triggerPrice;
+        return px > 0 && (row.above ? px >= row.triggerPrice : px <= row.triggerPrice);
       });
       if (!hit.length) return;
       const ids = new Set(hit.map((row) => row.id));
@@ -1141,16 +1229,17 @@ export function Discover() {
       try {
         for (const row of hit) {
           const px = prices.get(row.mint) ?? 0;
-          pushNote(`Stop loss hit: ${row.symbol}`, `Now ${price(px)}. ${row.wallet === walletAddr ? "Approve the sell in your wallet." : "Switch to that wallet to sell."}`, row.tokenId);
+          const what = row.above ? "Take profit" : "Stop loss";
+          pushNote(`${what} hit: ${row.symbol}`, `Now ${price(px)}. ${row.wallet === walletAddr ? "Approve the sell in your wallet." : "Switch to that wallet to sell."}`, row.tokenId);
           if (row.wallet !== walletAddr) continue;
           const held = await tokenHolding(row.wallet, row.mint).catch(() => null);
           if (!held || held.raw === "0") continue;
           const bps = BigInt(Math.round(row.fraction * 10_000));
           const raw = ((BigInt(held.raw) * bps) / 10_000n).toString();
-          toast(`Stop loss hit on ${row.symbol}`, { description: "Approve the sell in your wallet." });
+          toast(`${what} hit on ${row.symbol}`, { description: "Approve the sell in your wallet." });
           const result = await jupiterSell(row.mint, raw, row.wallet);
-          if (result.ok) sentToast(`Stop loss sold ${row.symbol}`, result.signature);
-          else toast(`Stop loss sell for ${row.symbol} didn't go through: ${result.reason}`);
+          if (result.ok) sentToast(`${what} sold ${row.symbol}`, result.signature);
+          else toast(`${what} sell for ${row.symbol} didn't go through: ${result.reason}`);
         }
         void refreshWallet();
       } finally {
@@ -1220,17 +1309,19 @@ export function Discover() {
     return tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   }
 
-  function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet") {
+  function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet"): boolean {
     if (!paperOn) {
       toast("Turn on paper trade in Settings");
-      return;
+      return false;
     }
     const result = paperBuy(bookRef.current, token, usd, source);
-    if (result.error) toast(result.error);
-    else {
-      persistBook(result.book);
-      pushNote(`Paper bought $${usd} of ${token.symbol}`, "Filled on the paper book. Tap to open the coin.", token.id);
+    if (result.error) {
+      toast(result.error);
+      return false;
     }
+    persistBook(result.book);
+    pushNote(`Paper bought $${usd} of ${token.symbol}`, "Filled on the paper book. Tap to open the coin.", token.id);
+    return true;
   }
 
   function tradeSell(tokenId: string, fraction: number) {
@@ -1283,6 +1374,123 @@ export function Discover() {
     pushNote(`${label} filled: ${order.symbol}`, `Sold ${money(order.fillUsd ?? 0)} at ${price(px)} · ${gain >= 0 ? "+" : "-"}$${Math.abs(gain).toFixed(2)}`, order.tokenId);
     toast(`${label} filled: ${order.symbol}`);
     return true;
+  }
+
+  /**
+   * Mirror a paper copy the server filled into this device's paper book, at the
+   * server's price and under the same fill id. Returns false to retry later.
+   */
+  function applyCopyFill(trade: CopyTrade): boolean {
+    if (!stored) return false;
+    const id = `copy:${trade.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = trade.fillPrice ?? 0;
+    if (!(px > 0)) return true;
+    const at = { id, time: trade.createdAt || Date.now() };
+    const rule = copyTrading.rules.find((item) => item.id === trade.ruleId);
+    const who = rule ? rule.label || shortAddr(rule.sourceId) : "Copy";
+    if (trade.side === "buy") {
+      const token = asToken({ id: trade.tokenId, symbol: trade.symbol, name: trade.symbol, address: trade.address, chain: trade.chain, price: px, liquidity: 0, marketCap: 0 });
+      const known = tokensRef.current.find((item) => item.id === trade.tokenId);
+      const bought = paperBuy(current, { ...(known ?? token), price: px }, trade.usd, "copy", at);
+      if (bought.error) {
+        pushNote(`Copied ${trade.symbol} on your account`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, trade.tokenId);
+        return true;
+      }
+      persistBook(bought.book);
+      pushNote(`Copied ${who}: bought ${trade.symbol}`, `Paper buy of ${money(trade.usd)} at ${price(px)}`, trade.tokenId);
+      toast(`Copied ${who}: bought ${trade.symbol}`, { description: `${money(trade.usd)} on paper` });
+      return true;
+    }
+    const lot = current.lots.find((item) => item.tokenId === trade.tokenId);
+    if (!lot || !(lot.qty > 0)) return true;
+    let fraction = trade.fillQty && trade.fillQty > 0 ? Math.min(1, trade.fillQty / lot.qty) : 1;
+    if (fraction >= 0.98) fraction = 1;
+    const sold = paperSell(current, trade.tokenId, fraction, px, "copy", at);
+    if (sold.error) return true;
+    persistBook(sold.book);
+    const gain = trade.fillPnl ?? 0;
+    pushNote(`Copied ${who}: sold ${trade.symbol}`, `Sold ${money(trade.usd)} at ${price(px)} · ${gain >= 0 ? "+" : "-"}$${Math.abs(gain).toFixed(2)}`, trade.tokenId);
+    toast(`Copied ${who}: sold ${trade.symbol}`);
+    return true;
+  }
+
+  function openCopyEditor(source: CopySource) {
+    const rule = copyTrading.rules.find((item) => item.sourceKind === source.kind && item.sourceId === source.id);
+    setCopyEdit({ source: rule ? { ...source, label: rule.label || source.label } : source, rule });
+  }
+
+  /** Approve a wallet copy: the connected wallet signs a normal Jupiter swap (with the platform fee). */
+  async function approveCopy(trade: CopyTrade) {
+    if (!walletAddr) {
+      toast("Connect a wallet to approve copies", { description: "Use the wallet button at the top." });
+      return;
+    }
+    if (trade.expiresAt && trade.expiresAt < Date.now()) {
+      toast("That copy expired");
+      return;
+    }
+    setCopyBusy(trade.id);
+    try {
+      const rule = copyTrading.rules.find((item) => item.id === trade.ruleId);
+      const px = (await mintPrices([trade.address])).get(trade.address) ?? 0;
+      const base =
+        tokensRef.current.find((item) => item.id === trade.tokenId) ??
+        asToken({ id: trade.tokenId, symbol: trade.symbol, name: trade.symbol, address: trade.address, chain: trade.chain, price: px, liquidity: 0, marketCap: 0 });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+      let usd = 0;
+      let result: Awaited<ReturnType<typeof jupiterSell>>;
+      if (trade.side === "buy") {
+        usd = trade.sol * solUsd;
+        result = await jupiterBuySol(trade.address, trade.sol, walletAddr);
+      } else {
+        const held = await tokenHolding(walletAddr, trade.address);
+        if (!(held.ui > 0) || held.raw === "0") {
+          await copyTrading.answer(trade.id, { answer: "failed", reason: "nothing to sell in this wallet" }).catch(() => undefined);
+          toast(`No ${trade.symbol} in this wallet to sell`);
+          return;
+        }
+        const share = trade.sourceFraction > 0 && trade.sourceFraction < 0.95 ? trade.sourceFraction : 1;
+        const raw = share === 1 ? held.raw : ((BigInt(held.raw) * BigInt(Math.round(share * 10_000))) / 10_000n).toString();
+        usd = held.ui * share * token.price;
+        result = await jupiterSell(trade.address, raw, walletAddr);
+      }
+      if (!result.ok) {
+        await copyTrading.answer(trade.id, { answer: "failed", reason: result.reason }).catch(() => undefined);
+        toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Copy didn't go through: ${result.reason}`);
+        return;
+      }
+      noteLiveFill(token, trade.side, usd, result.signature);
+      await copyTrading.answer(trade.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
+      // The rule's exits, watched by this desk like any wallet stop loss.
+      if (trade.side === "buy" && rule && token.price > 0) {
+        const { stop, take } = exitPrices(rule, token.price);
+        const made: WalletStop[] = [];
+        const make = (trigger: number, above: boolean): WalletStop => ({
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          wallet: walletAddr,
+          tokenId: trade.tokenId,
+          mint: trade.address,
+          symbol: trade.symbol,
+          triggerPrice: trigger,
+          metric: "price",
+          target: trigger,
+          fraction: 1,
+          createdAt: Date.now(),
+          state: "armed",
+          above,
+        });
+        if (stop > 0) made.push(make(stop, false));
+        if (take > 0) made.push(make(take, true));
+        if (made.length) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+      }
+      sentToast(`Copy ${trade.side}`, result.signature, () => void refreshWallet());
+      await refreshWallet();
+    } finally {
+      setCopyBusy(null);
+    }
   }
 
   async function placePaperOrder(token: Token, input: PaperOrderInput) {
@@ -1443,7 +1651,9 @@ export function Discover() {
       if (row.triggerPrice > 0) lines.push({ id: `w:${row.order.key}`, price: row.triggerPrice, kind: row.side === "buy" ? "limit-buy" : "take-profit", label: row.side === "buy" ? "Limit buy" : "Wallet TP" });
     }
     for (const stop of walletStops) {
-      if (stop.tokenId === token.id && stop.state === "armed" && stop.wallet === walletAddr) lines.push({ id: `s:${stop.id}`, price: stop.triggerPrice, kind: "stop-loss", label: "Wallet SL" });
+      if (stop.tokenId === token.id && stop.state === "armed" && stop.wallet === walletAddr) {
+        lines.push({ id: `s:${stop.id}`, price: stop.triggerPrice, kind: stop.above ? "take-profit" : "stop-loss", label: stop.above ? "Wallet TP" : "Wallet SL" });
+      }
     }
     return lines.slice(0, 12);
   }
@@ -1591,7 +1801,9 @@ export function Discover() {
     if (walletAddr && holding > 0) {
       const mine = liveFills.filter((fill) => fill.tokenId === selId && fill.wallet === walletAddr);
       const avg = averageEntry(mine);
-      if (avg) rows.push({ source: "wallet", entry: avg.entry, qty: holding, cost: avg.entry * holding, approx: true });
+      // Exact when every fill came from the chain; device-logged fills use the price when sent.
+      const approx = mine.some((fill) => !("source" in fill));
+      if (avg) rows.push({ source: "wallet", entry: avg.entry, qty: holding, cost: avg.entry * holding, approx });
     }
     return rows;
   }, [selId, book.lots, liveFills, walletAddr, holding, paperOn]);
@@ -1850,6 +2062,20 @@ export function Discover() {
                 <option value="liq">Liquidity</option>
                 <option value="age">Age</option>
               </select>
+              {/* Phones: chain, market cap range and saved views fold behind one button so the list gets the screen. */}
+              <button
+                type="button"
+                onClick={() => setMoreFilters((open) => !open)}
+                aria-expanded={moreFilters}
+                aria-controls="coin-more-filters"
+                className={cn(
+                  "h-7 rounded-full border px-2.5 text-xs font-medium sm:hidden",
+                  moreFilters || chain !== "all" || mcMin || mcMax ? "border-hot/60 text-fg" : "border-line text-muted",
+                )}
+              >
+                Filters{[chain !== "all", Boolean(mcMin), Boolean(mcMax)].filter(Boolean).length ? ` · ${[chain !== "all", Boolean(mcMin), Boolean(mcMax)].filter(Boolean).length}` : ""}
+              </button>
+              <div id="coin-more-filters" className={cn("items-center gap-1.5 max-sm:basis-full sm:contents", moreFilters ? "flex" : "hidden sm:contents")}>
               <select
                 value={chain}
                 onChange={(event) => setChain(event.target.value)}
@@ -1880,8 +2106,9 @@ export function Discover() {
                 inputMode="decimal"
                 className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
               />
+              </div>
             </div>
-            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
+            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden", !moreFilters && "max-sm:hidden")}>
               <input
                 value={viewName}
                 onChange={(event) => setViewName(event.target.value)}
@@ -2088,6 +2315,8 @@ export function Discover() {
             }}
           />
         );
+      case "chain":
+        return <ChainPanel actions={chainActions} onOpen={() => setView("chain")} />;
       case "calendar":
         return (
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -2150,7 +2379,7 @@ export function Discover() {
             }}
           />
         </div>
-        <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-1.5 md:shrink-0">
           <button
             type="button"
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
@@ -2169,13 +2398,42 @@ export function Discover() {
             aria-label="Wallet tracker"
             aria-pressed={view === "wallets"}
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
               view === "wallets" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
-            <Wallet className="size-4 md:hidden" aria-hidden />
-            <span className="hidden md:inline">Wallets</span>
+            <Wallet className="size-4 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Wallets</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setView(view === "chain" ? "discover" : "chain")}
+            aria-label="Chain tracker"
+            aria-pressed={view === "chain"}
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
+              view === "chain" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+            )}
+          >
+            <Activity className="size-4 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Chain</span>
+          </button>
+          {me ? (
+            <button
+              type="button"
+              onClick={() => setView(view === "copy" ? "discover" : "copy")}
+              aria-label={copyTrading.pending.length ? `Copy trading, ${copyTrading.pending.length} waiting` : "Copy trading"}
+              aria-pressed={view === "copy"}
+              className={cn(
+                "relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
+                view === "copy" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+              )}
+            >
+              <Copy className="size-4 lg:hidden" aria-hidden />
+              <span className="hidden lg:inline">Copy</span>
+              {copyTrading.pending.length ? <span aria-hidden className="absolute right-0.5 top-0.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
+            </button>
+          ) : null}
           {me ? (
             <button
               type="button"
@@ -2183,12 +2441,13 @@ export function Discover() {
               aria-label="Weekly contest"
               aria-pressed={view === "contest"}
               className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-                view === "contest" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex lg:w-auto lg:px-3",
+                // Phones: the contest opens from the strip on the Traders tab, so the icon only shows while it's open.
+                view === "contest" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
               )}
             >
-              <Medal className="size-4 md:hidden" aria-hidden />
-              <span className="hidden md:inline">Contest</span>
+              <Medal className="size-4 lg:hidden" aria-hidden />
+              <span className="hidden lg:inline">Contest</span>
             </button>
           ) : null}
           <WalletBar {...walletActions} />
@@ -2346,6 +2605,26 @@ export function Discover() {
           onLegal={setLegal}
           onSignOut={() => void signOut()}
         />
+      ) : view === "copy" ? (
+        <CopyDesk
+          copy={copyTrading}
+          signedIn={me != null}
+          walletConnected={walletAddr != null}
+          onEdit={(source, rule) => setCopyEdit({ source, rule })}
+          onAddWallet={() => setView("wallets")}
+          onOpenWallet={(address) => {
+            setWalletOpen(address);
+            setView("wallets");
+          }}
+          onOpenTrader={setTrader}
+          onOpenCoin={(tokenId) => {
+            const known = tokensRef.current.find((item) => item.id === tokenId);
+            const [chain, address] = tokenId.split(":");
+            if (known) setSelected(known);
+            else if (chain && address) setSelected(asToken({ id: tokenId, symbol: "…", name: "Token", address, chain, price: 0, liquidity: 0, marketCap: 0 }));
+          }}
+          onClose={() => setView("discover")}
+        />
       ) : view === "contest" ? (
         <ContestDesk
           contest={contest.contest}
@@ -2353,6 +2632,13 @@ export function Discover() {
           error={contest.error}
           onClose={() => setView("discover")}
           onOpenTrader={setTrader}
+        />
+      ) : view === "chain" ? (
+        <ChainDesk
+          actions={chainActions}
+          onClose={() => setView("discover")}
+          pinned={isShown(deskLayout.layout, "chain")}
+          onPin={(shown) => deskLayout.setLayout(setShown(deskLayout.layout, "chain", shown))}
         />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
@@ -2363,6 +2649,8 @@ export function Discover() {
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
           liveFills={liveFills}
+          walletHistory={walletHistory}
+          walletNames={wallets}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
@@ -2403,28 +2691,8 @@ export function Discover() {
           onUnfollow={unfollowTracked}
           onRule={setTrackedRule}
           onSettings={() => setView("settings")}
-          onToggleCopy={(address) =>
-            setBook((current) => {
-              const wallet = current.wallets.find((item) => item.address === address);
-              const turningOn = wallet ? !wallet.copy : false;
-              const seen = turningOn
-                ? [...(walletEvents[address] ?? []).map((event) => event.id), ...current.seen].slice(0, 300)
-                : current.seen;
-              return {
-                ...current,
-                seen,
-                wallets: current.wallets.map((item) => (item.address === address ? { ...item, copy: !item.copy } : item)),
-              };
-            })
-          }
-          onFilter={(address, patch) =>
-            setBook((current) => ({
-              ...current,
-              wallets: current.wallets.map((wallet) =>
-                wallet.address === address ? { ...wallet, filter: { ...wallet.filter, ...patch } } : wallet,
-              ),
-            }))
-          }
+          copying={copyTrading.rules.filter((rule) => rule.sourceKind === "wallet").map((rule) => rule.sourceId)}
+          onCopyTrade={(address, label) => openCopyEditor({ kind: "wallet", id: address, label })}
           onPick={openWalletCoin}
         />
       ) : (
@@ -2472,6 +2740,10 @@ export function Discover() {
       <BottomNav
         active={view === "paper" ? "portfolio" : view === "discover" ? pane : null}
         onPick={(tab: BottomTab) => {
+          if (tab === "buy") {
+            setQuickBuyOpen(true);
+            return;
+          }
           if (tab === "portfolio") {
             setView("paper");
             return;
@@ -2481,6 +2753,40 @@ export function Discover() {
         }}
       />
       <InstallBanner />
+      <QuickBuy
+        open={quickBuyOpen}
+        tokens={tokens}
+        lots={book.lots}
+        paperOn={paperOn}
+        cash={book.cash}
+        usdSizes={quickUsd}
+        wallet={{
+          connected: Boolean(walletAddr),
+          sol: walletAddr ? solBal : null,
+          busy: swapBusy,
+          onConnect: () => {
+            const found = availableWallets();
+            if (found.length === 0) {
+              toast("Install Phantom, Solflare, or Backpack, then open Wallets.");
+              return;
+            }
+            if (found.length > 1) {
+              setQuickBuyOpen(false);
+              toast("Open Wallets in the header and pick one.");
+              return;
+            }
+            void connectAndSave(found[0].id, found[0].name).catch(() => toast("Wallet connection was cancelled."));
+          },
+        }}
+        onClose={() => setQuickBuyOpen(false)}
+        onPaperBuy={(token, usd) => tradeBuy(token, usd, "quick")}
+        onPaperSell={tradeSell}
+        onWalletBuy={(token, sol) => void tradeLiveSol(token, sol)}
+        onChart={(token) => {
+          setQuickBuyOpen(false);
+          setSelected(token);
+        }}
+      />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
 
       {selected ? (
@@ -2591,6 +2897,8 @@ export function Discover() {
           onOpenCoin={openProfileCoin}
           boardIds={leaders.board?.rows.map((row) => row.id)}
           onStep={setTrader}
+          onCopy={(id, name) => openCopyEditor({ kind: "trader", id, label: name })}
+          copying={copyTrading.rules.some((rule) => rule.sourceKind === "trader" && rule.sourceId === trader)}
           onLocal={(on) =>
             setFollowed((current) =>
               on ? (current.includes(trader) ? current : [...current, trader]) : current.filter((handle) => handle !== trader),
@@ -2598,6 +2906,40 @@ export function Discover() {
           }
         />
       ) : null}
+
+      {copyEdit ? (
+        <CopyRuleEditor
+          key={`${copyEdit.source.kind}:${copyEdit.source.id}`}
+          source={copyEdit.source}
+          rule={copyEdit.rule}
+          signedIn={me != null}
+          walletConnected={walletAddr != null}
+          onSave={copyTrading.save}
+          onDelete={
+            copyEdit.rule
+              ? () => {
+                  const rule = copyEdit.rule;
+                  setCopyEdit(null);
+                  if (rule)
+                    void copyTrading
+                      .remove(rule.id)
+                      .then(() => toast("Stopped copying", { description: "Open copies keep their stop loss and take profit." }))
+                      .catch(() => toast("Couldn't remove it. Try again."));
+                }
+              : undefined
+          }
+          onClose={() => setCopyEdit(null)}
+        />
+      ) : null}
+
+      <CopyPrompts
+        pending={copyTrading.pending}
+        rules={copyTrading.rules}
+        busyId={copyBusy}
+        walletConnected={walletAddr != null}
+        onApprove={(trade) => void approveCopy(trade)}
+        onSkip={(trade) => void copyTrading.answer(trade.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
 
       {inboxOpen ? (
         <section id="inbox" aria-label="Notifications" className="shadow-pop fixed right-3 top-16 z-50 w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden rounded-2xl border border-line bg-panel">

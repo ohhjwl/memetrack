@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Scheduled alert check, plus weekly contest settlement. Call it every minute or two from a scheduler.
+ * Scheduled alert check, plus weekly contest settlement and copy trading. Call it every minute or two from a scheduler.
  * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
  * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
  */
@@ -24,7 +24,21 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[contest] settle failed", err);
     }
-    return Response.json({ ok: true, ...report, contests });
+    // Copy trading: read the sources people copy, fill paper copies, queue wallet prompts.
+    let copy: unknown = null;
+    try {
+      const { getSql } = await import("@/lib/db");
+      const { notifyCopies, runCopyTrades } = await import("@/lib/copy-trade.server");
+      const sql = await getSql();
+      const result = await runCopyTrades(sql);
+      const sent = await notifyCopies(sql, result.notes);
+      copy = { sources: result.sources, copied: result.copied, prompts: result.prompts, skipped: result.skipped, sent };
+    } catch (err) {
+      console.error("[copy] run failed", err);
+    }
+    // One line per run, so Vercel logs show the scheduler is calling us.
+    console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
+    return Response.json({ ok: true, ...report, contests, copy });
   } catch (err) {
     console.error("[alerts] run failed", err);
     return Response.json({ ok: false, error: "run failed" }, { status: 500 });

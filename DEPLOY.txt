@@ -123,15 +123,18 @@ deploy. Use one of these:
 
 The build adds the new database tables on its own. New in v3:
   0010 orders, 0011 saved wallets, 0012 wallet follows, 0013 watchlists,
-  0014 weekly contests.
+  0014 weekly contests, 0016 launch alerts.
 Watch the build log for "[migrate] applied".
 
 ------------------------------------------------------------------------------
 3. SCHEDULER (works on the free Hobby plan) — needed more than before
 ------------------------------------------------------------------------------
-/api/alerts/run now does four jobs: price/MC alerts, paper orders (limit,
-stop loss, take profit fill with the desk closed), followed-wallet buy alerts,
-and settling the weekly contest. It only runs when something calls it.
+/api/alerts/run now does five jobs: price/MC alerts, new-launch alerts, paper
+orders (limit, stop loss, take profit fill with the desk closed),
+followed-wallet buy alerts, and settling the weekly contest. It only runs when
+something calls it. Settings > Alerts shows "Last check N min ago" (red when
+it hasn't run for 10 minutes), and each run logs one "[alerts] run" line in
+Vercel > Logs, so you can see whether the scheduler is working.
 
   Free: make a free job at cron-job.org that calls, every 1 minute:
     https://www.memetrack.lol/api/alerts/run?key=YOUR_CRON_SECRET

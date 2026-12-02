@@ -60,7 +60,8 @@ const SERVER_TTL_MS = 6_000;
 let serverCache: { at: number; rows: Launch[] } | null = null;
 let serverPending: Promise<Launch[]> | null = null;
 
-export const loadLaunches = createServerFn({ method: "GET" }).handler(async () => {
+/** The shared launch list (6 s cache). Also read by the chain tracker for new pools. */
+export async function sharedLaunches(): Promise<{ rows: Launch[]; at: number }> {
   if (serverCache && Date.now() - serverCache.at < SERVER_TTL_MS) return { rows: serverCache.rows, at: serverCache.at };
   if (!serverPending) {
     serverPending = fetchLaunches()
@@ -80,7 +81,9 @@ export const loadLaunches = createServerFn({ method: "GET" }).handler(async () =
     if (serverCache && Date.now() - serverCache.at < 120_000) return { rows: serverCache.rows, at: serverCache.at };
     throw error;
   }
-});
+}
+
+export const loadLaunches = createServerFn({ method: "GET" }).handler(() => sharedLaunches());
 
 /* ---------- client hook ---------- */
 

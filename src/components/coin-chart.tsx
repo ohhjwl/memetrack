@@ -383,7 +383,9 @@ export function CoinChart({
           vertLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
           horzLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
         },
-        handleScroll: true,
+        // Touch: a vertical swipe over the chart scrolls the coin screen (to the ticket)
+        // instead of being swallowed by the chart. Sideways drags still pan candles.
+        handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
         handleScale: true,
       });
       if (dead) {
@@ -598,7 +600,7 @@ export function CoinChart({
           </h2>
           <div className="flex items-center gap-1.5 text-xs text-faint">
             {token.chain} · {shortAddr(token.address)}
-            <SafetyBadge token={token} />
+            <SafetyBadge token={token} deep />
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">

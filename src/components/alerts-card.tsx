@@ -4,10 +4,26 @@ import { Switch } from "@/components/controls";
 import { cn, money, price } from "@/lib/utils";
 import { MOVE_WINDOWS, type AlertPrefs, type AlertSetup } from "@/lib/alerts/shared";
 import { checkTelegramLink, getAlertSetup, removeAlertTarget, saveAlertPrefs, sendTestAlert, startTelegramLink, unlinkTelegram } from "@/lib/alerts/api";
+import { LAUNCH_ALERT_CAPS, LAUNCH_ALERT_FRESH_MIN, LIQ_STEPS, SCORE_STEPS, liqLabel } from "@/lib/launches-core";
 import { currentPushEndpoint, disablePush, enablePush, needsHomeScreen, pushSupported } from "@/lib/alerts/client";
 
 const MOVE_PCTS = [10, 15, 25, 50];
 const GRAD_PCTS = [80, 90, 95];
+/** The scheduler should call /api/alerts/run every minute or two. Older than this reads as stopped. */
+const STALE_MS = 10 * 60_000;
+
+function agoText(iso: string | null, now = Date.now()) {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return null;
+  const secs = Math.max(0, Math.round((now - at) / 1000));
+  if (secs < 90) return "just now";
+  const mins = Math.round(secs / 60);
+  if (mins < 90) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
 
 /** Settings card for server-sent alerts: web push on this device, Telegram, and the rules. */
 export function AlertsCard() {
@@ -139,6 +155,8 @@ export function AlertsCard() {
 
   const { prefs } = setup;
   const anyChannel = (deviceOn && prefs.pushOn) || prefs.tgOn;
+  const lastRunText = agoText(setup.lastRun);
+  const stale = !setup.lastRun || Date.now() - Date.parse(setup.lastRun) > STALE_MS;
   const pushNote = !setup.pushReady
     ? "Push isn't set up on the server yet."
     : !pushSupported()
@@ -164,7 +182,7 @@ export function AlertsCard() {
           !setup.telegramReady
             ? "Telegram isn't set up on the server yet."
             : prefs.tgLinked
-              ? "Linked. Alerts arrive in your chat with the MemeTrack bot."
+              ? "Linked. Alerts arrive in your chat with the MemeTrack bot. Send /stop there to pause."
               : tgPending
                 ? "Press Start in the Telegram chat that just opened, then tap Done."
                 : "Get the same alerts in a Telegram chat."
@@ -230,6 +248,58 @@ export function AlertsCard() {
         ) : null}
       </div>
 
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">New launches</p>
+            <p className="text-xs text-faint">
+              Brand-new Solana coins from the Launches feed, under {LAUNCH_ALERT_FRESH_MIN} minutes old, that pass your rule.
+            </p>
+          </div>
+          <Toggle label="New launches" on={prefs.launchOn} onClick={() => void save({ launchOn: !prefs.launchOn })} />
+        </div>
+        {prefs.launchOn ? (
+          <>
+            <Chips
+              label="Minimum safety score"
+              options={SCORE_STEPS.map((value) => ({ id: value as number, label: value === 0 ? "Any safety" : `Safety ${value}+` }))}
+              value={prefs.launchMinScore}
+              onPick={(launchMinScore) => void save({ launchMinScore })}
+            />
+            <Chips
+              label="Minimum liquidity"
+              options={LIQ_STEPS.map((value) => ({ id: value as number, label: value === 0 ? "Any liquidity" : `${liqLabel(value)}+ liq` }))}
+              value={prefs.launchMinLiq}
+              onPick={(launchMinLiq) => void save({ launchMinLiq })}
+            />
+            <Chips
+              label="Where"
+              options={[
+                { id: "all" as const, label: "Every dex" },
+                { id: "pump" as const, label: "pump.fun only" },
+                { id: "dex" as const, label: "Not pump.fun" },
+              ]}
+              value={prefs.launchVenue}
+              onPick={(launchVenue) => void save({ launchVenue })}
+            />
+            <Chips
+              label="Most per hour"
+              options={LAUNCH_ALERT_CAPS.map((value) => ({ id: value as number, label: `${value} an hour max` }))}
+              value={prefs.launchCap}
+              onPick={(launchCap) => void save({ launchCap })}
+            />
+            {prefs.launchMinScore > 0 ? (
+              <p className="mt-2 text-xs text-faint">A coin is sent once RugCheck has a report on it, which can take a few minutes.</p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <p className="text-sm font-semibold">Followed wallet buys</p>
+        <p className="text-xs text-faint">Follow a wallet in the Wallets view and keep "Alert me when it buys" on. Sent here when it buys.</p>
+      </div>
+
       {setup.targets.length > 0 ? (
         <div className="mt-3 overflow-hidden rounded-xl border border-line/60 bg-raise">
           <p className="px-3.5 pt-3 text-sm font-semibold">Armed targets</p>
@@ -257,7 +327,15 @@ export function AlertsCard() {
       ) : null}
 
       <div className="mt-4 flex items-center justify-between gap-3">
-        <p className="text-xs text-faint">{anyChannel ? "Checked every minute or two." : "Turn on push or Telegram to get these."}</p>
+        <p className={cn("text-xs", stale && anyChannel ? "text-down" : "text-faint")}>
+          {!anyChannel
+            ? "Turn on push or Telegram to get these."
+            : !lastRunText
+              ? "The alert checker hasn't run yet. Alerts start once it does."
+              : stale
+                ? `The alert checker last ran ${lastRunText}. Alerts are paused until it runs again.`
+                : `Checked every minute or two. Last check ${lastRunText}.`}
+        </p>
         <button
           type="button"
           disabled={!anyChannel || busy === "test"}

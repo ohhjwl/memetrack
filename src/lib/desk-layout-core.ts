@@ -28,17 +28,20 @@ export type PanelDef = {
   pane: MobilePane;
   /** New in the catalog: added to saved layouts hidden instead of shown. */
   startHidden?: boolean;
+  /** On phones, size to its content (capped) instead of taking a share of the screen. */
+  phoneFit?: boolean;
 };
 
 export const DESK_PANELS: PanelDef[] = [
   { id: "hot", title: "Hot", blurb: "Biggest 24h dollar movers", column: "left", size: 1, pane: "hot" },
   { id: "traders", title: "Traders", blurb: "Leaderboard and weekly contest", column: "left", size: 1.5, pane: "traders" },
   { id: "tokens", title: "Coins", blurb: "Token list, filters and launches", column: "center", size: 1, pane: "tokens" },
-  { id: "positions", title: "Your positions", blurb: "Starred coins pinned", column: "right", size: 0.55, pane: "feed" },
+  { id: "positions", title: "Your positions", blurb: "Starred coins pinned", column: "right", size: 0.55, pane: "feed", phoneFit: true },
   { id: "tape", title: "Trade tape", blurb: "Live buys and sells", column: "right", size: 1.1, pane: "feed" },
   { id: "callouts", title: "Callouts", blurb: "Top 1h movers feed", column: "right", size: 1.2, pane: "feed" },
   { id: "platforms", title: "Platform traders", blurb: "pump.fun, Axiom and Fomo top traders", column: "left", size: 1.2, pane: "traders", startHidden: true },
   { id: "calendar", title: "P&L calendar", blurb: "Paper and wallet P&L by day", column: "right", size: 1.4, pane: "feed", startHidden: true },
+  { id: "chain", title: "Chain tracker", blurb: "Whale swaps, new pools, liquidity drains", column: "right", size: 1.3, pane: "feed", startHidden: true },
 ];
 
 export type DeskLayout = {
@@ -173,6 +176,18 @@ export function columnOf(layout: DeskLayout, id: string): ColumnId | null {
 
 export function isShown(layout: DeskLayout, id: string): boolean {
   return !layout.hidden.includes(id);
+}
+
+/**
+ * Panels a phone shows on one bottom tab. Phones keep the desktop's show/hide
+ * choices (so the hidden-by-default Platform traders and P&L calendar don't
+ * crowd the Traders and Tape tabs), but a tab never goes blank: if every panel
+ * on it is hidden, all of them show.
+ */
+export function phonePanels(layout: DeskLayout, pane: MobilePane): string[] {
+  const all = DESK_PANELS.filter((panel) => panel.pane === pane).map((panel) => panel.id);
+  const shown = all.filter((id) => !layout.hidden.includes(id));
+  return shown.length > 0 ? shown : all;
 }
 
 export function visibleIn(layout: DeskLayout, column: ColumnId): string[] {

@@ -67,7 +67,8 @@ function tint(value: number, scale: number) {
 const MONTHS = Array.from({ length: 12 }, (_, month) => new Date(2026, month, 1).toLocaleString(undefined, { month: "short" }));
 
 /**
- * Realized P&L by day for the paper book and for real wallet swaps made on MemeTrack.
+ * Realized P&L by day for the paper book and for real wallet swaps (saved wallets' on-chain history
+ * plus swaps logged on this device).
  * Month view with weekly totals and a day drill-down, and a year view of all twelve months.
  */
 export function PnlCalendar({
@@ -223,8 +224,10 @@ export function PnlCalendar({
           Closed trades only.{" "}
           {prefs.source !== "paper"
             ? hasWallet
-              ? "Wallet P&L is estimated from swaps made on MemeTrack on this device, at the price when sent."
-              : "Wallet P&L shows once you buy and sell from a connected wallet on this device."
+              ? liveFills.some((fill) => "source" in fill)
+                ? "Wallet P&L comes from your saved wallets' on-chain swaps, at average cost, with SOL at that day's price."
+                : "Wallet P&L is estimated from swaps made on MemeTrack on this device. Sign in to read your wallets' full history."
+              : "Wallet P&L shows once a saved wallet has bought and sold a coin."
             : "Paper P&L comes from your paper sells."}
         </p>
         <Pills

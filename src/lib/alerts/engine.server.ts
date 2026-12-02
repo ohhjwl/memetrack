@@ -7,13 +7,17 @@
  *   - move   : a starred coin moved past the user's % in the chosen window
  *   - target : an armed price / market-cap target was crossed (fires once)
  *   - grad   : a pump.fun coin is close to finishing its bonding curve
+ *   - launch : a brand-new pool that passes the user's safety / liquidity / venue rule
+ *   - wallet : a followed wallet bought something (wallets.server.ts)
  * Every send is recorded in alert_log first, so overlapping runs never send
  * the same alert twice.
  */
 import webpush from "web-push";
 import { getSql } from "@/lib/db";
 import { loadTrending } from "@/lib/market";
+import { cleanLaunchAlertRule, launchAlertCandidate, launchAlertText, pickLaunchAlerts, type Launch, type LaunchAlertRule } from "@/lib/launches-core";
 import { GRAD_MC_SOL, WINDOW_MS, type MoveWindow, isMoveWindow } from "./shared";
+import { BOT_HELP, isGoneChatError, parseBotCommand } from "./telegram-core";
 
 type Pair = {
   chainId: string;
@@ -47,6 +51,11 @@ type PrefRow = {
   grad_on: boolean;
   grad_pct: string | number;
   grad_scope: string;
+  launch_on?: boolean;
+  launch_min_score?: string | number;
+  launch_min_liq?: string | number;
+  launch_venue?: string;
+  launch_cap?: string | number;
 };
 
 type TargetRow = {
@@ -240,7 +249,14 @@ export async function deliver(
       });
       sent += 1;
     } catch (err) {
-      console.error("[alerts] telegram failed", err);
+      const text = err instanceof Error ? err.message : String(err);
+      // Blocked bot or deleted chat: stop trying, the user can link again from Settings.
+      if (isGoneChatError(text)) {
+        await sql`update alert_prefs set tg_chat_id = null, tg_on = false where user_id = ${userId} and tg_chat_id = ${pref.tg_chat_id}`;
+        console.warn("[alerts] telegram chat gone, unlinked");
+      } else {
+        console.error("[alerts] telegram failed", text);
+      }
     }
   }
   return sent;
@@ -279,18 +295,36 @@ export async function syncTelegramLinks(): Promise<void> {
   let last = offset;
   for (const update of updates) {
     last = Math.max(last, update.update_id + 1);
-    const text = update.message?.text?.trim() ?? "";
     const chat = update.message?.chat?.id;
-    const match = /^\/start\s+([a-z0-9]{6,32})$/i.exec(text);
-    if (!match || !chat) continue;
-    const rows = await sql<{ user_id: string }>`
-      update alert_prefs set tg_chat_id = ${String(chat)}, tg_on = true, tg_code = null, updated_at = now()
-      where tg_code = ${match[1].toLowerCase()} returning user_id
-    `;
-    await telegram("sendMessage", {
-      chat_id: chat,
-      text: rows.length ? "Linked to MemeTrack. Your alerts will arrive here." : "That link code has expired. Open MemeTrack settings and tap Link Telegram again.",
-    }).catch(() => undefined);
+    const command = parseBotCommand(update.message?.text);
+    if (!command || !chat) continue;
+    const chatId = String(chat);
+    let reply = "";
+    if (command.kind === "link") {
+      const rows = await sql<{ user_id: string }>`
+        update alert_prefs set tg_chat_id = ${chatId}, tg_on = true, tg_code = null, updated_at = now()
+        where tg_code = ${command.code} returning user_id
+      `;
+      reply = rows.length
+        ? "Linked to MemeTrack. Your alerts will arrive here.\nSend /stop to pause them, /resume to turn them back on."
+        : "That link code has expired. Open MemeTrack settings and tap Link Telegram again.";
+    } else if (command.kind === "help") {
+      reply = BOT_HELP;
+    } else {
+      const linked = await sql<{ tg_on: boolean }>`select tg_on from alert_prefs where tg_chat_id = ${chatId}`;
+      if (linked.length === 0) {
+        reply = "This chat isn't linked yet. Open MemeTrack > Settings > Alerts and tap Link Telegram.";
+      } else if (command.kind === "stop") {
+        await sql`update alert_prefs set tg_on = false, updated_at = now() where tg_chat_id = ${chatId}`;
+        reply = "Alerts paused. Send /resume to turn them back on.";
+      } else if (command.kind === "resume") {
+        await sql`update alert_prefs set tg_on = true, updated_at = now() where tg_chat_id = ${chatId}`;
+        reply = "Alerts are on. Send /stop to pause them.";
+      } else {
+        reply = linked[0].tg_on ? "Alerts are on for this chat. Send /stop to pause them." : "Alerts are paused. Send /resume to turn them back on.";
+      }
+    }
+    await telegram("sendMessage", { chat_id: chat, text: reply }).catch(() => undefined);
   }
   await sql`
     insert into alert_state (key, value) values ('tg_offset', ${String(last)})
@@ -300,7 +334,7 @@ export async function syncTelegramLinks(): Promise<void> {
 
 // ---------------------------------------------------------------- the run
 
-export type RunReport = { users: number; coins: number; sent: number; wallets?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
+export type RunReport = { users: number; coins: number; sent: number; wallets?: number; launches?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
 
 /** Fill paper orders whose trigger crossed, and tell their owners (push / Telegram, if on). */
 async function runOrders(): Promise<RunReport["orders"]> {
@@ -331,6 +365,11 @@ async function runOrders(): Promise<RunReport["orders"]> {
 
 export async function runAlerts(now = Date.now()): Promise<RunReport> {
   const sql = await getSql();
+  // Settings shows this, so people can tell whether the scheduler is calling us.
+  await sql`
+    insert into alert_state (key, value) values ('last_run', ${new Date(now).toISOString()})
+    on conflict (key) do update set value = excluded.value
+  `.catch((err: unknown) => console.error("[alerts] last_run write failed", err));
   // Orders run first and on their own: they trade even for people with alerts off.
   const orders = await runOrders().catch((err) => {
     console.error("[orders] run failed", err);
@@ -340,7 +379,7 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
 
   const prefs = await sql<PrefRow>`
     select p.user_id, p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct,
-      p.move_window, p.grad_on, p.grad_pct, p.grad_scope
+      p.move_window, p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap
     from alert_prefs p left join watchlists w on w.user_id = p.user_id
     where p.push_on = true or (p.tg_on = true and p.tg_chat_id is not null)
   `;
@@ -455,11 +494,105 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
     console.error("[alerts] wallet alerts failed", err);
   }
 
+  // Brand-new launches that pass each user's rule.
+  let launches = 0;
+  try {
+    launches = await runLaunchAlerts(prefs, send, now);
+  } catch (err) {
+    console.error("[alerts] launch alerts failed", err);
+  }
+
   // Keep the log small: move keys only matter for one window, the rest for a month.
   await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
   await sql`delete from alert_log where key like 'move:%' and sent_at < now() - interval '2 days'`;
 
-  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets };
+  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches };
+}
+
+// ---------------------------------------------------------------- launches
+
+/** RugCheck lookups per run. Brand-new coins often have no report yet; they are tried again next run. */
+const RUG_PER_RUN = 12;
+const RUG_TTL_MS = 10 * 60_000;
+const rugCache = new Map<string, { at: number; score: number | null }>();
+
+async function safetyScores(addresses: string[], now: number): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>();
+  const todo: string[] = [];
+  for (const address of addresses) {
+    const hit = rugCache.get(address);
+    // A known score keeps; "no report yet" is asked again after a minute.
+    if (hit && now - hit.at < (hit.score == null ? 60_000 : RUG_TTL_MS)) out.set(address, hit.score);
+    else todo.push(address);
+  }
+  const batch = todo.slice(0, RUG_PER_RUN);
+  if (batch.length) {
+    const [{ fetchRug }, { scoreRug }] = await Promise.all([import("@/lib/market"), import("@/lib/safety")]);
+    let next = 0;
+    const worker = async () => {
+      while (next < batch.length) {
+        const address = batch[next++];
+        let score: number | null = null;
+        try {
+          score = scoreRug(await fetchRug(address)).score;
+        } catch {
+          score = null;
+        }
+        rugCache.set(address, { at: now, score });
+        out.set(address, score);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, batch.length) }, worker));
+  }
+  if (rugCache.size > 2000) {
+    for (const [key, value] of rugCache) if (now - value.at > RUG_TTL_MS) rugCache.delete(key);
+  }
+  return out;
+}
+
+async function runLaunchAlerts(
+  prefs: PrefRow[],
+  send: (pref: PrefRow, key: string, message: Message) => Promise<boolean>,
+  now: number,
+): Promise<number> {
+  const wanting = prefs
+    .filter((pref) => pref.launch_on)
+    .map((pref) => ({
+      pref,
+      rule: cleanLaunchAlertRule({ minScore: pref.launch_min_score, minLiq: pref.launch_min_liq, venue: pref.launch_venue, cap: pref.launch_cap }),
+    }));
+  if (wanting.length === 0) return 0;
+
+  const { fetchLaunches } = await import("@/lib/launches");
+  const rows: Launch[] = await fetchLaunches();
+  const fresh = rows.filter((row) => wanting.some(({ rule }) => launchAlertCandidate(row, rule, now)));
+  if (fresh.length === 0) return 0;
+
+  // Only score coins someone with a safety floor could get, newest first.
+  const needScore = fresh
+    .filter((row) => wanting.some(({ rule }) => rule.minScore > 0 && launchAlertCandidate(row, rule, now)))
+    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+    .map((row) => row.address);
+  const scores = needScore.length ? await safetyScores(needScore, now) : new Map<string, number | null>();
+  const scoreOf = (address: string) => scores.get(address) ?? null;
+
+  const sql = await getSql();
+  const counts = await sql<{ user_id: string; n: number }>`
+    select user_id, count(*)::int as n from alert_log
+    where key like 'launch:%' and sent_at > now() - interval '1 hour' and user_id = any(${wanting.map(({ pref }) => pref.user_id)})
+    group by user_id
+  `;
+  const sentByUser = new Map(counts.map((row) => [row.user_id, row.n]));
+
+  let sent = 0;
+  for (const { pref, rule } of wanting) {
+    const picks = pickLaunchAlerts(fresh, rule as LaunchAlertRule, scoreOf, sentByUser.get(pref.user_id) ?? 0, now);
+    for (const row of picks) {
+      const text = launchAlertText(row, scores.get(row.address) ?? null, now);
+      if (await send(pref, `launch:${row.address}`, { ...text, tokenId: row.id })) sent += 1;
+    }
+  }
+  return sent;
 }
 
 function windowLabel(window: MoveWindow) {

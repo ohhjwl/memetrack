@@ -319,3 +319,84 @@ export function liqLabel(usd: number) {
   if (usd <= 0) return "Any";
   return `$${usd >= 1000 ? `${usd / 1000}k` : usd}`;
 }
+
+/* ---------- launch alerts (push / Telegram, sent by the server) ---------- */
+
+/** A launch is only announced while it is this new, so a late or missed run never sends stale coins. */
+export const LAUNCH_ALERT_FRESH_MIN = 15;
+export const LAUNCH_ALERT_CAPS = [3, 10, 30] as const;
+
+export type LaunchAlertRule = {
+  /** 0 = any. Otherwise the coin needs a known safety score at or above this. */
+  minScore: number;
+  minLiq: number;
+  venue: LaunchVenue;
+  /** Most launch alerts per rolling hour. */
+  cap: number;
+};
+
+export const DEFAULT_LAUNCH_ALERT: LaunchAlertRule = { minScore: 60, minLiq: 5_000, venue: "all", cap: 10 };
+
+export function cleanLaunchAlertRule(raw: unknown): LaunchAlertRule {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = <T extends number>(steps: readonly T[], v: unknown, fallback: T): T => {
+    const n = Number(v);
+    return (steps as readonly number[]).includes(n) ? (n as T) : fallback;
+  };
+  return {
+    minScore: pick(SCORE_STEPS, value.minScore, 60),
+    minLiq: pick(LIQ_STEPS, value.minLiq, 5_000),
+    venue: value.venue === "pump" || value.venue === "dex" ? value.venue : "all",
+    cap: pick(LAUNCH_ALERT_CAPS, value.cap, 10),
+  };
+}
+
+/** Fresh enough to announce and passing liquidity and venue. The score is checked separately. */
+export function launchAlertCandidate(row: Pick<Launch, "liquidity" | "created" | "dex">, rule: LaunchAlertRule, now = Date.now()) {
+  return passesBasic(row, { minScore: rule.minScore, minLiq: rule.minLiq, maxAge: LAUNCH_ALERT_FRESH_MIN, venue: rule.venue }, now);
+}
+
+/**
+ * Launches to announce to one user, newest first, at most what the hourly cap leaves.
+ * `scoreOf` gives the safety score, or null while RugCheck has no report yet (the coin waits for a later run).
+ * `sentLastHour` is how many launch alerts the user already got in the past hour.
+ */
+export function pickLaunchAlerts<T extends Pick<Launch, "address" | "liquidity" | "created" | "dex">>(
+  rows: T[],
+  rule: LaunchAlertRule,
+  scoreOf: (address: string) => number | null,
+  sentLastHour: number,
+  now = Date.now(),
+): T[] {
+  const room = Math.max(0, rule.cap - sentLastHour);
+  if (room === 0) return [];
+  return rows
+    .filter((row) => launchAlertCandidate(row, rule, now))
+    .filter((row) => {
+      if (rule.minScore <= 0) return true;
+      const score = scoreOf(row.address);
+      return score != null && score >= rule.minScore;
+    })
+    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+    .slice(0, room);
+}
+
+function usdShort(n: number) {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${Math.round(n)}`;
+}
+
+/** Title and body of a launch alert. */
+export function launchAlertText(
+  row: Pick<Launch, "symbol" | "name" | "dex" | "marketCap" | "liquidity" | "created">,
+  score: number | null,
+  now = Date.now(),
+) {
+  const bits = [`MC ${usdShort(row.marketCap)}`, `Liq ${usdShort(row.liquidity)}`];
+  if (score != null) bits.push(`Safety ${Math.round(score)}`);
+  bits.push(`${ageShort(row.created, now)} old`);
+  const name = row.name && row.name !== row.symbol ? ` (${row.name})` : "";
+  return { title: `New launch: ${row.symbol}${name} on ${dexLabel(row.dex)}`, body: bits.join(" · ") };
+}

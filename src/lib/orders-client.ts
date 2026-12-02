@@ -138,6 +138,8 @@ export type WalletStop = {
   createdAt: number;
   state: "armed" | "fired";
   firedAt?: number;
+  /** Fires when the price rises to the trigger (a desk-watched take profit, used by wallet copies). */
+  above?: boolean;
 };
 
 const STOPS = "mt-wallet-stops";

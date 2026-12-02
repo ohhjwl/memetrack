@@ -7,6 +7,8 @@ import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import type { LiveFill } from "@/lib/live-fills";
+import { WalletHistoryCard } from "@/components/wallet-history-card";
+import type { WalletHistory } from "@/lib/use-wallet-history";
 import { cn, money, pnl, price } from "@/lib/utils";
 import { distancePct, orderLabel, type PaperOrder } from "@/lib/orders-core";
 
@@ -22,6 +24,8 @@ export function PaperDesk({
   wallet,
   orders,
   liveFills,
+  walletHistory,
+  walletNames = [],
 }: {
   book: Book;
   tokens: Token[];
@@ -39,8 +43,11 @@ export function PaperDesk({
     onCancelAll: () => void;
     onQuick: (tokenId: string, kind: "tp" | "sl", pct: number) => void;
   };
-  /** Real wallet swaps made on MemeTrack from this device, for the wallet side of the P&L calendar. */
+  /** Real wallet swaps: the saved wallets' on-chain history plus swaps logged on this device. */
   liveFills?: LiveFill[];
+  /** On-chain history read of the saved wallets. */
+  walletHistory?: WalletHistory;
+  walletNames?: { address: string; label: string }[];
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const mark = (tokenId: string) =>
@@ -113,6 +120,7 @@ export function PaperDesk({
             </div>
           )}
         </section>
+        <WalletHistoryCard history={walletHistory} wallets={walletNames} fills={liveFills ?? []} />
         <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <section className="rounded-2xl border border-line bg-panel">
           <div className="flex items-center justify-between px-3 py-2">

@@ -3,10 +3,11 @@
  *
  * Two sources feed the calendar:
  * - paper: every paper sell already carries its realized P&L.
- * - wallet: real swaps made from MemeTrack on this device (live-fills). A sell's P&L is estimated
- *   against the running average cost of earlier buys of the same coin from the same wallet, at
- *   the DexScreener price seen when each swap was sent. Sells of coins bought elsewhere have no
- *   known cost, so only the part covered by known buys counts.
+ * - wallet: real swaps. Saved wallets' full on-chain history (wallet-history-core, exact amounts,
+ *   SOL at that day's price) plus swaps logged on this device (live-fills, price when sent). A
+ *   sell's P&L is measured against the running average cost of earlier buys of the same coin from
+ *   the same wallet. Coins with no known buy (transfers in) have no cost, so only the part covered
+ *   by known buys counts.
  *
  * Days are local calendar days, keyed "YYYY-MM-DD".
  */
