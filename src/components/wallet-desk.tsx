@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import type { Book, CopyFilter } from "@/lib/paper";
+import type { Book } from "@/lib/paper";
 import type { WalletEvent } from "@/lib/wallets";
 import { lookupWallet, moreWalletTrades } from "@/lib/wallet-tracker";
 import { getAlertSetup } from "@/lib/alerts/api";
@@ -33,8 +33,8 @@ export function WalletDesk({
   onFollow,
   onUnfollow,
   onRule,
-  onToggleCopy,
-  onFilter,
+  copying,
+  onCopyTrade,
   onPick,
   onSettings,
 }: {
@@ -49,8 +49,9 @@ export function WalletDesk({
   onFollow: (address: string, label: string) => void;
   onUnfollow: (address: string) => void;
   onRule: (address: string, patch: Partial<Omit<FollowedWallet, "address">>) => void;
-  onToggleCopy: (address: string) => void;
-  onFilter: (address: string, patch: Partial<CopyFilter>) => void;
+  /** Wallets with a copy-trading rule. */
+  copying: string[];
+  onCopyTrade: (address: string, label: string) => void;
   onPick: (coin: WalletCoin) => void;
   onSettings: () => void;
 }) {
@@ -270,6 +271,16 @@ export function WalletDesk({
                   </button>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => onCopyTrade(active, followed?.label ?? "")}
+                className={cn(
+                  "h-9 rounded-full px-4 text-sm font-semibold",
+                  copying.includes(active) ? "border border-hot/50 text-hot hover:bg-hot/10" : "border border-line text-fg hover:bg-raise",
+                )}
+              >
+                {copying.includes(active) ? "Copying" : "Copy trade"}
+              </button>
               {followed ? (
                 <button
                   type="button"
@@ -307,10 +318,6 @@ export function WalletDesk({
                 rule={rule}
                 onRule={(patch) => onRule(active, patch)}
                 onSettings={onSettings}
-                copy={followed.copy}
-                filter={followed.filter}
-                onToggleCopy={() => onToggleCopy(active)}
-                onFilter={(patch) => onFilter(active, patch)}
               />
             ) : null}
 
@@ -435,10 +442,6 @@ function FollowSettings({
   rule,
   onRule,
   onSettings,
-  copy,
-  filter,
-  onToggleCopy,
-  onFilter,
 }: {
   label: string;
   signedIn: boolean;
@@ -446,13 +449,8 @@ function FollowSettings({
   rule?: FollowedWallet;
   onRule: (patch: Partial<Omit<FollowedWallet, "address">>) => void;
   onSettings: () => void;
-  copy: boolean;
-  filter: CopyFilter;
-  onToggleCopy: () => void;
-  onFilter: (patch: Partial<CopyFilter>) => void;
 }) {
   const [name, setName] = useState(label);
-  const [copyOpen, setCopyOpen] = useState(copy);
   const alertBuys = rule?.alertBuys ?? true;
   const minUsd = rule?.minUsd ?? 0;
 
@@ -522,48 +520,6 @@ function FollowSettings({
         )}
       </Note>
 
-      <div className="rounded-xl border border-line/60 bg-raise">
-        <button
-          type="button"
-          aria-expanded={copyOpen}
-          onClick={() => setCopyOpen(!copyOpen)}
-          className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
-        >
-          <span>
-            <span className="block text-sm font-semibold">Paper copy trading</span>
-            <span className="block text-xs text-faint">{copy ? "On. New buys become paper trades." : "Off. Turn on to mirror its buys with paper money."}</span>
-          </span>
-          <span aria-hidden className={cn("text-faint transition-transform", copyOpen && "rotate-180")}>
-            ▾
-          </span>
-        </button>
-        {copyOpen ? (
-          <div className="border-t border-line/60 px-3.5 py-3">
-            <div className="flex items-center justify-between gap-3">
-              <span id="copy-label" className="text-sm">
-                Copy buys into paper
-              </span>
-              <Toggle on={copy} labelledBy="copy-label" onClick={onToggleCopy} />
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Field label="Min MC $" value={filter.minMcap} onChange={(value) => onFilter({ minMcap: value })} />
-              <Field label="Min liquidity $" value={filter.minLiq} onChange={(value) => onFilter({ minLiq: value })} />
-              <Field label="Max age (h)" value={filter.maxAgeH} onChange={(value) => onFilter({ maxAgeH: value })} />
-              <Field label="Size $" value={filter.size} onChange={(value) => onFilter({ size: value })} />
-            </div>
-            <label className="mt-2 block text-xs text-faint">
-              Skip these coins
-              <input
-                value={filter.blacklist}
-                onChange={(event) => onFilter({ blacklist: event.target.value })}
-                placeholder="symbol or mint, comma separated"
-                className="mt-1 h-9 w-full rounded-xl border border-line bg-panel px-3 text-sm text-fg outline-none placeholder:text-faint"
-              />
-            </label>
-            <p className="mt-2 text-xs text-faint">Blank means no limit. Size blank uses your paper copy size from Portfolio.</p>
-          </div>
-        ) : null}
-      </div>
     </div>
   );
 }
@@ -650,23 +606,6 @@ function Toggle({ on, disabled, labelledBy, onClick }: { on: boolean; disabled?:
     >
       {on ? "On" : "Off"}
     </button>
-  );
-}
-
-function Field({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
-  return (
-    <label className="text-xs text-faint">
-      {label}
-      <input
-        type="number"
-        inputMode="decimal"
-        min={0}
-        value={value || ""}
-        placeholder="—"
-        onChange={(event) => onChange(Math.max(0, Number(event.target.value) || 0))}
-        className="mt-1 h-9 w-full rounded-xl border border-line bg-panel px-3 text-sm text-fg outline-none placeholder:text-faint"
-      />
-    </label>
   );
 }
 

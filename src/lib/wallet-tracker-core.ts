@@ -127,6 +127,13 @@ export function tokenDeltas(tx: ParsedTx, owner: string) {
   return map;
 }
 
+/** What `owner` holds of `mint` after the transaction (copy trading reads a sell's share from it). */
+export function postAmount(tx: ParsedTx, owner: string, mint: string) {
+  let total = 0;
+  for (const row of tx.meta?.postTokenBalances ?? []) if (row.owner === owner && row.mint === mint) total += amount(row);
+  return total;
+}
+
 /** Change in the owner's native SOL, with the network fee added back when the owner paid it. */
 export function solDelta(tx: ParsedTx, owner: string) {
   const keys = tx.transaction?.message?.accountKeys ?? [];
@@ -165,10 +172,10 @@ export function parseSwap(tx: ParsedTx | null | undefined, owner: string, signat
   const time = (tx.blockTime ?? Math.floor(now / 1000)) * 1000;
 
   if (up.length && (paidSol || paidStable || down.length)) {
-    return { id: signature, time, side: "buy" as const, mint: up[0][0], qty: up[0][1], sol: paidSol, stable: paidStable };
+    return { id: signature, time, side: "buy" as const, mint: up[0][0], qty: up[0][1], sol: paidSol, stable: paidStable, left: postAmount(tx, owner, up[0][0]) };
   }
   if (down.length && (gotSol || gotStable)) {
-    return { id: signature, time, side: "sell" as const, mint: down[0][0], qty: -down[0][1], sol: gotSol, stable: gotStable };
+    return { id: signature, time, side: "sell" as const, mint: down[0][0], qty: -down[0][1], sol: gotSol, stable: gotStable, left: postAmount(tx, owner, down[0][0]) };
   }
   return null;
 }
