@@ -351,13 +351,14 @@ export function TraderPanel({
                         onClick={() => pick(item.id)}
                         onKeyDown={(event) => onTabKey(event, index)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium",
+                          // Phones: four equal tabs that always fit, so none hides off the edge.
+                          "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium sm:flex-none sm:shrink-0 sm:px-4",
                           selected ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
                         )}
                       >
                         {item.label}
                         {item.count ? (
-                          <span className={cn("rounded-full px-1.5 text-xs tabular-nums", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
+                          <span className={cn("hidden rounded-full px-1.5 text-xs tabular-nums min-[420px]:inline", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
                         ) : null}
                       </button>
                     );

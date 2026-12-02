@@ -63,6 +63,7 @@ import { MAX_FOLLOWS, cleanLabel, isWalletAddress, type FollowedWallet } from "@
 import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
+import { QuickBuy } from "@/components/quick-buy";
 import { InstallBanner } from "@/components/install-app";
 import { useBackClose } from "@/lib/back-close";
 import { Link } from "@tanstack/react-router";
@@ -280,6 +281,8 @@ export function Discover() {
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
   const [trader, setTrader] = useState<string | null>(null);
+  const [quickBuyOpen, setQuickBuyOpen] = useState(false);
+  const [moreFilters, setMoreFilters] = useState(false);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
   const legalRef = useRef<HTMLDivElement>(null);
   useModal(legalRef, legal !== null, () => setLegal(null));
@@ -368,6 +371,7 @@ export function Discover() {
   useBackClose(view !== "discover", () => setView("discover"));
   useBackClose(Boolean(selected), () => setSelected(null));
   useBackClose(Boolean(trader), () => setTrader(null));
+  useBackClose(quickBuyOpen, () => setQuickBuyOpen(false));
   const bookRef = useRef(book);
   const tokensRef = useRef(tokens);
   bookRef.current = book;
@@ -1220,17 +1224,19 @@ export function Discover() {
     return tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   }
 
-  function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet") {
+  function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet"): boolean {
     if (!paperOn) {
       toast("Turn on paper trade in Settings");
-      return;
+      return false;
     }
     const result = paperBuy(bookRef.current, token, usd, source);
-    if (result.error) toast(result.error);
-    else {
-      persistBook(result.book);
-      pushNote(`Paper bought $${usd} of ${token.symbol}`, "Filled on the paper book. Tap to open the coin.", token.id);
+    if (result.error) {
+      toast(result.error);
+      return false;
     }
+    persistBook(result.book);
+    pushNote(`Paper bought $${usd} of ${token.symbol}`, "Filled on the paper book. Tap to open the coin.", token.id);
+    return true;
   }
 
   function tradeSell(tokenId: string, fraction: number) {
@@ -1850,6 +1856,20 @@ export function Discover() {
                 <option value="liq">Liquidity</option>
                 <option value="age">Age</option>
               </select>
+              {/* Phones: chain, market cap range and saved views fold behind one button so the list gets the screen. */}
+              <button
+                type="button"
+                onClick={() => setMoreFilters((open) => !open)}
+                aria-expanded={moreFilters}
+                aria-controls="coin-more-filters"
+                className={cn(
+                  "h-7 rounded-full border px-2.5 text-xs font-medium sm:hidden",
+                  moreFilters || chain !== "all" || mcMin || mcMax ? "border-hot/60 text-fg" : "border-line text-muted",
+                )}
+              >
+                Filters{[chain !== "all", Boolean(mcMin), Boolean(mcMax)].filter(Boolean).length ? ` · ${[chain !== "all", Boolean(mcMin), Boolean(mcMax)].filter(Boolean).length}` : ""}
+              </button>
+              <div id="coin-more-filters" className={cn("items-center gap-1.5 max-sm:basis-full sm:contents", moreFilters ? "flex" : "hidden sm:contents")}>
               <select
                 value={chain}
                 onChange={(event) => setChain(event.target.value)}
@@ -1880,8 +1900,9 @@ export function Discover() {
                 inputMode="decimal"
                 className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
               />
+              </div>
             </div>
-            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
+            <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden", !moreFilters && "max-sm:hidden")}>
               <input
                 value={viewName}
                 onChange={(event) => setViewName(event.target.value)}
@@ -2472,6 +2493,10 @@ export function Discover() {
       <BottomNav
         active={view === "paper" ? "portfolio" : view === "discover" ? pane : null}
         onPick={(tab: BottomTab) => {
+          if (tab === "buy") {
+            setQuickBuyOpen(true);
+            return;
+          }
           if (tab === "portfolio") {
             setView("paper");
             return;
@@ -2481,6 +2506,40 @@ export function Discover() {
         }}
       />
       <InstallBanner />
+      <QuickBuy
+        open={quickBuyOpen}
+        tokens={tokens}
+        lots={book.lots}
+        paperOn={paperOn}
+        cash={book.cash}
+        usdSizes={quickUsd}
+        wallet={{
+          connected: Boolean(walletAddr),
+          sol: walletAddr ? solBal : null,
+          busy: swapBusy,
+          onConnect: () => {
+            const found = availableWallets();
+            if (found.length === 0) {
+              toast("Install Phantom, Solflare, or Backpack, then open Wallets.");
+              return;
+            }
+            if (found.length > 1) {
+              setQuickBuyOpen(false);
+              toast("Open Wallets in the header and pick one.");
+              return;
+            }
+            void connectAndSave(found[0].id, found[0].name).catch(() => toast("Wallet connection was cancelled."));
+          },
+        }}
+        onClose={() => setQuickBuyOpen(false)}
+        onPaperBuy={(token, usd) => tradeBuy(token, usd, "quick")}
+        onPaperSell={tradeSell}
+        onWalletBuy={(token, sol) => void tradeLiveSol(token, sol)}
+        onChart={(token) => {
+          setQuickBuyOpen(false);
+          setSelected(token);
+        }}
+      />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
 
       {selected ? (

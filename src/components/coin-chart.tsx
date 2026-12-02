@@ -383,7 +383,9 @@ export function CoinChart({
           vertLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
           horzLine: { color: fade(palette.fg, 0.35), style: lib.LineStyle.Dashed, labelBackgroundColor: palette.chip, width: 1 },
         },
-        handleScroll: true,
+        // Touch: a vertical swipe over the chart scrolls the coin screen (to the ticket)
+        // instead of being swallowed by the chart. Sideways drags still pan candles.
+        handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
         handleScale: true,
       });
       if (dead) {
