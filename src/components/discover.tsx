@@ -37,6 +37,8 @@ import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { SettingsPage } from "@/components/settings-page";
 import { useModal } from "@/lib/a11y";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
+import { useWalletHistory } from "@/lib/use-wallet-history";
+import { mergeWalletFills } from "@/lib/wallet-history-core";
 import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
@@ -318,10 +320,10 @@ export function Discover() {
   const [solBal, setSolBal] = useState(0);
   const [solOk, setSolOk] = useState(true);
   const [solPx, setSolPx] = useState(0);
-  const [liveFills, setLiveFills] = useState<LiveFill[]>([]);
+  const [deviceFills, setDeviceFills] = useState<LiveFill[]>([]);
   useEffect(() => {
-    setLiveFills(readLiveFills());
-    return onLiveFills(() => setLiveFills(readLiveFills()));
+    setDeviceFills(readLiveFills());
+    return onLiveFills(() => setDeviceFills(readLiveFills()));
   }, []);
   const [seedSol, setSeedSol] = useState<number | null>(null);
   const [holding, setHolding] = useState(0);
@@ -332,6 +334,19 @@ export function Discover() {
   const leaders = useLeaderboard(me != null);
   const saved = useSavedWallets(me?.userId ?? null);
   const wallets = saved.wallets;
+  // Full on-chain swap history of the account's wallets, merged with swaps logged on this device.
+  const walletHistory = useWalletHistory(
+    wallets.map((row) => row.address),
+    me != null && saved.sync === "account",
+  );
+  const readWallets = useMemo(
+    () => Object.values(walletHistory.status).filter((row) => row.done).map((row) => row.address).sort().join(","),
+    [walletHistory.status],
+  );
+  const liveFills = useMemo<LiveFill[]>(
+    () => mergeWalletFills(deviceFills, walletHistory.fills, new Set(readWallets ? readWallets.split(",") : [])),
+    [deviceFills, walletHistory.fills, readWallets],
+  );
   const contest = useContest(me != null);
   const contestRefresh = contest.refresh;
   const leadersRefresh = leaders.refresh;
@@ -1591,7 +1606,9 @@ export function Discover() {
     if (walletAddr && holding > 0) {
       const mine = liveFills.filter((fill) => fill.tokenId === selId && fill.wallet === walletAddr);
       const avg = averageEntry(mine);
-      if (avg) rows.push({ source: "wallet", entry: avg.entry, qty: holding, cost: avg.entry * holding, approx: true });
+      // Exact when every fill came from the chain; device-logged fills use the price when sent.
+      const approx = mine.some((fill) => !("source" in fill));
+      if (avg) rows.push({ source: "wallet", entry: avg.entry, qty: holding, cost: avg.entry * holding, approx });
     }
     return rows;
   }, [selId, book.lots, liveFills, walletAddr, holding, paperOn]);
@@ -2363,6 +2380,8 @@ export function Discover() {
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
           liveFills={liveFills}
+          walletHistory={walletHistory}
+          walletNames={wallets}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
