@@ -255,7 +255,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       const base = defaultLayout();
       return {
         ...base,
-        hidden: ["hot", "traders", "callouts"],
+        hidden: [...base.hidden, "hot", "traders", "callouts"],
         widths: { left: DEFAULT_WIDTHS.left, right: 340 },
         sizes: { ...base.sizes, positions: 0.8, tape: 1.6 },
       };
@@ -270,7 +270,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       return {
         ...base,
         columns: { left: ["hot", "callouts", "traders"], center: ["tokens"], right: ["positions", "tape"] },
-        hidden: ["traders"],
+        hidden: [...base.hidden, "traders"],
         widths: { left: 300, right: 280 },
         sizes: { ...base.sizes, hot: 1, callouts: 1.4, positions: 0.6, tape: 1.6 },
       };

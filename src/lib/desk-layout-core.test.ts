@@ -27,7 +27,7 @@ test("default layout puts every panel in its home column once", () => {
   const layout = defaultLayout();
   assert.deepEqual(allIds(layout), DESK_PANELS.map((p) => p.id).sort());
   assert.deepEqual(layout.columns.center, ["tokens"]);
-  assert.equal(layout.hidden.length, 0);
+  assert.deepEqual(layout.hidden, DESK_PANELS.filter((p) => p.startHidden).map((p) => p.id));
 });
 
 test("normalize handles junk", () => {
@@ -46,7 +46,7 @@ test("normalize drops unknown and duplicate ids and clamps numbers", () => {
   assert.deepEqual(layout.columns.left.slice(0, 1), ["tokens"]);
   assert.equal(layout.columns.left.filter((id) => id === "tokens").length, 1);
   assert.deepEqual(allIds(layout), DESK_PANELS.map((p) => p.id).sort());
-  assert.deepEqual(layout.hidden, ["hot"]);
+  assert.deepEqual(layout.hidden, ["hot", ...DESK_PANELS.filter((p) => p.startHidden).map((p) => p.id)]);
   assert.equal(layout.widths.left, WIDTH_MIN);
   assert.equal(layout.widths.right, WIDTH_MAX);
   assert.equal(layout.sizes.tokens, 6);
@@ -73,14 +73,14 @@ test("show, hide, move and nudge", () => {
   layout = setShown(layout, "hot", true);
   assert.deepEqual(visibleIn(layout, "left"), ["hot", "traders"]);
   layout = movePanel(layout, "callouts", "left", 0);
-  assert.deepEqual(layout.columns.left, ["callouts", "hot", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["callouts", "hot", "traders"]);
   assert.ok(!layout.columns.right.includes("callouts"));
   layout = nudgePanel(layout, "callouts", 1);
-  assert.deepEqual(layout.columns.left, ["hot", "callouts", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["hot", "callouts", "traders"]);
   // Nudge skips hidden panels.
   layout = setShown(layout, "callouts", false);
   layout = nudgePanel(layout, "traders", -1);
-  assert.deepEqual(layout.columns.left, ["traders", "callouts", "hot"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["traders", "callouts", "hot"]);
   assert.equal(nudgePanel(layout, "traders", -1), layout);
 });
 

@@ -1,5 +1,6 @@
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import {
+  CalendarDays,
   ChevronDown,
   ChevronUp,
   Flame,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   Star,
   Trophy,
+  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -50,6 +52,8 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
   positions: Star,
   tape: Radio,
   callouts: Megaphone,
+  platforms: Users,
+  calendar: CalendarDays,
 };
 
 function iconOf(id: string): LucideIcon {
