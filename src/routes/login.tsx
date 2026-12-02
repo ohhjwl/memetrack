@@ -3,7 +3,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { authClient, signOut } from "@/lib/auth/client";
 import { InstagramSupport } from "@/components/ig-support";
-import { LogoMark } from "@/components/logo";
+import { Wordmark } from "@/components/landing";
+import { Check } from "lucide-react";
 import { LegalLinks } from "@/components/legal";
 import { PENDING_REF_KEY, lookupInvite } from "@/lib/referrals";
 import { cleanRefCode } from "@/lib/referrals-core";
@@ -104,18 +105,41 @@ function Login() {
   }
 
   return (
-    <main className="landing grid min-h-dvh place-items-center px-4 py-10">
-      <div className="landing-stars" />
-      <div className="landing-glow" />
+    <main className="landing grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="landing-glow" aria-hidden="true" />
+      <div className="landing-grain" aria-hidden="true" />
       <InstagramSupport open={igOpen} onDismiss={dismissIg} onFollow={followIg} />
-      <div className="relative z-10 w-full max-w-[25rem]">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
-          <LogoMark size={24} className="shrink-0" />
-          MemeTrack
+      <aside className="relative z-10 hidden flex-col justify-between border-r border-[var(--land-line)] p-12 lg:flex">
+        <Link to="/" className="inline-flex" aria-label="MemeTrack home">
+          <Wordmark />
         </Link>
-        <div className="landing-card mt-8 p-6 sm:p-8">
-        <h1 className="font-display text-[2.25rem] font-normal leading-tight tracking-[-0.02em]">{creating ? "Create an account" : "Welcome back"}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-white/60">
+        <div>
+          <p className="font-display text-6xl font-extrabold leading-[0.95] tracking-[-0.045em]">
+            Buy and sell
+            <br />
+            <span className="lime-text">without leaving.</span>
+          </p>
+          <ul className="mt-10 space-y-3 text-[var(--land-muted)]">
+            {["A free $10,000 paper book", "Rug check on every coin", "Solana swaps through Jupiter. You sign every one."].map((line) => (
+              <li key={line} className="flex items-center gap-3">
+                <span className="grid size-6 place-items-center rounded-full bg-[#c8f169]/15 text-[#c8f169]" aria-hidden>
+                  <Check className="size-3.5" />
+                </span>
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="text-xs text-[var(--land-faint)]">Non-custodial. MemeTrack never holds your keys.</p>
+      </aside>
+      <div className="relative z-10 grid place-items-center px-4 py-10">
+      <div className="w-full max-w-[25rem]">
+        <Link to="/" className="inline-flex lg:hidden" aria-label="MemeTrack home">
+          <Wordmark />
+        </Link>
+        <div className="landing-card mt-8 p-6 sm:p-8 lg:mt-0">
+        <h1 className="font-display text-[2.25rem] font-bold leading-tight tracking-[-0.035em]">{creating ? "Create an account" : "Welcome back"}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
           Paper, the rug check, and the tape are waiting.
         </p>
         <form onSubmit={submit} className="mt-7 space-y-2.5">
@@ -125,16 +149,16 @@ function Login() {
           <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email" autoComplete="email" className="landing-input" />
           <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" required minLength={8} placeholder="Password (8+)" autoComplete={creating ? "new-password" : "current-password"} className="landing-input" />
           {inviter && creating && !note ? (
-            <p className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/80">
+            <p className="rounded-xl bg-[#c8f169]/10 px-3 py-2 text-sm text-white/85">
               Invited by <span className="font-semibold text-white">{inviter}</span>. Make your account to join them.
             </p>
           ) : null}
-          {note ? <p className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/80">{note}</p> : null}
-          {error ? <p className="rounded-xl bg-red-400/10 px-3 py-2 text-sm text-red-300">{error}</p> : null}
+          {note ? <p className="rounded-xl bg-[#3ee08f]/10 px-3 py-2 text-sm text-[#9cf0c4]">{note}</p> : null}
+          {error ? <p className="rounded-xl bg-[#ff5470]/10 px-3 py-2 text-sm text-[#ffa3b2]">{error}</p> : null}
           <button type="submit" disabled={busy} className="landing-cta !mt-4 w-full disabled:opacity-40">
             {busy ? "Working…" : creating ? "Create account" : "Log in"}
           </button>
-          <p className="pt-1 text-center text-xs leading-relaxed text-white/45">
+          <p className="pt-1 text-center text-xs leading-relaxed text-[var(--land-faint)]">
             {creating ? "By creating an account you" : "By logging in you"} agree to the{" "}
             <Link to="/terms" className="underline hover:text-white">
               Terms
@@ -158,13 +182,14 @@ function Login() {
             setNote("");
             sessionStorage.removeItem("mt-just-created");
           }}
-          className="mt-4 w-full text-center text-sm text-white/60 hover:text-white"
+          className="mt-4 w-full text-center text-sm text-[var(--land-muted)] hover:text-white"
         >
           {creating ? "Already have an account? Log in" : "Need an account? Create one"}
         </button>
         </div>
-        <p className="mt-6 text-center text-xs text-white/40">Non-custodial. MemeTrack never holds your keys.</p>
+        <p className="mt-6 text-center text-xs text-[var(--land-faint)] lg:hidden">Non-custodial. MemeTrack never holds your keys.</p>
         <LegalLinks tone="dark" className="mt-3 justify-center" />
+      </div>
       </div>
     </main>
   );

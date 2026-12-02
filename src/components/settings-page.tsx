@@ -133,7 +133,7 @@ export function SettingsPage(props: SettingsProps) {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
         <div className="flex items-center justify-between gap-3">
-          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[2rem] font-normal leading-tight tracking-tight outline-none">
+          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] outline-none">
             Settings
           </h1>
           <button
@@ -172,7 +172,7 @@ export function SettingsPage(props: SettingsProps) {
                   onKeyDown={(event) => onTabKey(event, index)}
                   className={cn(
                     "flex min-h-10 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-left text-sm font-medium md:min-h-12 md:rounded-xl md:px-3",
-                    selected ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                    selected ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
                   )}
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
@@ -233,7 +233,7 @@ function Card({ title, note, children, action, className }: { title: string; not
   return (
     <section className={cn("rounded-2xl border border-line bg-panel p-5", className)}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-[1.5rem] font-normal leading-tight tracking-tight">{title}</h3>
+        <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">{title}</h3>
         {action}
       </div>
       {note ? <p className="mt-1 text-sm text-muted">{note}</p> : null}

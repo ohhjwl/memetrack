@@ -227,7 +227,7 @@ export function TradeTicket({
           aria-pressed={quickOn}
           title="Size chips trade immediately"
           onClick={() => setQuick(!quickOn)}
-          className={cn("h-11 rounded-xl border px-3 text-xs font-semibold", quickOn ? "border-up bg-up text-bg" : "border-line bg-raise text-muted hover:text-fg")}
+          className={cn("h-11 rounded-xl border px-3 text-xs font-semibold", quickOn ? "border-up/40 bg-up/15 text-up" : "border-line bg-raise text-muted hover:text-fg")}
         >
           Quick
         </button>
@@ -244,10 +244,10 @@ export function TradeTicket({
 
       {token.chain === "solana" ? (
         <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-line p-1">
-          <button type="button" aria-pressed={fill === "wallet"} onClick={() => setFill("wallet")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "wallet" ? "bg-pay text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
+          <button type="button" aria-pressed={fill === "wallet"} onClick={() => setFill("wallet")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "wallet" ? "bg-pay/15 text-pay ring-1 ring-inset ring-pay/40" : "text-muted hover:bg-raise hover:text-fg")}>
             Wallet
           </button>
-          <button type="button" aria-pressed={fill === "paper"} onClick={() => setFill("paper")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "paper" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}>
+          <button type="button" aria-pressed={fill === "paper"} onClick={() => setFill("paper")} className={cn("h-8 rounded-lg text-xs font-semibold", fill === "paper" ? "bg-fg/10 text-fg ring-1 ring-inset ring-fg/30" : "text-muted hover:bg-raise hover:text-fg")}>
             Paper
           </button>
         </div>

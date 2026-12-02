@@ -45,7 +45,7 @@ import { mirrorTarget, useCoinDeepLink } from "@/lib/alerts/client";
 import { useWatchlistSync } from "@/lib/watchlist-sync";
 import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
-import { applyTheme, DEFAULT_THEME, THEME_FIELDS, type Theme } from "@/lib/themes";
+import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
 import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
 import { availableWallets, cancelTriggerOrder, confirmSignature, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, reconnectTrusted, setPriorityLamports, setSlippageBps, SOL_MINT, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
@@ -125,6 +125,12 @@ function readTheme(): Theme {
   try {
     const parsed = JSON.parse(localStorage.getItem("mt-theme") || "null") as Partial<Theme> | null;
     if (!parsed || typeof parsed !== "object") return DEFAULT_THEME;
+    // The desk used to save the old grey default on every visit. Move those devices to the new
+    // Ink default once; anyone who picks Grey again in Settings > Display keeps it.
+    if (localStorage.getItem(THEME_VERSION_KEY) !== "ink") {
+      localStorage.setItem(THEME_VERSION_KEY, "ink");
+      if (sameTheme(parsed, CLASSIC_GREY)) return DEFAULT_THEME;
+    }
     const next = { ...DEFAULT_THEME };
     for (const field of THEME_FIELDS) {
       const value = parsed[field.key];
@@ -194,11 +200,25 @@ function dollarMove(token: Token, windowKey: WindowKey) {
   return token.marketCap - token.marketCap / (1 + change);
 }
 
+function hueOf(text: string) {
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) % 360;
+  return hash;
+}
+
+function tint(text: string) {
+  const hue = hueOf(text);
+  return {
+    backgroundImage: `linear-gradient(135deg, hsl(${hue} 70% 60% / 0.34), hsl(${(hue + 50) % 360} 60% 50% / 0.16))`,
+  };
+}
+
 function Mark({ token, className }: { token: Pick<Token, "symbol" | "image">; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (!token.image || failed) {
     return (
       <span
+        style={tint(token.symbol || "?")}
         className={cn(
           "grid shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold text-fg ring-1 ring-inset ring-fg/10",
           className,
@@ -221,7 +241,7 @@ function Mark({ token, className }: { token: Pick<Token, "symbol" | "image">; cl
 function Face({ name }: { name: string }) {
   const letter = name.replace(/^Sample\s+/i, "").slice(0, 1).toUpperCase();
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold ring-1 ring-inset ring-fg/10">
+    <span style={tint(name)} className="grid size-8 shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold ring-1 ring-inset ring-fg/10">
       {letter}
     </span>
   );
@@ -1659,7 +1679,7 @@ export function Discover() {
     return (
       <div className="grid h-dvh place-items-center bg-bg px-6 text-center text-fg">
         <div className="max-w-sm">
-          <h1 className="font-display text-3xl font-normal tracking-tight">This account is suspended</h1>
+          <h1 className="font-display text-3xl font-bold tracking-[-0.03em]">This account is suspended</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             An admin turned off this profile. The terminal and profile edits stay closed until that changes.
           </p>
@@ -1692,10 +1712,10 @@ export function Discover() {
           <span
             className={cn(
               "hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium lg:inline-flex",
-              swapBusy ? "bg-chip text-fg" : "bg-raise text-faint",
+              swapBusy ? "bg-hot/15 text-hot" : "bg-raise text-faint",
             )}
           >
-            <span className={cn("size-1.5 rounded-full", swapBusy ? "animate-pulse bg-up" : "bg-up")} />
+            <span className={cn("size-1.5 rounded-full", swapBusy ? "animate-pulse bg-hot" : "bg-up")} />
             {swapBusy ? "Sending…" : "Desk"}
           </span>
         </div>
@@ -1727,7 +1747,7 @@ export function Discover() {
             aria-keyshortcuts="P"
             className={cn(
               "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
-              view === "paper" ? "bg-fg text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
+              view === "paper" ? "bg-hot text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
             {paperOn ? `Book ${pnl(paperStats.equity - START_CASH)}` : "Portfolio"}
@@ -1739,7 +1759,7 @@ export function Discover() {
             aria-pressed={view === "wallets"}
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-              view === "wallets" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
+              view === "wallets" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
             <Wallet className="size-4 md:hidden" aria-hidden />
@@ -1753,7 +1773,7 @@ export function Discover() {
               aria-pressed={view === "contest"}
               className={cn(
                 "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-                view === "contest" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                view === "contest" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
               )}
             >
               <Medal className="size-4 md:hidden" aria-hidden />
@@ -1769,7 +1789,7 @@ export function Discover() {
               aria-pressed={view === "admin"}
               className={cn(
                 "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-                view === "admin" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                view === "admin" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
               )}
             >
               <ShieldCheck className="size-4 md:hidden" aria-hidden />
@@ -1795,7 +1815,7 @@ export function Discover() {
             aria-label="Settings"
             aria-pressed={view === "settings"}
             onClick={() => setView(view === "settings" ? "discover" : "settings")}
-            className={cn("tap grid size-8 shrink-0 place-items-center rounded-full", view === "settings" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("tap grid size-8 shrink-0 place-items-center rounded-full", view === "settings" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             <Settings aria-hidden className="size-4" />
           </button>
@@ -1806,8 +1826,8 @@ export function Discover() {
       </header>
 
       {recap.length ? (
-        <div className="flex items-center gap-3 border-b border-line bg-raise px-4 py-2 text-xs">
-          <span className="shrink-0 text-muted">While you were away</span>
+        <div className="flex items-center gap-3 border-b border-line bg-hot/10 px-4 py-2 text-xs">
+          <span className="shrink-0 font-semibold text-hot">While you were away</span>
           <span className="min-w-0 flex-1 truncate">{recap.join(" · ")}</span>
           <button type="button" className="rounded-full px-2 py-0.5 text-faint hover:bg-raise hover:text-fg" onClick={() => setRecap([])}>
             Dismiss
@@ -2064,7 +2084,7 @@ export function Discover() {
                 aria-pressed={filter === item.id}
                 className={cn(
                   "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
-                  filter === item.id ? "bg-fg text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
+                  filter === item.id ? "bg-hot text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
                 )}
               >
                 {item.label}
@@ -2170,7 +2190,7 @@ export function Discover() {
               ) : (
                 perps.map((row) => (
                   <div key={row.symbol} className="flex items-center gap-3 border-b border-line/50 px-3 py-3">
-                    <span className="grid size-8 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
+                    <span style={tint(row.symbol)} className="grid size-8 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold">{row.symbol}</span>
                       <span className="block text-xs text-faint">{row.name}</span>
@@ -2231,7 +2251,7 @@ export function Discover() {
                           event.stopPropagation();
                           toggleWatch(token);
                         }}
-                        className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-up", starred && "text-up")}
+                        className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
                       >
                         <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
                       </button>
@@ -2240,7 +2260,7 @@ export function Discover() {
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
                           {hot ? (
-                            <span className="shrink-0 rounded bg-hot/15 px-1 text-[0.625rem] font-bold uppercase tracking-wide text-hot">Hot</span>
+                            <span className="shrink-0 rounded-full bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide text-hot">Hot</span>
                           ) : null}
                           <SafetyBadge token={token} />
                         </span>
@@ -2548,7 +2568,7 @@ export function Discover() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 id="legal-title" className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
+              <h2 id="legal-title" className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
               <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={() => setLegal(null)}>
                 Close
               </button>
@@ -2763,7 +2783,7 @@ function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="mx-auto flex max-w-3xl flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Perpetuals</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Perpetuals</h2>
           <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
             Back
           </button>
@@ -2784,7 +2804,7 @@ function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
 function PerpRow({ row }: { row: Perp }) {
   return (
     <div className="flex items-center gap-3 border-t border-line px-3 py-3">
-      <span className="grid size-9 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
+      <span style={tint(row.symbol)} className="grid size-9 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold">{row.symbol}</span>
         <span className="block truncate text-xs text-faint">{row.name}</span>

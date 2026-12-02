@@ -122,7 +122,7 @@ function ShareSheet({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.5rem] font-normal leading-tight tracking-tight">Share your results</h2>
+            <h2 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">Share your results</h2>
             <p className="mt-0.5 text-xs text-faint">From the leaderboard ledger: server prices, all-time paper P&amp;L.</p>
           </div>
           <button type="button" onClick={onClose} className="h-8 shrink-0 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg">

@@ -1,6 +1,6 @@
 // MemeTrack service worker: app shell + offline page + web push alerts.
 // Bump VERSION when the precache list changes; old caches are removed on activate.
-const VERSION = "mt-v3";
+const VERSION = "mt-v4";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const OFFLINE_URL = "/offline.html";

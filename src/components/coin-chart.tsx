@@ -334,17 +334,17 @@ export function CoinChart({
 
     void import("lightweight-charts").then((lib) => {
       if (dead || !host.current) return;
-      const bg = cssColor("--color-bg", "#2a2d33");
-      const fg = cssColor("--color-fg", "#f4f5f7");
+      const bg = cssColor("--color-bg", "#0a0b0e");
+      const fg = cssColor("--color-fg", "#f3f5f7");
       const light = luminance(bg) > 150;
       const palette: Palette = {
-        up: cssColor("--color-up", "#3ddc84"),
-        down: cssColor("--color-down", "#ff5d73"),
+        up: cssColor("--color-up", "#3ee08f"),
+        down: cssColor("--color-down", "#ff5470"),
         fg,
-        faint: cssColor("--color-faint", "#9aa0aa"),
-        hot: cssColor("--color-hot", "#f0b429"),
+        faint: cssColor("--color-faint", "#858d9b"),
+        hot: cssColor("--color-hot", "#c8f169"),
         pay: cssColor("--color-pay", "#7dd3a8"),
-        chip: cssColor("--color-chip", "#4a505a"),
+        chip: cssColor("--color-chip", "#1f232b"),
         well: chartWell(bg),
         grid: light ? "rgba(15, 23, 42, 0.07)" : "rgba(244, 245, 247, 0.06)",
       };
@@ -646,7 +646,7 @@ export function CoinChart({
                   onClick={() => setFrame(item.id)}
                   className={cn(
                     "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium tabular-nums",
-                    frame === item.id ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg",
+                    frame === item.id ? "bg-hot text-bg" : "text-faint hover:bg-raise hover:text-fg",
                   )}
                 >
                   {item.label}

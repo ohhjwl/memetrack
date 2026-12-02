@@ -2,14 +2,14 @@ import satori from "satori";
 import inter500 from "@/assets/fonts/inter-latin-500-normal.woff?inline";
 import inter600 from "@/assets/fonts/inter-latin-600-normal.woff?inline";
 import inter700 from "@/assets/fonts/inter-latin-700-normal.woff?inline";
-import newsreader500 from "@/assets/fonts/newsreader-latin-500-normal.woff?inline";
+import bricolage700 from "@/assets/fonts/bricolage-grotesque-latin-700-normal.woff?inline";
 import { DEFAULT_THEME } from "@/lib/themes";
 import { ordinalRank, signedPct, signedUsd, type ShareStats } from "@/lib/share-card-core";
 
 /**
  * Server-rendered 1200x630 PNG of a trader's paper results, for X/Telegram link
- * previews and the "Download image" button. Uses the site's original colours
- * and the Rising M mark.
+ * previews and the "Download image" button. Uses the site's default (Ink & Lime)
+ * colours and the Rising M mark.
  */
 
 export const SHARE_IMAGE_WIDTH = 1200;
@@ -33,7 +33,7 @@ function loadFonts() {
     { name: "Inter", data: fontData(inter500), weight: 500, style: "normal" },
     { name: "Inter", data: fontData(inter600), weight: 600, style: "normal" },
     { name: "Inter", data: fontData(inter700), weight: 700, style: "normal" },
-    { name: "Newsreader", data: fontData(newsreader500), weight: 500, style: "normal" },
+    { name: "Bricolage Grotesque", data: fontData(bricolage700), weight: 700, style: "normal" },
   ];
   return fonts;
 }
@@ -111,7 +111,7 @@ function CardTree({ stats }: { stats: ShareStats }) {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 22 }}>
-          <div style={{ fontFamily: "Newsreader", fontSize: 44, fontWeight: 500, color: T.fg, letterSpacing: -0.5 }}>{name}</div>
+          <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 44, fontWeight: 700, color: T.fg, letterSpacing: -1.2 }}>{name}</div>
           <div style={{ display: "flex", alignItems: "flex-end", marginTop: 2 }}>
             <div style={{ fontSize: 104, fontWeight: 700, color: tone, letterSpacing: -4, lineHeight: 1 }}>{signedPct(stats.returnPct)}</div>
             <div style={{ display: "flex", flexDirection: "column", marginLeft: 26, marginBottom: 12 }}>
@@ -161,7 +161,7 @@ function PrivateTree() {
       }}
     >
       <img src={LOGO} width={120} height={120} style={{ borderRadius: 28 }} />
-      <div style={{ fontFamily: "Newsreader", fontSize: 64, fontWeight: 500, marginTop: 30 }}>MemeTrack</div>
+      <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 64, fontWeight: 700, letterSpacing: -2, marginTop: 30 }}>MemeTrack</div>
       <div style={{ fontSize: 28, fontWeight: 500, color: T.muted, marginTop: 8 }}>Track memecoins. Paper trade. Climb the board.</div>
     </div>
   );

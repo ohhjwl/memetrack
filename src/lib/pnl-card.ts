@@ -17,7 +17,7 @@ export function downloadPnlCard(input: {
   canvas.height = 675;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const bg = cssColor("--color-bg", "#07070a");
+  const bg = cssColor("--color-bg", "#0a0b0e");
   const panel = cssColor("--color-panel", "#101014");
   const fg = cssColor("--color-fg", "#f4f4f6");
   const muted = cssColor("--color-muted", "#9a9aa6");

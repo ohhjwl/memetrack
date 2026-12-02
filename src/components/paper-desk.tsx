@@ -58,7 +58,7 @@ export function PaperDesk({
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Portfolio</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Portfolio</h2>
             <p className="text-sm text-muted">Paper book plus the connected wallet. Paper fills are not real orders.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -277,7 +277,7 @@ export function PaperDesk({
                       key={sl}
                       type="button"
                       onClick={() => onStops(lot.tokenId, lot.tpPct, lot.slPct === sl ? null : sl)}
-                      className={cn("h-8 rounded-full px-2.5 text-xs font-medium", lot.slPct === sl ? "bg-down text-bg" : "border border-line text-muted hover:text-fg")}
+                      className={cn("h-8 rounded-full px-2.5 text-xs font-medium", lot.slPct === sl ? "bg-down text-white" : "border border-line text-muted hover:text-fg")}
                     >
                       SL -{sl}%
                     </button>

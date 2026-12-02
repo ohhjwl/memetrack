@@ -123,7 +123,7 @@ export function AlertsCard() {
   if (failed) {
     return (
       <section className="rounded-2xl border border-line bg-panel p-5">
-        <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Phone and Telegram alerts</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
         <p className="mt-1 text-sm text-muted">Couldn't load alert settings. Sign in, then reopen Settings.</p>
       </section>
     );
@@ -131,7 +131,7 @@ export function AlertsCard() {
   if (!setup) {
     return (
       <section className="rounded-2xl border border-line bg-panel p-5">
-        <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Phone and Telegram alerts</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
         <p className="mt-1 text-sm text-muted">Loading…</p>
       </section>
     );
@@ -151,7 +151,7 @@ export function AlertsCard() {
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-5">
-      <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Phone and Telegram alerts</h2>
+      <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
       <p className="mt-1 text-sm text-muted">Sent from our server, so they reach you when the app is closed. Saved to your account.</p>
 
       <Row title="Push on this device" note={pushNote}>

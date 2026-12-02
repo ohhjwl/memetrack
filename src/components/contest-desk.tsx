@@ -152,7 +152,7 @@ export function ContestDesk({
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-normal leading-tight tracking-tight">Weekly contest</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Weekly contest</h2>
             <p className="text-sm text-muted">
               Everyone starts the week with ${CONTEST_START_CASH.toLocaleString()} of contest cash. Best paper P&amp;L by Sunday night
               (UTC) wins free plan days.
