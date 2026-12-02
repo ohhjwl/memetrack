@@ -6,6 +6,7 @@ import { startPwa } from "@/lib/pwa";
 import { APPLE_SPLASH } from "@/lib/pwa-splash";
 import appCss from "../styles.css?url";
 import { A11Y_BOOT_SCRIPT } from "@/lib/a11y";
+import { Analytics } from "@vercel/analytics/react";
 
 const APP_NAME = "MemeTrack";
 
@@ -58,6 +59,7 @@ export const Route = createRootRoute({
           mobileOffset={{ top: "max(12px, env(safe-area-inset-top))" }}
           toastOptions={{ style: { borderRadius: "14px" } }}
         />
+        <Analytics />
         <Scripts />
       </body>
     </html>
