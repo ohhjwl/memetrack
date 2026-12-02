@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Fill } from "@/lib/paper";
 import type { LiveFill } from "@/lib/live-fills";
 import { cn, money, pnl } from "@/lib/utils";
@@ -70,7 +70,17 @@ const MONTHS = Array.from({ length: 12 }, (_, month) => new Date(2026, month, 1)
  * Realized P&L by day for the paper book and for real wallet swaps made on MemeTrack.
  * Month view with weekly totals and a day drill-down, and a year view of all twelve months.
  */
-export function PnlCalendar({ fills, liveFills = [] }: { fills: Fill[]; liveFills?: LiveFill[] }) {
+export function PnlCalendar({
+  fills,
+  liveFills = [],
+  bare = false,
+}: {
+  fills: Fill[];
+  liveFills?: LiveFill[];
+  /** Inside a desk panel: no card border of its own. */
+  bare?: boolean;
+}) {
+  const titleId = useId();
   const [prefs, setPrefs] = useState<Prefs>({ source: "all", weekStart: 0 });
   useEffect(() => setPrefs(readPrefs()), []);
   const update = (next: Partial<Prefs>) =>
@@ -124,9 +134,9 @@ export function PnlCalendar({ fills, liveFills = [] }: { fills: Fill[]; liveFill
   const pickedDay = picked ? days.get(picked) ?? null : null;
 
   return (
-    <section className="rounded-2xl border border-line bg-panel p-3 sm:p-4" aria-labelledby="pnl-cal-title">
+    <section className={bare ? "p-3" : "rounded-2xl border border-line bg-panel p-3 sm:p-4"} aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="pnl-cal-title" className="text-sm font-semibold tracking-tight">
+        <h3 id={titleId} className="text-sm font-semibold tracking-tight">
           P&amp;L calendar
         </h3>
         <div className="flex flex-wrap items-center gap-2">

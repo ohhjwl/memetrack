@@ -40,6 +40,8 @@ import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
+import { PlatformPanel } from "@/components/platform-board";
+import { PnlCalendar } from "@/components/pnl-calendar";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
@@ -1793,6 +1795,10 @@ export function Discover() {
               onFollowOnly={() => setFollowOnly((on) => !on)}
               onOpen={setTrader}
               onFollow={(id) => setFollowed((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+              onWallet={(address) => {
+                setWalletOpen(address);
+                setView("wallets");
+              }}
             />
           </>
         );
@@ -2072,6 +2078,21 @@ export function Discover() {
               setPane("tokens");
             }}
           />
+        );
+      case "platforms":
+        return (
+          <PlatformPanel
+            onWallet={(address) => {
+              setWalletOpen(address);
+              setView("wallets");
+            }}
+          />
+        );
+      case "calendar":
+        return (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <PnlCalendar fills={book.fills} liveFills={liveFills} bare />
+          </div>
         );
       default:
         return null;

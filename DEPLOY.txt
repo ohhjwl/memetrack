@@ -93,6 +93,10 @@ Optional extras:
                             JUPITER_API_KEY is set, then lite-api.jup.ag,
                             then api.jup.ag)
   XAI_API_KEY               turns on "mentions on X" on the coin page  Sensitive
+  SOLANA_TRACKER_API_KEY    turns on the Axiom tab of the Traders board.
+                            Free key at solanatracker.io (data API)    Sensitive
+  COPYTOP_API_KEY           optional, raises copy.top limits for the
+                            pump.fun and Fomo tabs (they work without it) Sensitive
 
 VITE_ keys are baked in at build time, so change them only with a redeploy.
 
