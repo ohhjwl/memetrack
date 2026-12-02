@@ -209,7 +209,7 @@ function FilterBar({ filters, setFilters, compact }: { filters: ChainFilters; se
         ))}
       </div>
       <label className="flex shrink-0 items-center gap-1 text-[0.6875rem] text-faint">
-        <span className={compact ? "sr-only" : ""}>Min size</span>
+        <span className={compact ? "sr-only" : "sr-only sm:not-sr-only"}>Min size</span>
         <select
           value={filters.minUsd}
           onChange={(e) => setFilters({ minUsd: Number(e.target.value) })}
