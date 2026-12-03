@@ -132,6 +132,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function LaunchFeed({
+  header,
   active,
   onPick,
   paperOn,
@@ -141,6 +142,8 @@ export function LaunchFeed({
   onPaperBuy,
   onWalletBuy,
 }: {
+  /** Shown above the feed (the auto-buy strip). */
+  header?: React.ReactNode;
   active: boolean;
   onPick: (token: Token) => void;
   paperOn: boolean;
@@ -195,6 +198,7 @@ export function LaunchFeed({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {header}
       {/* Status + quick buy */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <span className="flex items-center gap-1.5 text-xs font-semibold">
