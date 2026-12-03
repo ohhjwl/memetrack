@@ -70,18 +70,19 @@ test("a new panel in the catalog slots into its home column of an old saved layo
 
 test("show, hide, move and nudge", () => {
   let layout = setShown(defaultLayout(), "hot", false);
-  assert.deepEqual(visibleIn(layout, "left"), ["traders"]);
+  assert.deepEqual(visibleIn(layout, "left"), ["narratives", "traders"]);
   layout = setShown(layout, "hot", true);
-  assert.deepEqual(visibleIn(layout, "left"), ["hot", "traders"]);
+  assert.deepEqual(visibleIn(layout, "left"), ["hot", "narratives", "traders"]);
   layout = movePanel(layout, "callouts", "left", 0);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["callouts", "hot", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["callouts", "hot", "narratives", "traders"]);
   assert.ok(!layout.columns.right.includes("callouts"));
   layout = nudgePanel(layout, "callouts", 1);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["hot", "callouts", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["hot", "callouts", "narratives", "traders"]);
   // Nudge skips hidden panels.
   layout = setShown(layout, "callouts", false);
+  layout = setShown(layout, "narratives", false);
   layout = nudgePanel(layout, "traders", -1);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["traders", "callouts", "hot"]);
+  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["traders", "callouts", "narratives", "hot"]);
   assert.equal(nudgePanel(layout, "traders", -1), layout);
 });
 
@@ -107,7 +108,7 @@ test("fluid column falls back when the middle is empty", () => {
   assert.equal(fluidColumn(layout), "right");
   for (const id of ["positions", "tape", "callouts"]) layout = setShown(layout, id, false);
   assert.equal(fluidColumn(layout), "left");
-  for (const id of ["hot", "traders"]) layout = setShown(layout, id, false);
+  for (const id of ["hot", "narratives", "traders"]) layout = setShown(layout, id, false);
   assert.equal(fluidColumn(layout), null);
 });
 

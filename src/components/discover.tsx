@@ -35,6 +35,7 @@ import { PulseBoard } from "@/components/pulse-board";
 import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
+import { NarrativesPanel } from "@/components/narratives-panel";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
 import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
@@ -2538,6 +2539,16 @@ export function Discover() {
       case "callouts":
         return (
           <CalloutsFeed
+            tokens={tokens}
+            onPick={(token) => {
+              setSelected(token);
+              setPane("tokens");
+            }}
+          />
+        );
+      case "narratives":
+        return (
+          <NarrativesPanel
             tokens={tokens}
             onPick={(token) => {
               setSelected(token);

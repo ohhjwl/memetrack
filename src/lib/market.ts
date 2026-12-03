@@ -199,6 +199,16 @@ export async function searchTokens(query: string): Promise<Token[]> {
     .slice(0, 8);
 }
 
+/** Every coin a DexScreener search returns (up to ~30 pairs), best pair per coin, on the desk's chains. */
+export async function searchAllTokens(query: string, init?: RequestInit): Promise<Token[]> {
+  const res = await fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(query)}`, init);
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  const data = (await res.json()) as { pairs?: DexPair[] };
+  return bestByToken((data.pairs ?? []).filter((pair) => CHAINS.includes(pair.chainId as (typeof CHAINS)[number])))
+    .map((pair) => toToken(pair))
+    .filter((token): token is Token => token !== null);
+}
+
 /** One pair, fresh from DexScreener. Used by the open chart to keep price and market cap live. */
 export async function loadPairLive(chain: string, pair: string): Promise<Token | null> {
   if (!chain || !pair) return null;
