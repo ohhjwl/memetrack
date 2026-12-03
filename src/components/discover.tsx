@@ -52,6 +52,9 @@ import { PnlCalendar } from "@/components/pnl-calendar";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import { CopyDesk, CopyPrompts, CopyRuleEditor, type CopySource } from "@/components/copy-desk";
 import { useCopyTrading } from "@/lib/copy-trade-client";
+import { SniperBar, SniperManager, SnipePrompts } from "@/components/sniper-desk";
+import { useSniper } from "@/lib/sniper-client";
+import { snipeExits, type SnipeBuy } from "@/lib/sniper-core";
 import { defaultRule, exitPrices, type CopyRule, type CopyTrade } from "@/lib/copy-trade-core";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
@@ -372,6 +375,9 @@ export function Discover() {
   const copyTrading = useCopyTrading(stored && me != null, (trade) => applyCopyFill(trade));
   const [copyEdit, setCopyEdit] = useState<{ source: CopySource; rule?: CopyRule } | null>(null);
   const [copyBusy, setCopyBusy] = useState<string | null>(null);
+  const sniper = useSniper(stored && me != null, (buy) => applySnipeFill(buy));
+  const [sniperOpen, setSniperOpen] = useState(false);
+  const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
   const signedInRef = useRef(false);
   signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -1513,6 +1519,83 @@ export function Discover() {
     }
   }
 
+  /** Mirror a paper snipe the server filled into this device's paper book, under the same fill id. */
+  function applySnipeFill(buy: SnipeBuy): boolean {
+    if (!stored) return false;
+    const id = `snipe:${buy.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = buy.fillPrice ?? 0;
+    if (!(px > 0)) return true;
+    const token = asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: px, liquidity: buy.liquidity, marketCap: buy.marketCap });
+    const known = tokensRef.current.find((item) => item.id === buy.tokenId);
+    const bought = paperBuy(current, { ...(known ?? token), price: px }, buy.usd, "snipe", { id, time: buy.createdAt || Date.now() });
+    if (bought.error) {
+      pushNote(`Sniped ${buy.symbol} on your account`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, buy.tokenId);
+      return true;
+    }
+    persistBook(bought.book);
+    pushNote(`Sniped ${buy.symbol}`, `Paper buy of ${money(buy.usd)} at ${price(px)}${buy.score != null ? ` · safety ${buy.score}` : ""}`, buy.tokenId);
+    toast(`Sniped ${buy.symbol}`, { description: `${money(buy.usd)} on paper` });
+    return true;
+  }
+
+  /** Approve a wallet snipe: the connected wallet signs a normal Jupiter buy (with the platform fee). */
+  async function approveSnipe(buy: SnipeBuy) {
+    if (!walletAddr) {
+      toast("Connect a wallet to approve snipes", { description: "Use the wallet button at the top." });
+      return;
+    }
+    if (buy.expiresAt && buy.expiresAt < Date.now()) {
+      toast("That snipe expired");
+      return;
+    }
+    setSnipeBusy(buy.id);
+    try {
+      const rule = sniper.rules.find((item) => item.id === buy.ruleId);
+      const px = (await mintPrices([buy.address])).get(buy.address) ?? 0;
+      const base =
+        tokensRef.current.find((item) => item.id === buy.tokenId) ??
+        asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: px, liquidity: buy.liquidity, marketCap: buy.marketCap });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+      const result = await jupiterBuySol(buy.address, buy.sol, walletAddr);
+      if (!result.ok) {
+        await sniper.answer(buy.id, { answer: "failed", reason: result.reason }).catch(() => undefined);
+        toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Snipe didn't go through: ${result.reason}`);
+        return;
+      }
+      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature);
+      await sniper.answer(buy.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
+      // The sniper's exits, watched by this desk like any wallet stop loss.
+      if (rule && token.price > 0) {
+        const { stop, take } = snipeExits(rule, token.price);
+        const make = (trigger: number, above: boolean): WalletStop => ({
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          wallet: walletAddr,
+          tokenId: buy.tokenId,
+          mint: buy.address,
+          symbol: buy.symbol,
+          triggerPrice: trigger,
+          metric: "price",
+          target: trigger,
+          fraction: 1,
+          createdAt: Date.now(),
+          state: "armed",
+          above,
+        });
+        const made: WalletStop[] = [];
+        if (stop > 0) made.push(make(stop, false));
+        if (take > 0) made.push(make(take, true));
+        if (made.length) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+      }
+      sentToast("Snipe buy", result.signature, () => void refreshWallet());
+      await refreshWallet();
+    } finally {
+      setSnipeBusy(null);
+    }
+  }
+
   async function placePaperOrder(token: Token, input: PaperOrderInput) {
     if (!me) return { ok: false as const, reason: "Sign in to place paper orders" };
     const result = await paperOrders.place({
@@ -2317,6 +2400,7 @@ export function Discover() {
                 )
               ) : filter === "launches" ? (
                 <LaunchFeed
+                  header={<SniperBar sniper={sniper} signedIn={me != null} onOpen={() => setSniperOpen(true)} />}
                   active={view === "discover"}
                   onPick={setSelected}
                   paperOn={paperOn}
@@ -3102,6 +3186,30 @@ export function Discover() {
         onApprove={(trade) => void approveCopy(trade)}
         onSkip={(trade) => void copyTrading.answer(trade.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
       />
+
+      <SnipePrompts
+        pending={sniper.pending}
+        rules={sniper.rules}
+        busyId={snipeBusy}
+        walletConnected={walletAddr != null}
+        offset={Math.min(3, copyTrading.pending.length)}
+        onApprove={(buy) => void approveSnipe(buy)}
+        onSkip={(buy) => void sniper.answer(buy.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
+
+      {sniperOpen ? (
+        <SniperManager
+          sniper={sniper}
+          signedIn={me != null}
+          walletConnected={walletAddr != null}
+          onOpenCoin={(buy) => {
+            setSniperOpen(false);
+            const known = tokensRef.current.find((item) => item.id === buy.tokenId);
+            setSelected(known ?? asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: buy.fillPrice ?? 0, liquidity: buy.liquidity, marketCap: buy.marketCap }));
+          }}
+          onClose={() => setSniperOpen(false)}
+        />
+      ) : null}
 
       {inboxOpen ? (
         <section id="inbox" aria-label="Notifications" className="shadow-pop fixed right-3 top-16 z-50 w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden rounded-2xl border border-line bg-panel">

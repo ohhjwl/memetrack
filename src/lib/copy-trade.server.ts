@@ -545,8 +545,16 @@ async function copyBuy(
   });
 }
 
-/** The rule's stop loss / take profit, on the copied amount only, as a paper order bracket (group = copy id). */
-async function placeExits(sql: Sql, userId: string, rule: CopyRule, trade: SourceTrade, copyId: string, price: number, qty: number) {
+/** The rule's stop loss / take profit, on the copied amount only, as a paper order bracket (group = copy id). Also used by the launch sniper. */
+export async function placeExits(
+  sql: Sql,
+  userId: string,
+  rule: Pick<CopyRule, "stopLossPct" | "takeProfitPct">,
+  trade: Pick<SourceTrade, "tokenId" | "chain" | "address" | "symbol">,
+  copyId: string,
+  price: number,
+  qty: number,
+) {
   const { stop, take } = exitPrices(rule, price);
   if (!(qty > 0) || (!stop && !take)) return;
   const expires = new Date(Date.now() + EXIT_DAYS * 86_400_000);

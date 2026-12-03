@@ -214,7 +214,7 @@ export function fillsToSync(prev: BookLike, next: BookLike): SyncFill[] {
   return out;
 }
 
-const SOURCES = new Set(["quick", "copy", "wallet", "tp", "sl", "limit"]);
+const SOURCES = new Set(["quick", "copy", "wallet", "tp", "sl", "limit", "snipe"]);
 
 /** Server-side validation of what the browser sent. Anything odd is dropped. */
 export function cleanSyncFills(input: unknown): SyncFill[] {

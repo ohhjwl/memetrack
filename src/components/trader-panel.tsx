@@ -16,7 +16,7 @@ type Tab = "overview" | "positions" | "trades" | "coins";
 type Range = 7 | 30 | 84;
 
 const TAB_KEY = "mt-profile-tab";
-const SOURCE_LABEL: Record<string, string> = { tp: "Take profit", sl: "Stop loss", limit: "Limit", copy: "Copy", wallet: "Wallet" };
+const SOURCE_LABEL: Record<string, string> = { tp: "Take profit", sl: "Stop loss", limit: "Limit", copy: "Copy", wallet: "Wallet", snipe: "Sniper" };
 
 function ago(time: number) {
   const mins = Math.max(1, Math.round((Date.now() - time) / 60_000));

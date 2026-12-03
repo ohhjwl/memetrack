@@ -224,7 +224,7 @@ export function CopyRuleEditor({
   );
 }
 
-function NumField({ label, hint, value, step, onChange }: { label: string; hint?: string; value: number; step: number; onChange: (value: number) => void }) {
+export function NumField({ label, hint, value, step, onChange }: { label: string; hint?: string; value: number; step: number; onChange: (value: number) => void }) {
   const [text, setText] = useState(String(value));
   useEffect(() => {
     if (Number(text) !== value) setText(String(value));
@@ -252,7 +252,7 @@ function NumField({ label, hint, value, step, onChange }: { label: string; hint?
   );
 }
 
-function ToggleRow({ title, note, on, onChange }: { title: string; note: string; on: boolean; onChange: (on: boolean) => void }) {
+export function ToggleRow({ title, note, on, onChange }: { title: string; note: string; on: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-3">
