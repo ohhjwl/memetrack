@@ -18,6 +18,7 @@ import {
   type TraderCard,
 } from "@/lib/leaderboard-core";
 import { emptyShare, tradePct, type ShareStats } from "@/lib/share-card-core";
+import { upstreamFetch } from "@/lib/upstream";
 
 /**
  * Server-side paper ledger. The browser keeps its own book for the UI; this one
@@ -75,8 +76,8 @@ export async function livePrices(tokenIds: string[], maxAgeMs = MARK_TTL_MS): Pr
       calls.push(
         (async () => {
           try {
-            const res = await fetch(`https://api.dexscreener.com/tokens/v1/${chain}/${slice.join(",")}`, {
-              signal: AbortSignal.timeout(6000),
+            const res = await upstreamFetch(`https://api.dexscreener.com/tokens/v1/${chain}/${slice.join(",")}`, {
+              timeoutMs: 6000,
             });
             if (!res.ok) return;
             const pairs = (await res.json()) as PairLike[];

@@ -1,3 +1,5 @@
+import { upstreamFetch } from "@/lib/upstream";
+
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
 export type Token = {
@@ -135,7 +137,7 @@ function bestByToken(pairs: DexPair[]) {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await upstreamFetch(url, { timeoutMs: 8000 });
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return (await res.json()) as T;
 }
@@ -298,7 +300,7 @@ const EMPTY_RUG: RugReport = {
 
 /** Fetches the RugCheck report. Throws RugFetchError so callers can back off on 429. */
 export async function fetchRug(address: string): Promise<RugReport> {
-  const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`);
+  const res = await upstreamFetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`, { timeoutMs: 8000 });
   if (!res.ok) throw new RugFetchError(res.status);
   return parseRug((await res.json()) as RugRaw);
 }

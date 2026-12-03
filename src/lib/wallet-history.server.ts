@@ -6,6 +6,7 @@
  */
 import { getSql } from "@/lib/db";
 import { rpc } from "@/lib/payments/solana.server";
+import { upstreamFetch } from "@/lib/upstream";
 import { parseSwap, type ParsedTx, type RawSwap } from "./wallet-tracker-core";
 import { coinMeta, signatures, solUsd } from "./wallet-tracker.server";
 import {
@@ -223,7 +224,7 @@ type KrakenBody = { error?: string[]; result?: Record<string, unknown> };
 /** Daily SOL/USD for the last ~720 days from Kraken (day average price). */
 async function fromKraken() {
   const out = new Map<string, number>();
-  const res = await fetch("https://api.kraken.com/0/public/OHLC?pair=SOLUSD&interval=1440");
+  const res = await upstreamFetch("https://api.kraken.com/0/public/OHLC?pair=SOLUSD&interval=1440");
   if (!res.ok) return out;
   const body = (await res.json()) as KrakenBody;
   for (const [key, rows] of Object.entries(body.result ?? {})) {
@@ -245,7 +246,7 @@ async function fromCoinbase(from: number, to: number) {
   for (let start = from; start < to; start += 300 * 86_400_000) {
     const end = Math.min(to, start + 299 * 86_400_000);
     const url = `https://api.exchange.coinbase.com/products/SOL-USD/candles?granularity=86400&start=${new Date(start).toISOString()}&end=${new Date(end).toISOString()}`;
-    const res = await fetch(url, { headers: { "user-agent": "memetrack" } }).catch(() => null);
+    const res = await upstreamFetch(url, { headers: { "user-agent": "memetrack" } }).catch(() => null);
     if (!res?.ok) continue;
     const rows = (await res.json().catch(() => [])) as number[][];
     for (const row of Array.isArray(rows) ? rows : []) {

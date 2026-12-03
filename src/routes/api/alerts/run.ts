@@ -36,9 +36,17 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[copy] run failed", err);
     }
+    // Status page history: one probe round per run (cached 30 s), saved as a 5-minute sample.
+    let status: unknown = null;
+    try {
+      const { statusReport } = await import("@/lib/status.server");
+      status = (await statusReport()).overall;
+    } catch (err) {
+      console.error("[status] check failed", err);
+    }
     // One line per run, so Vercel logs show the scheduler is calling us.
     console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-    return Response.json({ ok: true, ...report, contests, copy });
+    return Response.json({ ok: true, ...report, contests, copy, status });
   } catch (err) {
     console.error("[alerts] run failed", err);
     return Response.json({ ok: false, error: "run failed" }, { status: 500 });
