@@ -23,6 +23,8 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as SIdTradeRouteImport } from './routes/s/$id_.$trade'
+import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -94,6 +96,17 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SIdTradeRoute = SIdTradeRouteImport.update({
+  id: '/s/$id_/$trade',
+  path: '/s/$id/$trade',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShareImageTradeIdTradeRoute =
+  ApiShareImageTradeIdTradeRouteImport.update({
+    id: '/api/share-image/trade/$id/$trade',
+    path: '/api/share-image/trade/$id/$trade',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -110,6 +123,8 @@ export interface FileRoutesByFullPath {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/s/$id/$trade': typeof SIdTradeRoute
+  '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -126,6 +141,8 @@ export interface FileRoutesByTo {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/s/$id/$trade': typeof SIdTradeRoute
+  '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -143,6 +160,8 @@ export interface FileRoutesById {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/s/$id_/$trade': typeof SIdTradeRoute
+  '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -161,6 +180,8 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/s/$id/$trade'
+    | '/api/share-image/trade/$id/$trade'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -177,6 +198,8 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/s/$id/$trade'
+    | '/api/share-image/trade/$id/$trade'
   id:
     | '__root__'
     | '/'
@@ -193,6 +216,8 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/s/$id_/$trade'
+    | '/api/share-image/trade/$id/$trade'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -210,6 +235,8 @@ export interface RootRouteChildren {
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  SIdTradeRoute: typeof SIdTradeRoute
+  ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -312,6 +339,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/$id_/$trade': {
+      id: '/s/$id_/$trade'
+      path: '/s/$id/$trade'
+      fullPath: '/s/$id/$trade'
+      preLoaderRoute: typeof SIdTradeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/share-image/trade/$id/$trade': {
+      id: '/api/share-image/trade/$id/$trade'
+      path: '/api/share-image/trade/$id/$trade'
+      fullPath: '/api/share-image/trade/$id/$trade'
+      preLoaderRoute: typeof ApiShareImageTradeIdTradeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -330,6 +371,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  SIdTradeRoute: SIdTradeRoute,
+  ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

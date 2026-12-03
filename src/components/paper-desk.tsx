@@ -4,7 +4,7 @@ import type { Book } from "@/lib/paper";
 import { START_CASH, summarize } from "@/lib/paper";
 import type { Token } from "@/lib/market";
 import { downloadPnlCard } from "@/lib/pnl-card";
-import { ShareResultsButton } from "@/components/share-card";
+import { ShareCardButton, ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
@@ -158,9 +158,9 @@ export function PaperDesk({
                     ) : null}
                   </span>
                   <span className={cn("text-sm font-semibold tabular-nums", open >= 0 ? "text-up" : "text-down")}>{pnl(open)}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <ShareCardButton
+                    target={{ kind: "position", tokenId: lot.tokenId, symbol: lot.symbol }}
+                    fallback={() =>
                       downloadPnlCard({
                         symbol: lot.symbol,
                         entry: avg,
@@ -170,10 +170,7 @@ export function PaperDesk({
                         label: "Open",
                       })
                     }
-                    className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise"
-                  >
-                    Card
-                  </button>
+                  />
                   <button
                     type="button"
                     onClick={() => onSell(lot.tokenId, 1)}
@@ -323,9 +320,9 @@ export function PaperDesk({
                   <span className={cn("tabular-nums", fill.pnl >= 0 ? "text-up" : "text-down")}>{pnl(fill.pnl)}</span>
                 ) : null}
                 {fill.side === "sell" ? (
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <ShareCardButton
+                    target={{ kind: "trade", fillId: fill.id, symbol: fill.symbol }}
+                    fallback={() =>
                       downloadPnlCard({
                         symbol: fill.symbol,
                         entry,
@@ -335,10 +332,7 @@ export function PaperDesk({
                         label: "Closed",
                       })
                     }
-                    className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise"
-                  >
-                    Card
-                  </button>
+                  />
                 ) : null}
               </div>
             );

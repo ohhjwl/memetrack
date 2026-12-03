@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isPublicId } from "@/lib/leaderboard-core";
+import { parsePeriod } from "@/lib/share-card-core";
 
 /**
  * PNG for a share link's preview (og:image). Public, so it only draws traders
@@ -8,15 +9,16 @@ import { isPublicId } from "@/lib/leaderboard-core";
 export const Route = createFileRoute("/api/share-image/$id")({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const id = String(params.id ?? "").replace(/\.png$/, "");
+        const period = parsePeriod(new URL(request.url).searchParams.get("p"));
         const { renderShareImage } = await import("@/lib/share-image.server");
         let png: Uint8Array;
         try {
           if (!isPublicId(id)) throw new Error("bad id");
           const { getSql } = await import("@/lib/db");
           const { buildShareStats } = await import("@/lib/paper-ledger.server");
-          png = await renderShareImage(await buildShareStats(await getSql(), id, null));
+          png = await renderShareImage(await buildShareStats(await getSql(), id, null, period));
         } catch {
           png = await renderShareImage(null);
         }
