@@ -68,8 +68,7 @@ test("takeToken lets a burst through then paces", () => {
 });
 
 test("a 429 cools the source, using Retry-After when given", () => {
-  let state: SourceState | undefined;
-  state = record(state, { at: 1000, ok: false, ms: 50, status: 429 }, 20_000);
+  const state = record(undefined, { at: 1000, ok: false, ms: 50, status: 429 }, 20_000);
   assert.ok(isCooling(state, 20_000));
   assert.ok(!isCooling(state, 21_001));
   assert.equal(state.limited, 1);
