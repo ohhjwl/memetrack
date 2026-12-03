@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ShareCardButton } from "@/components/share-card";
 import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import type { Token } from "@/lib/market";
@@ -532,9 +533,12 @@ export function TradeTicket({
           {prefs ? <SwapPrefsControls prefs={prefs} autoBps={autoBps} compact /> : null}
           {!walletFill && paper?.on && paper.qty > 0 ? (
             <div className="flex flex-wrap gap-1">
-              <button type="button" onClick={paper.onCard} className="h-9 rounded-xl bg-panel px-3 text-xs font-medium hover:bg-chip">
-                PnL card
-              </button>
+              <ShareCardButton
+                target={{ kind: "position", tokenId: token.id, symbol: token.symbol }}
+                fallback={paper.onCard}
+                label="PnL card"
+                className="h-9 rounded-xl border-0 bg-panel hover:bg-chip"
+              />
             </div>
           ) : null}
           <form

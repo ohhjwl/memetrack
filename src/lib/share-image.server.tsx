@@ -4,7 +4,17 @@ import inter600 from "@/assets/fonts/inter-latin-600-normal.woff?inline";
 import inter700 from "@/assets/fonts/inter-latin-700-normal.woff?inline";
 import bricolage700 from "@/assets/fonts/bricolage-grotesque-latin-700-normal.woff?inline";
 import { DEFAULT_THEME } from "@/lib/themes";
-import { ordinalRank, signedPct, signedUsd, type ShareStats } from "@/lib/share-card-core";
+import {
+  compactUsd,
+  multipleText,
+  ordinalRank,
+  periodInfo,
+  priceUsd,
+  signedPct,
+  signedUsd,
+  type ShareStats,
+  type ShareTrade,
+} from "@/lib/share-card-core";
 
 /**
  * Server-rendered 1200x630 PNG of a trader's paper results, for X/Telegram link
@@ -59,8 +69,12 @@ function CardTree({ stats }: { stats: ShareStats }) {
   const tone = up ? T.up : T.down;
   const name = printable(stats.name || "Trader", 28);
   const best = stats.best && stats.best.pnl > 0 ? stats.best : null;
+  const allTime = stats.period === "all";
+  const info = periodInfo(stats.period);
   const rankValue = stats.hidden ? "Private" : ordinalRank(stats.rank);
   const rankSub = stats.hidden ? "Hidden from the board" : stats.rank ? `of ${stats.ranked.toLocaleString("en-US")} traders` : "Trade to get ranked";
+  // Only all time and 7D have a board to rank on; the other windows show closed trades instead.
+  const ranks = allTime || stats.period === "7d";
 
   return (
     <div
@@ -106,7 +120,7 @@ function CardTree({ stats }: { stats: ShareStats }) {
               letterSpacing: 2,
             }}
           >
-            Paper trading results
+            {allTime ? "Paper trading results" : `Paper results · ${info.label}`}
           </div>
         </div>
 
@@ -116,13 +130,28 @@ function CardTree({ stats }: { stats: ShareStats }) {
             <div style={{ fontSize: 104, fontWeight: 700, color: tone, letterSpacing: -4, lineHeight: 1 }}>{signedPct(stats.returnPct)}</div>
             <div style={{ display: "flex", flexDirection: "column", marginLeft: 26, marginBottom: 12 }}>
               <div style={{ fontSize: 30, fontWeight: 600, color: tone }}>{signedUsd(stats.pnl)}</div>
-              <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>on $10,000 paper, all time</div>
+              <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>
+                {allTime ? "on $10,000 paper, all time" : `closed trades, ${info.long}`}
+              </div>
             </div>
           </div>
         </div>
 
         <div style={{ display: "flex", marginTop: 28, gap: 18 }}>
-          <Tile label="Leaderboard" value={rankValue} sub={rankSub} tone={stats.rank && stats.rank <= 3 && !stats.hidden ? T.hot : undefined} />
+          {ranks ? (
+            <Tile
+              label={allTime ? "Leaderboard" : "7D leaderboard"}
+              value={rankValue}
+              sub={rankSub}
+              tone={stats.rank && stats.rank <= 3 && !stats.hidden ? T.hot : undefined}
+            />
+          ) : (
+            <Tile
+              label="Closed trades"
+              value={stats.sells.toLocaleString("en-US")}
+              sub={stats.sells ? `${Math.round(((stats.winRate ?? 0) * stats.sells) / 100)} green` : "None in this window"}
+            />
+          )}
           <Tile
             label="Best trade"
             value={best ? `$${printable(best.symbol, 10)}` : "—"}
@@ -132,12 +161,130 @@ function CardTree({ stats }: { stats: ShareStats }) {
           <Tile
             label="Win rate"
             value={stats.winRate == null ? "—" : `${stats.winRate}%`}
-            sub={`${stats.trades.toLocaleString("en-US")} ${stats.trades === 1 ? "trade" : "trades"}`}
+            sub={allTime ? `${stats.trades.toLocaleString("en-US")} ${stats.trades === 1 ? "trade" : "trades"}` : `${stats.sells.toLocaleString("en-US")} closed`}
           />
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", fontSize: 20, color: T.faint }}>
           <div style={{ display: "flex" }}>Paper trades priced by the server from live quotes. No real money.</div>
+          <div style={{ display: "flex", fontWeight: 700, color: T.muted }}>memetrack.lol</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, background: T.raise, borderRadius: 22, padding: "20px 24px" }}>
+      <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>{label}</div>
+      <div style={{ fontSize: 36, fontWeight: 700, color: T.fg, marginTop: 4, letterSpacing: -1 }}>{value}</div>
+      <div style={{ fontSize: 19, fontWeight: 500, color: T.muted, marginTop: 2 }}>{sub}</div>
+    </div>
+  );
+}
+
+function TradeTree({ trade }: { trade: ShareTrade }) {
+  const up = trade.pnl >= 0;
+  const tone = up ? T.up : T.down;
+  const symbol = printable(trade.symbol || "COIN", 12);
+  const name = printable(trade.name || "Trader", 24);
+  const hasMc = trade.entryMc > 0 && trade.exitMc > 0;
+  const multiple = multipleText(trade.multiple);
+  const date = new Date(trade.time || Date.now()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const pctText = signedPct(trade.pct);
+  const pctSize = pctText.length > 8 ? 96 : 116;
+
+  return (
+    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Inter", color: T.fg }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          width: SHARE_IMAGE_WIDTH - 72,
+          height: SHARE_IMAGE_HEIGHT - 72,
+          boxSizing: "border-box",
+          background: T.panel,
+          borderRadius: 34,
+          border: `2px solid ${T.line}`,
+          padding: "34px 44px 30px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", fontSize: 20, fontWeight: 600, color: T.muted }}>{name}</div>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 20,
+                fontWeight: 700,
+                color: trade.open ? T.bg : T.muted,
+                background: trade.open ? T.hot : T.chip,
+                borderRadius: 999,
+                padding: "8px 18px",
+                textTransform: "uppercase",
+                letterSpacing: 2,
+              }}
+            >
+              {trade.open ? "Open · paper" : "Closed · paper"}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 24 }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 64, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>${symbol}</div>
+            <div style={{ display: "flex", alignItems: "flex-end", marginTop: 10 }}>
+              <div style={{ fontSize: pctSize, fontWeight: 700, color: tone, letterSpacing: -4, lineHeight: 1 }}>{pctText}</div>
+              <div style={{ display: "flex", flexDirection: "column", marginLeft: 24, marginBottom: 10 }}>
+                <div style={{ fontSize: 32, fontWeight: 600, color: tone }}>{signedUsd(trade.pnl)}</div>
+                <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>
+                  {trade.open ? `unrealized · ${date}` : `realized · ${date}`}
+                </div>
+              </div>
+            </div>
+          </div>
+          {multiple && trade.multiple >= 1.5 ? (
+            <div
+              style={{
+                display: "flex",
+                fontFamily: "Bricolage Grotesque",
+                fontSize: 60,
+                fontWeight: 700,
+                color: T.bg,
+                background: T.hot,
+                borderRadius: 26,
+                padding: "10px 26px",
+                letterSpacing: -1.5,
+                marginBottom: 8,
+              }}
+            >
+              {multiple}
+            </div>
+          ) : null}
+        </div>
+
+        <div style={{ display: "flex", marginTop: 28, gap: 18 }}>
+          <Figure label={hasMc ? "Entry MC" : "Entry"} value={hasMc ? compactUsd(trade.entryMc) : priceUsd(trade.entryPrice)} sub={`Cost ${compactUsd(trade.cost)}`} />
+          <Figure
+            label={hasMc ? (trade.open ? "MC now" : "Exit MC") : trade.open ? "Now" : "Exit"}
+            value={hasMc ? compactUsd(trade.exitMc) : priceUsd(trade.exitPrice)}
+            sub={`${trade.open ? "Worth" : "Sold for"} ${compactUsd(trade.value)}`}
+          />
+          <Figure
+            label="Leaderboard"
+            value={trade.hidden ? "Private" : ordinalRank(trade.rank)}
+            sub={trade.hidden ? "Hidden from the board" : "all-time paper rank"}
+          />
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", fontSize: 20, color: T.faint }}>
+          <div style={{ display: "flex" }}>Paper trade priced by the server from live quotes. No real money.</div>
           <div style={{ display: "flex", fontWeight: 700, color: T.muted }}>memetrack.lol</div>
         </div>
       </div>
@@ -170,6 +317,15 @@ function PrivateTree() {
 /** PNG bytes. `stats` null or not found draws a neutral MemeTrack card that reveals nothing. */
 export async function renderShareImage(stats: ShareStats | null): Promise<Uint8Array> {
   const tree = stats?.found ? <CardTree stats={stats} /> : <PrivateTree />;
+  return toPng(tree);
+}
+
+/** PNG for one closed trade or open position. Null or not found draws the neutral card. */
+export async function renderTradeImage(trade: ShareTrade | null): Promise<Uint8Array> {
+  return toPng(trade?.found ? <TradeTree trade={trade} /> : <PrivateTree />);
+}
+
+async function toPng(tree: Parameters<typeof satori>[0]): Promise<Uint8Array> {
   const svg = await satori(tree, { width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, fonts: loadFonts() });
   const { Resvg } = await import("@resvg/resvg-js");
   const png = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render().asPng();
