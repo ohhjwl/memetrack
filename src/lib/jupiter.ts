@@ -1,19 +1,40 @@
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
 import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
+import {
+  AUTO_SLIPPAGE,
+  clampSlippage,
+  DEFAULT_PRIORITY,
+  DEFAULT_SLIPPAGE,
+  effectiveSlippage,
+  explainSwapError,
+  fillFromTx,
+  priorityFeeParam,
+  quoteView,
+  type AutoSlippageInput,
+  type PrioritySetting,
+  type QuoteLike,
+  type QuoteView,
+  type SwapError,
+  type SwapErrorStage,
+  type SwapStage,
+} from "./swap-core";
 
 const SOL = "So11111111111111111111111111111111111111112";
 // Set by VITE_SWAP_FEE_BPS (see swap-fee.ts). 0 means no platform fee.
 const FEE_BPS = SWAP_FEE_BPS;
-let slippageBps = 150;
-let priorityLamports = 0;
+// Swap settings from Settings > Trading (or the ticket's gear). Slippage 0 means Auto, worked out
+// per swap from the coin (see autoSlippageBps). Priority is a preset or a fixed tip in lamports.
+let slippageSetting: number = DEFAULT_SLIPPAGE;
+let prioritySetting: PrioritySetting = DEFAULT_PRIORITY;
 
 export function setSlippageBps(next: number) {
-  slippageBps = Math.min(500, Math.max(10, Math.round(next) || 150));
+  slippageSetting = next === AUTO_SLIPPAGE ? AUTO_SLIPPAGE : clampSlippage(next);
 }
 
-export function setPriorityLamports(next: number) {
-  priorityLamports = Math.min(2_000_000, Math.max(0, Math.round(next) || 0));
+export function setPrioritySetting(next: PrioritySetting) {
+  prioritySetting = next;
 }
+
 // The wallet that is paid the platform fee. Jupiter cannot pay a wallet directly: it pays a token
 // account for one of the two coins in the swap. Every swap here has SOL on one side, so the fee is
 // taken in wrapped SOL and lands in this wallet's wrapped SOL account (see feeAccountStatus).
@@ -262,7 +283,8 @@ async function jupFetch(path: string, init?: RequestInit): Promise<Response> {
 async function jupError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: string; message?: string; errorCode?: string };
-    return (body.error || body.message || body.errorCode || `HTTP ${res.status}`).slice(0, 160);
+    const text = body.error || body.message || `HTTP ${res.status}`;
+    return (body.errorCode && !text.includes(body.errorCode) ? `${text} (${body.errorCode})` : text).slice(0, 160);
   } catch {
     return `HTTP ${res.status}`;
   }
@@ -451,13 +473,67 @@ async function signAndSend(injected: InjectedWallet, tx: unknown): Promise<strin
     return sent.signature;
   }
   const signed = await injected.signTransaction(tx);
-  const { Connection } = await import("@solana/web3.js");
-  const connection = new Connection(RPC, "confirmed");
-  return connection.sendRawTransaction(signed.serialize(), { skipPreflight: false });
+  return sendSigned(signed.serialize());
 }
 
-type SwapResult =
-  { ok: true; signature: string; feeTaken: boolean } | { ok: false; reason: string };
+/** Send signed bytes, checking with a simulation first so a doomed swap costs nothing. */
+async function sendSigned(bytes: Uint8Array): Promise<string> {
+  const { Connection } = await import("@solana/web3.js");
+  let last: unknown = null;
+  for (const url of RPCS) {
+    try {
+      const connection = new Connection(url, "confirmed");
+      return await connection.sendRawTransaction(bytes, { skipPreflight: false });
+    } catch (err) {
+      last = err;
+      // A simulation failure is the swap's own fault, not the RPC's: another RPC says the same.
+      const text = err instanceof Error ? err.message : String(err);
+      if (/simulation failed|custom program error|insufficient|blockhash not found/i.test(text)) throw err;
+    }
+  }
+  throw last ?? new Error("Solana RPC did not answer");
+}
+
+export type SwapOptions = {
+  /** One-off slippage for this swap (a retry with more room). 0 = Auto. */
+  slippageBps?: number;
+  /** One-off priority for this swap (a retry that should land faster). */
+  priority?: PrioritySetting;
+  /** What Auto slippage is worked out from. */
+  context?: AutoSlippageInput;
+  /** Called as the swap moves through its steps, for the status card. */
+  onStage?: (stage: SwapStage) => void;
+};
+
+export type SwapOk = {
+  ok: true;
+  signature: string;
+  feeTaken: boolean;
+  /** Slippage actually sent, in bps. */
+  slippageBps: number;
+  priority: PrioritySetting;
+  /** Block height after which the transaction can no longer land. */
+  lastValidBlockHeight: number | null;
+  quote: QuoteView | null;
+};
+
+export type SwapFail = {
+  ok: false;
+  /** Short reason, safe to show as a toast ("no-wallet" when nothing is connected). */
+  reason: string;
+  error: SwapError;
+  /** The step that failed. */
+  stage: SwapErrorStage;
+  slippageBps?: number;
+};
+
+export type SwapResult = SwapOk | SwapFail;
+
+function fail(stage: SwapErrorStage, err: unknown, slippageBps?: number): SwapFail {
+  const error = explainSwapError(stage, err, { slippageBps });
+  if (error.raw) console.warn(`[memetrack] swap ${stage} failed:`, error.raw);
+  return { ok: false, reason: error.title, error, stage, slippageBps };
+}
 
 /** Fee wallet's wrapped SOL account to pass to Jupiter, or null when no fee can be taken. */
 async function feeAccountForSwap(): Promise<string | null> {
@@ -475,6 +551,15 @@ async function feeAccountForSwap(): Promise<string | null> {
   return null;
 }
 
+function quotePath(inputMint: string, outputMint: string, rawAmount: string, slippageBps: number, withFee: boolean) {
+  const fee = withFee ? `&platformFeeBps=${FEE_BPS}` : "";
+  return `/swap/v1/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${rawAmount}&slippageBps=${slippageBps}${fee}`;
+}
+
+async function decimalsOf(mint: string): Promise<number> {
+  return mintDecimals(mint).catch(() => (mint === SOL ? 9 : 6));
+}
+
 async function quoteAndSend(
   injected: InjectedWallet,
   pubkey: string,
@@ -482,26 +567,23 @@ async function quoteAndSend(
   outputMint: string,
   rawAmount: string,
   feeAccount: string | null,
+  opts: SwapOptions,
 ): Promise<SwapResult> {
-  const fee = feeAccount ? `&platformFeeBps=${FEE_BPS}` : "";
+  const stage = opts.onStage ?? (() => {});
+  const slip = effectiveSlippage(opts.slippageBps ?? slippageSetting, opts.context ?? { liquidityUsd: 0, sizeUsd: 0 });
+  const priority = opts.priority ?? prioritySetting;
+  stage("quote");
   let quoteRes: Response;
   try {
-    quoteRes = await jupFetch(
-      `/swap/v1/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${rawAmount}&slippageBps=${slippageBps}${fee}`,
-    );
-  } catch {
-    return { ok: false, reason: "Jupiter did not answer. Try again." };
+    quoteRes = await jupFetch(quotePath(inputMint, outputMint, rawAmount, slip, Boolean(feeAccount)));
+  } catch (err) {
+    return fail("quote", err, slip);
   }
-  if (!quoteRes.ok)
-    return {
-      ok: false,
-      reason: `Jupiter quote failed (${await jupError(quoteRes)}). Try a smaller size.`,
-    };
-  const quote = (await quoteRes.json()) as {
-    outAmount?: string;
+  if (!quoteRes.ok) return fail("quote", await jupError(quoteRes), slip);
+  const quote = (await quoteRes.json()) as QuoteLike & {
     platformFee?: { amount?: string; feeBps?: number } | null;
   };
-  if (!quote.outAmount) return { ok: false, reason: "Jupiter has no route for this coin." };
+  if (!quote.outAmount) return fail("quote", "COULD_NOT_FIND_ANY_ROUTE", slip);
   // Jupiter echoes the fee it priced in. If it is missing, the swap would carry no fee, so the
   // result says so rather than claiming a fee was taken.
   const quotedBps = Number(quote.platformFee?.feeBps ?? 0);
@@ -511,6 +593,7 @@ async function quoteAndSend(
       "[memetrack] Jupiter quote came back without the platform fee.",
       quote.platformFee,
     );
+  const prioritizationFeeLamports = priorityFeeParam(priority);
   let swapRes: Response;
   try {
     swapRes = await jupFetch("/swap/v1/swap", {
@@ -520,33 +603,68 @@ async function quoteAndSend(
         quoteResponse: quote,
         userPublicKey: pubkey,
         dynamicComputeUnitLimit: true,
-        ...(priorityLamports > 0 ? { prioritizationFeeLamports: priorityLamports } : {}),
+        ...(prioritizationFeeLamports != null ? { prioritizationFeeLamports } : {}),
         ...(feeQuoted && feeAccount ? { feeAccount } : {}),
       }),
     });
-  } catch {
-    return { ok: false, reason: "Jupiter did not answer. Try again." };
+  } catch (err) {
+    return fail("build", err, slip);
   }
   if (!swapRes.ok) {
     const why = await jupError(swapRes);
-    return {
-      ok: false,
-      reason: feeQuoted
-        ? `Jupiter would not build the swap with the ${SWAP_FEE_LABEL} fee (${why}).`
-        : `Jupiter could not build the swap (${why}).`,
-    };
+    // A swap Jupiter won't build with the fee is stopped, never sent without it.
+    if (feeQuoted) {
+      const error = explainSwapError("build", why, { slippageBps: slip });
+      return {
+        ok: false,
+        reason: `Jupiter would not build the swap with the ${SWAP_FEE_LABEL} fee (${why}).`,
+        error: { ...error, detail: `${error.detail} Jupiter would not add the ${SWAP_FEE_LABEL} fee (${why}).` },
+        stage: "build",
+        slippageBps: slip,
+      };
+    }
+    return fail("build", why, slip);
   }
-  const swap = (await swapRes.json()) as { swapTransaction?: string };
-  if (!swap.swapTransaction) return { ok: false, reason: "Jupiter returned no transaction." };
+  const swap = (await swapRes.json()) as {
+    swapTransaction?: string;
+    lastValidBlockHeight?: number;
+    simulationError?: { error?: string; errorCode?: string } | string | null;
+  };
+  if (!swap.swapTransaction) return fail("build", swap.simulationError || "Jupiter returned no transaction.", slip);
   const { VersionedTransaction } = await import("@solana/web3.js");
   const raw = Uint8Array.from(atob(swap.swapTransaction), (char) => char.charCodeAt(0));
   const tx = VersionedTransaction.deserialize(raw);
+  const outDecimals = await decimalsOf(outputMint);
+  const view = quoteView(quote, outDecimals);
+  stage("sign");
+  let signature: string;
   try {
-    const signature = await signAndSend(injected, tx);
-    return { ok: true, signature, feeTaken: feeQuoted };
-  } catch {
-    return { ok: false, reason: "The swap was cancelled or the wallet could not send it." };
+    if (injected.signAndSendTransaction) {
+      // The wallet signs and sends in one step, so "send" shows once it hands back a signature.
+      signature = (await injected.signAndSendTransaction(tx)).signature;
+      stage("send");
+    } else {
+      const signed = await injected.signTransaction(tx);
+      stage("send");
+      try {
+        signature = await sendSigned(signed.serialize());
+      } catch (err) {
+        return fail("send", err, slip);
+      }
+    }
+  } catch (err) {
+    return fail("sign", err, slip);
   }
+  stage("confirm");
+  return {
+    ok: true,
+    signature,
+    feeTaken: feeQuoted,
+    slippageBps: slip,
+    priority,
+    lastValidBlockHeight: Number.isFinite(Number(swap.lastValidBlockHeight)) ? Number(swap.lastValidBlockHeight) : null,
+    quote: view,
+  };
 }
 
 async function sendSwap(
@@ -554,35 +672,37 @@ async function sendSwap(
   outputMint: string,
   rawAmount: string,
   expected?: string,
+  opts: SwapOptions = {},
 ): Promise<SwapResult> {
   const injected = signer();
-  if (!injected) return { ok: false, reason: "no-wallet" };
-  if (!/^[1-9]\d*$/.test(rawAmount)) return { ok: false, reason: "That size is too small." };
+  if (!injected) return { ...fail("wallet", "no-wallet"), reason: "no-wallet" };
+  if (!/^[1-9]\d*$/.test(rawAmount)) return fail("quote", "That size is too small.");
   let pubkey = "";
   try {
     const connected = await injected.connect();
     pubkey = connected.publicKey.toString();
     current = injected;
     if (expected && pubkey !== expected)
-      return { ok: false, reason: "That browser wallet is not the one you selected." };
-  } catch {
-    return { ok: false, reason: "Wallet connection was cancelled." };
+      return fail("wallet", "That browser wallet is not the one you selected.");
+  } catch (err) {
+    return fail("sign", err ?? "Wallet connection was cancelled.");
   }
   // When the fee account exists, a swap Jupiter will not build with the fee is stopped, never
   // quietly retried without it.
   const feeAccount = await feeAccountForSwap();
-  return quoteAndSend(injected, pubkey, inputMint, outputMint, rawAmount, feeAccount);
+  return quoteAndSend(injected, pubkey, inputMint, outputMint, rawAmount, feeAccount, opts);
 }
 
 export async function jupiterBuySol(
   mint: string,
   sol: number,
   expected?: string,
+  opts?: SwapOptions,
 ): Promise<SwapResult> {
-  if (!(sol > 0)) return { ok: false, reason: "Enter a SOL amount." };
+  if (!(sol > 0)) return fail("quote", "Enter a SOL amount.");
   const lamports = Math.floor(sol * 1e9);
-  if (lamports < 10_000) return { ok: false, reason: "That size is too small in SOL." };
-  return sendSwap(SOL, mint, String(lamports), expected);
+  if (lamports < 10_000) return fail("quote", "That size is too small in SOL.");
+  return sendSwap(SOL, mint, String(lamports), expected, opts);
 }
 
 export async function jupiterBuy(
@@ -590,47 +710,123 @@ export async function jupiterBuy(
   usd: number,
   solPrice: number,
   expected?: string,
+  opts?: SwapOptions,
 ): Promise<SwapResult> {
-  if (!(solPrice > 0)) return { ok: false, reason: "No SOL price yet." };
+  if (!(solPrice > 0)) return fail("quote", "No SOL price yet.");
   const lamports = Math.floor((usd / solPrice) * 1e9);
-  if (lamports < 10_000) return { ok: false, reason: "That size is too small in SOL." };
-  return sendSwap(SOL, mint, String(lamports), expected);
+  if (lamports < 10_000) return fail("quote", "That size is too small in SOL.");
+  return sendSwap(SOL, mint, String(lamports), expected, opts);
 }
 
 export async function jupiterSell(
   mint: string,
   rawAmount: string,
   expected?: string,
+  opts?: SwapOptions,
 ): Promise<SwapResult> {
-  return sendSwap(mint, SOL, rawAmount, expected);
+  return sendSwap(mint, SOL, rawAmount, expected, opts);
 }
+
+export type SwapPreview =
+  | { ok: true; view: QuoteView; slippageBps: number; feeIncluded: boolean }
+  | { ok: false; error: SwapError };
+
+/**
+ * A quote for the ticket to show before anything is signed: what you get, the least you'll get at
+ * your slippage, price impact and the route. Uses the fee only when the fee account is already
+ * known to be ready, so previews never trigger extra RPC checks.
+ */
+export async function previewSwap(
+  inputMint: string,
+  outputMint: string,
+  rawAmount: string,
+  context: AutoSlippageInput,
+  signal?: AbortSignal,
+): Promise<SwapPreview> {
+  if (!/^[1-9]\d*$/.test(rawAmount)) return { ok: false, error: explainSwapError("quote", "That size is too small.") };
+  const slip = effectiveSlippage(slippageSetting, context);
+  const withFee = feeCache?.status.state === "ready";
+  try {
+    const res = await jupFetch(quotePath(inputMint, outputMint, rawAmount, slip, withFee), signal ? { signal } : undefined);
+    if (!res.ok) return { ok: false, error: explainSwapError("quote", await jupError(res), { slippageBps: slip }) };
+    const quote = (await res.json()) as QuoteLike;
+    const view = quoteView(quote, await decimalsOf(outputMint));
+    if (!view) return { ok: false, error: explainSwapError("quote", "COULD_NOT_FIND_ANY_ROUTE") };
+    return { ok: true, view, slippageBps: slip, feeIncluded: withFee };
+  } catch (err) {
+    return { ok: false, error: explainSwapError("quote", err, { slippageBps: slip }) };
+  }
+}
+
+/** The slippage a swap would use right now for this coin (Auto resolved). */
+export function currentSlippageBps(context: AutoSlippageInput): number {
+  return effectiveSlippage(slippageSetting, context);
+}
+
+export type SignatureOutcome =
+  | { state: "confirmed" }
+  | { state: "failed"; err: unknown }
+  | { state: "expired" }
+  | { state: "unknown" };
 
 /**
  * A wallet returning a signature only means the transaction was sent. Polls the network until it
- * lands or fails so the desk can say which (slippage and expired blockhashes fail on chain after
- * the wallet has already said "sent").
+ * lands, fails on chain (with the reason), or its blockhash runs out so it can never land.
  */
-export async function confirmSignature(
+export async function watchSignature(
   signature: string,
-  timeoutMs = 75_000,
-): Promise<"confirmed" | "failed" | "unknown"> {
-  const until = Date.now() + timeoutMs;
+  opts: { lastValidBlockHeight?: number | null; timeoutMs?: number } = {},
+): Promise<SignatureOutcome> {
+  const until = Date.now() + (opts.timeoutMs ?? 90_000);
+  let polls = 0;
   while (Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await new Promise((resolve) => setTimeout(resolve, polls < 5 ? 1_200 : 2_500));
+    polls += 1;
     try {
       const data = await rpc<{
         result?: { value?: ({ err?: unknown; confirmationStatus?: string } | null)[] };
       }>("getSignatureStatuses", [[signature], { searchTransactionHistory: false }]);
       const status = data.result?.value?.[0];
-      if (!status) continue;
-      if (status.err) return "failed";
-      if (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")
-        return "confirmed";
+      if (status?.err) return { state: "failed", err: status.err };
+      if (status && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized"))
+        return { state: "confirmed" };
+      if (!status && opts.lastValidBlockHeight && polls % 3 === 0) {
+        const height = await rpc<{ result?: number }>("getBlockHeight", [{ commitment: "confirmed" }]);
+        if ((height.result ?? 0) > opts.lastValidBlockHeight) {
+          // One last look: it may have landed right at the edge.
+          const late = await rpc<{ result?: { value?: ({ err?: unknown } | null)[] } }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+          const seen = late.result?.value?.[0];
+          if (seen) return seen.err ? { state: "failed", err: seen.err } : { state: "confirmed" };
+          return { state: "expired" };
+        }
+      }
     } catch {
       /* RPC hiccup, poll again */
     }
   }
-  return "unknown";
+  return { state: "unknown" };
+}
+
+/** Kept for callers that only need the word. "expired" reads as failed: it can never land. */
+export async function confirmSignature(
+  signature: string,
+  timeoutMs = 75_000,
+): Promise<"confirmed" | "failed" | "unknown"> {
+  const outcome = await watchSignature(signature, { timeoutMs });
+  return outcome.state === "expired" ? "failed" : outcome.state;
+}
+
+/** What a landed swap actually paid out, read from the chain. Null if it can't be read yet. */
+export async function swapFill(signature: string, owner: string, mint: string): Promise<{ token: number; sol: number } | null> {
+  try {
+    const data = await rpc<{ result?: Parameters<typeof fillFromTx>[0] }>("getTransaction", [
+      signature,
+      { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
+    ]);
+    return fillFromTx(data.result ?? null, owner, mint, SOL);
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- limit orders (Jupiter Trigger)
