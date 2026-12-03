@@ -10,7 +10,6 @@ import {
   changeOf,
   loadMajors,
   loadPerps,
-  loadTrending,
   searchTokens,
   type Major,
   type Perp,
@@ -18,6 +17,7 @@ import {
   type Token,
   type WindowKey,
 } from "@/lib/market";
+import { cachedTrending, loadTrendingFast } from "@/lib/trending";
 import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
 import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
@@ -924,18 +924,30 @@ export function Discover() {
 
   useEffect(() => {
     let stop = false;
+    // Paint this device's last list at once (up to 30 min old); the live list replaces it.
+    const seed = cachedTrending();
+    if (seed) {
+      setTokens(seed);
+      setLoading(false);
+    }
     const pull = () => {
       // Skip refreshes while the tab is in the background; the next visible tick catches up.
       if (document.hidden && tokensLoaded.current) return;
-      loadTrending()
+      loadTrendingFast()
         .then((rows) => {
           if (stop) return;
-          tokensLoaded.current = rows.length > 0;
-          setTokens(rows);
-          setError(rows.length ? "" : "No trending coins came back.");
+          // Never swap a good list for an empty one; keep what's on screen and say so.
+          if (rows.length) {
+            tokensLoaded.current = true;
+            setTokens(rows);
+            setError("");
+          } else if (!tokensLoaded.current && !seed) {
+            setTokens([]);
+            setError("No trending coins came back.");
+          }
         })
         .catch(() => {
-          if (!stop) setError("Couldn't reach the market feed.");
+          if (!stop && !tokensLoaded.current && !seed) setError("Couldn't reach the market feed.");
         })
         .finally(() => {
           if (!stop) setLoading(false);
@@ -2731,6 +2743,9 @@ export function Discover() {
           <button type="button" className="text-faint hover:text-fg" onClick={() => setLegal("risk")}>
             Risk
           </button>
+          <Link to="/status" className="text-faint hover:text-fg">
+            Status
+          </Link>
           <a className="text-faint hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>

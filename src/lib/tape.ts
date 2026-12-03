@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
+import { upstreamFetch } from "@/lib/upstream";
 
 export type Snap = {
   address: string;
@@ -50,7 +51,7 @@ export const loadSnaps = createServerFn({ method: "POST" })
     const key = data.addresses.slice().sort().join(",");
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < 8_000) return { ok: true as const, rows: hit.rows };
-    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${data.addresses.join(",")}`);
+    const res = await upstreamFetch(`https://api.dexscreener.com/latest/dex/tokens/${data.addresses.join(",")}`, { timeoutMs: 6000 });
     if (!res.ok) return { ok: true as const, rows: [] as Snap[] };
     const body = (await res.json()) as {
       pairs?: {

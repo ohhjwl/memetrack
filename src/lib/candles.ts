@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
+import { upstreamFetch } from "@/lib/upstream";
 
 export type Candle = {
   time: number;
@@ -67,14 +68,11 @@ function parseList(raw: unknown): Candle[] {
   return unique;
 }
 
-async function getJson(url: string, attempt = 0): Promise<{
+async function getJson(url: string): Promise<{
   data?: { attributes?: { ohlcv_list?: unknown; address?: string } } | { attributes?: { address?: string } }[];
 }> {
-  const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (res.status === 429 && attempt < 1) {
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return getJson(url, attempt + 1);
-  }
+  // upstreamFetch paces GeckoTerminal, retries a 429 once (honouring Retry-After) and times out.
+  const res = await upstreamFetch(url, { headers: { accept: "application/json" }, timeoutMs: 8000 });
   if (!res.ok) throw new Error(String(res.status));
   return (await res.json()) as {
     data?: { attributes?: { ohlcv_list?: unknown; address?: string } } | { attributes?: { address?: string } }[];
@@ -142,31 +140,51 @@ export const loadCandles = createServerFn({ method: "POST" })
     const hit = cache.get(key);
     const ttl = spec.timeframe === "minute" ? 20_000 : 60_000;
     if (hit && Date.now() - hit.at < ttl) return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
+    // Concurrent viewers of the same chart share one GeckoTerminal call.
+    const running = inflight.get(key);
+    if (running) return running;
 
-    const network = NET[data.chain];
-    let candles: Candle[] = [];
-    if (data.pair) {
-      try {
-        candles = await ohlcv(network, data.pair, spec.timeframe, spec.aggregate);
-      } catch {
-        candles = [];
-      }
-    }
-    if (!candles.length && data.address) {
-      try {
-        const looked = await poolByToken(network, data.address);
-        if (looked && looked !== data.pair) candles = await ohlcv(network, looked, spec.timeframe, spec.aggregate);
-      } catch {
-        candles = [];
-      }
-    }
-    if (candles.length) {
-      const native = NATIVE_SECONDS[`${spec.timeframe}:${spec.aggregate}`] ?? spec.bucket;
-      if (spec.bucket !== native) candles = rollup(candles, spec.bucket);
-      cacheSet(cache, key, { at: Date.now(), candles });
-    }
-    return { ok: true as const, candles, live: candles.length > 0 };
+    const job = fetchFrame(data, spec, key, hit).finally(() => inflight.delete(key));
+    inflight.set(key, job);
+    return job;
   });
+
+const inflight = new Map<string, Promise<{ ok: true; candles: Candle[]; live: boolean }>>();
+/** When GeckoTerminal is busy or down, keep showing the last candles for up to this long. */
+const STALE_CANDLES_MS = 15 * 60_000;
+
+async function fetchFrame(
+  data: { chain: string; pair: string; address: string },
+  spec: (typeof CHART_FRAMES)[number],
+  key: string,
+  hit: { at: number; candles: Candle[] } | undefined,
+): Promise<{ ok: true; candles: Candle[]; live: boolean }> {
+  const network = NET[data.chain];
+  let candles: Candle[] = [];
+  if (data.pair) {
+    try {
+      candles = await ohlcv(network, data.pair, spec.timeframe, spec.aggregate);
+    } catch {
+      candles = [];
+    }
+  }
+  if (!candles.length && data.address) {
+    try {
+      const looked = await poolByToken(network, data.address);
+      if (looked && looked !== data.pair) candles = await ohlcv(network, looked, spec.timeframe, spec.aggregate);
+    } catch {
+      candles = [];
+    }
+  }
+  if (candles.length) {
+    const native = NATIVE_SECONDS[`${spec.timeframe}:${spec.aggregate}`] ?? spec.bucket;
+    if (spec.bucket !== native) candles = rollup(candles, spec.bucket);
+    cacheSet(cache, key, { at: Date.now(), candles });
+  } else if (hit && Date.now() - hit.at < STALE_CANDLES_MS) {
+    return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
+  }
+  return { ok: true as const, candles, live: candles.length > 0 };
+}
 
 /** Rough candles from the live price so the chart still draws if the pool feed is empty. */
 export function estimateCandles(price: number, changePct: number, count = 96): Candle[] {

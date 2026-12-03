@@ -335,6 +335,9 @@ export function SettingsPage(props: SettingsProps) {
               </button>
             </>
           ) : null}
+          <Link to="/status" className="inline-flex min-h-10 items-center hover:text-fg">
+            Status
+          </Link>
           <a className="inline-flex min-h-10 items-center hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>

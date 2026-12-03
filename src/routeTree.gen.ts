@@ -15,7 +15,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RiskRouteImport } from './routes/risk'
+import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
@@ -54,9 +56,19 @@ const RiskRoute = RiskRouteImport.update({
   path: '/risk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StatusRoute = StatusRouteImport.update({
+  id: '/status',
+  path: '/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RCodeRoute = RCodeRouteImport.update({
@@ -102,7 +114,9 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/api/health': typeof ApiHealthRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -118,7 +132,9 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/api/health': typeof ApiHealthRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -135,7 +151,9 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/api/health': typeof ApiHealthRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -153,7 +171,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/status'
     | '/terms'
+    | '/api/health'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -169,7 +189,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/status'
     | '/terms'
+    | '/api/health'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -185,7 +207,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/status'
     | '/terms'
+    | '/api/health'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -202,7 +226,9 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RiskRoute: typeof RiskRoute
+  StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   RCodeRoute: typeof RCodeRoute
   SIdRoute: typeof SIdRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
@@ -256,11 +282,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RiskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/status': {
+      id: '/status'
+      path: '/status'
+      fullPath: '/status'
+      preLoaderRoute: typeof StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terms': {
       id: '/terms'
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/r/$code': {
@@ -322,7 +362,9 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RiskRoute: RiskRoute,
+  StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
+  ApiHealthRoute: ApiHealthRoute,
   RCodeRoute: RCodeRoute,
   SIdRoute: SIdRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,

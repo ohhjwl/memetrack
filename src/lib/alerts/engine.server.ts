@@ -14,10 +14,11 @@
  */
 import webpush from "web-push";
 import { getSql } from "@/lib/db";
-import { loadTrending } from "@/lib/market";
+import { sharedTrending } from "@/lib/trending";
 import { cleanLaunchAlertRule, launchAlertCandidate, launchAlertText, pickLaunchAlerts, type Launch, type LaunchAlertRule } from "@/lib/launches-core";
 import { GRAD_MC_SOL, WINDOW_MS, type MoveWindow, isMoveWindow } from "./shared";
 import { BOT_HELP, isGoneChatError, parseBotCommand } from "./telegram-core";
+import { upstreamFetch } from "@/lib/upstream";
 
 type Pair = {
   chainId: string;
@@ -113,7 +114,8 @@ export async function fetchQuotes(ids: string[]): Promise<Map<string, Quote>> {
     for (let i = 0; i < addresses.length; i += 30) {
       const chunk = addresses.slice(i, i + 30).map(encodeURIComponent).join(",");
       jobs.push(
-        fetch(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${chunk}`)
+        // A cron run can afford to queue behind the pace rather than drop coins.
+        upstreamFetch(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${chunk}`, { maxWaitMs: 20_000 })
           .then((res) => (res.ok ? (res.json() as Promise<Pair[]>) : []))
           .catch(() => []),
       );
@@ -149,7 +151,7 @@ export async function fetchQuotes(ids: string[]): Promise<Map<string, Quote>> {
 
 export async function solUsd(): Promise<number> {
   try {
-    const res = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker");
+    const res = await upstreamFetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker");
     const data = (await res.json()) as { price?: string };
     return num(data.price);
   } catch {
@@ -399,7 +401,7 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
   const [quotes, sol, trending] = await Promise.all([
     fetchQuotes([...ids]),
     prefs.some((pref) => pref.grad_on) ? solUsd() : Promise.resolve(0),
-    wantsAllGrad ? loadTrending().catch(() => []) : Promise.resolve([]),
+    wantsAllGrad ? sharedTrending().catch(() => []) : Promise.resolve([]),
   ]);
   const bonding = trending
     .filter((token) => token.chain === "solana" && token.dex === "pumpfun")

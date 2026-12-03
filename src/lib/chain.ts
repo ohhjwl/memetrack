@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createServerFn } from "@tanstack/react-start";
+import { upstreamJson } from "@/lib/upstream";
 import {
   buildStats,
   diffLiquidity,
@@ -32,15 +33,8 @@ const TRADE_POOLS_PER_ROUND = 3;
 const TRENDING_EVERY_MS = 30_000;
 
 async function getJson<T>(url: string, timeoutMs = 8000): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { accept: "application/json" } });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Paced per source, one retry on 429/5xx, fails fast while a source is rate limiting us.
+  return upstreamJson<T>(url, { timeoutMs });
 }
 
 type RoundState = {
@@ -94,6 +88,8 @@ let serverState: RoundState = freshState();
 let serverPending: Promise<RoundState> | null = null;
 
 export const loadChainFeed = createServerFn({ method: "GET" }).handler(async (): Promise<ChainFeed> => {
+  const { cdnCache } = await import("./edge-cache.server");
+  cdnCache(10, 30);
   if (Date.now() - serverState.at >= FEED_TTL_MS) {
     if (!serverPending) {
       serverPending = runRound(serverState, async () => {
@@ -149,6 +145,8 @@ const STATS_TTL_MS = 15_000;
 let statsCache: ChainStats | null = null;
 
 export const loadChainStats = createServerFn({ method: "GET" }).handler(async (): Promise<ChainStats> => {
+  const { cdnCache } = await import("./edge-cache.server");
+  cdnCache(15, 45);
   if (statsCache && Date.now() - statsCache.at < STATS_TTL_MS) return statsCache;
   const { rpc, solPriceUsd } = await import("./payments/solana.server");
   const [perf, epoch, fees, sol] = await Promise.allSettled([

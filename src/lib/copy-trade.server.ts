@@ -16,6 +16,7 @@
  * cursor is claimed with its checked_at time, so two runs don't read it at once.
  */
 import type { Sql } from "@/lib/db";
+import { upstreamFetch } from "@/lib/upstream";
 import { applyPricedFill, livePrices } from "@/lib/paper-ledger.server";
 import {
   COPY_FRESH_MS,
@@ -183,8 +184,8 @@ async function markets(tokenIds: string[]): Promise<Map<string, Market>> {
     for (let i = 0; i < list.length && i < 150; i += 30) {
       const slice = list.slice(i, i + 30);
       jobs.push(
-        fetch(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${slice.map(encodeURIComponent).join(",")}`, {
-          signal: AbortSignal.timeout(6000),
+        upstreamFetch(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${slice.map(encodeURIComponent).join(",")}`, {
+          timeoutMs: 6000,
         })
           .then((res) => (res.ok ? (res.json() as Promise<Pair[]>) : []))
           .then((pairs) => {
