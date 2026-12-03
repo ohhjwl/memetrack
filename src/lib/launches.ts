@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createServerFn } from "@tanstack/react-start";
+import { upstreamJson } from "@/lib/upstream";
 import {
   mergeLaunches,
   parseDexPairs,
@@ -16,15 +17,8 @@ const DEX_PROFILES = "https://api.dexscreener.com/token-profiles/latest/v1";
 const DEX_TOKENS = "https://api.dexscreener.com/tokens/v1/solana/";
 
 async function getJson<T>(url: string, timeoutMs = 8000): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { accept: "application/json" } });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Paced per source, one retry on 429/5xx, fails fast while a source is rate limiting us.
+  return upstreamJson<T>(url, { timeoutMs });
 }
 
 async function fromGecko(): Promise<Launch[]> {
@@ -83,7 +77,11 @@ export async function sharedLaunches(): Promise<{ rows: Launch[]; at: number }> 
   }
 }
 
-export const loadLaunches = createServerFn({ method: "GET" }).handler(() => sharedLaunches());
+export const loadLaunches = createServerFn({ method: "GET" }).handler(async () => {
+  const { cdnCache } = await import("./edge-cache.server");
+  cdnCache(5, 20);
+  return sharedLaunches();
+});
 
 /* ---------- client hook ---------- */
 

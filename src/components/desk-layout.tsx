@@ -14,6 +14,7 @@ import {
   Star,
   Trophy,
   Users,
+  Layers,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -57,6 +58,7 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
   platforms: Users,
   calendar: CalendarDays,
   chain: Activity,
+  narratives: Layers,
 };
 
 function iconOf(id: string): LucideIcon {

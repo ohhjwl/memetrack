@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
+import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
+import type { SwapRun } from "@/components/swap-status";
 import { Activity, Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
@@ -10,7 +12,6 @@ import {
   changeOf,
   loadMajors,
   loadPerps,
-  loadTrending,
   searchTokens,
   type Major,
   type Perp,
@@ -18,6 +19,7 @@ import {
   type Token,
   type WindowKey,
 } from "@/lib/market";
+import { cachedTrending, loadTrendingFast } from "@/lib/trending";
 import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
 import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
@@ -33,6 +35,7 @@ import { PulseBoard } from "@/components/pulse-board";
 import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
+import { NarrativesPanel } from "@/components/narratives-panel";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
 import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
@@ -50,6 +53,9 @@ import { PnlCalendar } from "@/components/pnl-calendar";
 import { ContestDesk, ContestStrip, useContest } from "@/components/contest-desk";
 import { CopyDesk, CopyPrompts, CopyRuleEditor, type CopySource } from "@/components/copy-desk";
 import { useCopyTrading } from "@/lib/copy-trade-client";
+import { SniperBar, SniperManager, SnipePrompts } from "@/components/sniper-desk";
+import { useSniper } from "@/lib/sniper-client";
+import { snipeExits, type SnipeBuy } from "@/lib/sniper-core";
 import { defaultRule, exitPrices, type CopyRule, type CopyTrade } from "@/lib/copy-trade-core";
 import type { LeaderRow } from "@/lib/leaderboard";
 import { usePaperSync } from "@/lib/paper-sync";
@@ -60,7 +66,7 @@ import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
 import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
-import { availableWallets, cancelTriggerOrder, confirmSignature, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, reconnectTrusted, setPriorityLamports, setSlippageBps, SOL_MINT, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
+import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
 import { orderLabel, type PaperOrder } from "@/lib/orders-core";
 import { OrdersList, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
@@ -320,10 +326,12 @@ export function Discover() {
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const [dnd, setDnd] = useState(false);
-  const [slippage, setSlippage] = useState(150);
+  const [slippage, setSlippage] = useState<number>(DEFAULT_SLIPPAGE);
   const [quickUsd, setQuickUsd] = useState<number[]>([10, 100, 500, 1000]);
   const [quick, setQuick] = useState(false);
-  const [priority, setPriority] = useState(0);
+  const [priority, setPriority] = useState<PrioritySetting>(DEFAULT_PRIORITY);
+  const [swapRun, setSwapRun] = useState<SwapRun | null>(null);
+  const swapRetry = useRef<((opts: SwapOptions) => void) | null>(null);
   const [mcMin, setMcMin] = useState("");
   const [mcMax, setMcMax] = useState("");
   const [solBal, setSolBal] = useState(0);
@@ -368,6 +376,9 @@ export function Discover() {
   const copyTrading = useCopyTrading(stored && me != null, (trade) => applyCopyFill(trade));
   const [copyEdit, setCopyEdit] = useState<{ source: CopySource; rule?: CopyRule } | null>(null);
   const [copyBusy, setCopyBusy] = useState<string | null>(null);
+  const sniper = useSniper(stored && me != null, (buy) => applySnipeFill(buy));
+  const [sniperOpen, setSniperOpen] = useState(false);
+  const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
   const signedInRef = useRef(false);
   signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -555,16 +566,14 @@ export function Discover() {
     setTheme(nextTheme);
     applyTheme(nextTheme);
     setDnd(localStorage.getItem("mt-dnd") === "1");
-    const slip = Number(localStorage.getItem("mt-slippage") || "150");
-    const slipSafe = slip === 50 || slip === 100 || slip === 150 || slip === 300 ? slip : 150;
+    const slipSafe = readSlippage(localStorage.getItem("mt-slippage"));
     setSlippage(slipSafe);
     setSlippageBps(slipSafe);
     setQuickUsd(readQuick());
     setQuick(localStorage.getItem("mt-quick") === "1");
-    const tip = Number(localStorage.getItem("mt-priority") || "0");
-    const tipSafe = tip === 50_000 || tip === 200_000 || tip === 1_000_000 ? tip : 0;
+    const tipSafe = readPriority(localStorage.getItem("mt-priority"));
     setPriority(tipSafe);
-    setPriorityLamports(tipSafe);
+    setPrioritySetting(tipSafe);
     setMcMin(localStorage.getItem("mt-mc-min") || "");
     setMcMax(localStorage.getItem("mt-mc-max") || "");
     setWalletStops(readWalletStops());
@@ -637,9 +646,15 @@ export function Discover() {
 
   useEffect(() => {
     if (!stored) return;
-    localStorage.setItem("mt-slippage", String(slippage));
+    localStorage.setItem("mt-slippage", slippage === 0 ? "auto" : String(slippage));
     setSlippageBps(slippage);
   }, [slippage, stored]);
+
+  useEffect(() => {
+    if (!stored) return;
+    localStorage.setItem("mt-priority", writePriority(priority));
+    setPrioritySetting(priority);
+  }, [priority, stored]);
 
   useEffect(() => {
     if (!stored) return;
@@ -924,18 +939,30 @@ export function Discover() {
 
   useEffect(() => {
     let stop = false;
+    // Paint this device's last list at once (up to 30 min old); the live list replaces it.
+    const seed = cachedTrending();
+    if (seed) {
+      setTokens(seed);
+      setLoading(false);
+    }
     const pull = () => {
       // Skip refreshes while the tab is in the background; the next visible tick catches up.
       if (document.hidden && tokensLoaded.current) return;
-      loadTrending()
+      loadTrendingFast()
         .then((rows) => {
           if (stop) return;
-          tokensLoaded.current = rows.length > 0;
-          setTokens(rows);
-          setError(rows.length ? "" : "No trending coins came back.");
+          // Never swap a good list for an empty one; keep what's on screen and say so.
+          if (rows.length) {
+            tokensLoaded.current = true;
+            setTokens(rows);
+            setError("");
+          } else if (!tokensLoaded.current && !seed) {
+            setTokens([]);
+            setError("No trending coins came back.");
+          }
         })
         .catch(() => {
-          if (!stop) setError("Couldn't reach the market feed.");
+          if (!stop && !tokensLoaded.current && !seed) setError("Couldn't reach the market feed.");
         })
         .finally(() => {
           if (!stop) setLoading(false);
@@ -1493,6 +1520,83 @@ export function Discover() {
     }
   }
 
+  /** Mirror a paper snipe the server filled into this device's paper book, under the same fill id. */
+  function applySnipeFill(buy: SnipeBuy): boolean {
+    if (!stored) return false;
+    const id = `snipe:${buy.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = buy.fillPrice ?? 0;
+    if (!(px > 0)) return true;
+    const token = asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: px, liquidity: buy.liquidity, marketCap: buy.marketCap });
+    const known = tokensRef.current.find((item) => item.id === buy.tokenId);
+    const bought = paperBuy(current, { ...(known ?? token), price: px }, buy.usd, "snipe", { id, time: buy.createdAt || Date.now() });
+    if (bought.error) {
+      pushNote(`Sniped ${buy.symbol} on your account`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, buy.tokenId);
+      return true;
+    }
+    persistBook(bought.book);
+    pushNote(`Sniped ${buy.symbol}`, `Paper buy of ${money(buy.usd)} at ${price(px)}${buy.score != null ? ` · safety ${buy.score}` : ""}`, buy.tokenId);
+    toast(`Sniped ${buy.symbol}`, { description: `${money(buy.usd)} on paper` });
+    return true;
+  }
+
+  /** Approve a wallet snipe: the connected wallet signs a normal Jupiter buy (with the platform fee). */
+  async function approveSnipe(buy: SnipeBuy) {
+    if (!walletAddr) {
+      toast("Connect a wallet to approve snipes", { description: "Use the wallet button at the top." });
+      return;
+    }
+    if (buy.expiresAt && buy.expiresAt < Date.now()) {
+      toast("That snipe expired");
+      return;
+    }
+    setSnipeBusy(buy.id);
+    try {
+      const rule = sniper.rules.find((item) => item.id === buy.ruleId);
+      const px = (await mintPrices([buy.address])).get(buy.address) ?? 0;
+      const base =
+        tokensRef.current.find((item) => item.id === buy.tokenId) ??
+        asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: px, liquidity: buy.liquidity, marketCap: buy.marketCap });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+      const result = await jupiterBuySol(buy.address, buy.sol, walletAddr);
+      if (!result.ok) {
+        await sniper.answer(buy.id, { answer: "failed", reason: result.reason }).catch(() => undefined);
+        toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Snipe didn't go through: ${result.reason}`);
+        return;
+      }
+      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature);
+      await sniper.answer(buy.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
+      // The sniper's exits, watched by this desk like any wallet stop loss.
+      if (rule && token.price > 0) {
+        const { stop, take } = snipeExits(rule, token.price);
+        const make = (trigger: number, above: boolean): WalletStop => ({
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          wallet: walletAddr,
+          tokenId: buy.tokenId,
+          mint: buy.address,
+          symbol: buy.symbol,
+          triggerPrice: trigger,
+          metric: "price",
+          target: trigger,
+          fraction: 1,
+          createdAt: Date.now(),
+          state: "armed",
+          above,
+        });
+        const made: WalletStop[] = [];
+        if (stop > 0) made.push(make(stop, false));
+        if (take > 0) made.push(make(take, true));
+        if (made.length) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+      }
+      sentToast("Snipe buy", result.signature, () => void refreshWallet());
+      await refreshWallet();
+    } finally {
+      setSnipeBusy(null);
+    }
+  }
+
   async function placePaperOrder(token: Token, input: PaperOrderInput) {
     if (!me) return { ok: false as const, reason: "Sign in to place paper orders" };
     const result = await paperOrders.place({
@@ -1808,26 +1912,149 @@ export function Discover() {
     return rows;
   }, [selId, book.lots, liveFills, walletAddr, holding, paperOn]);
 
+  function swapContext(token: Token, sizeUsd: number): AutoSlippageInput {
+    const created = token.created ?? 0;
+    return {
+      liquidityUsd: token.liquidity || 0,
+      sizeUsd,
+      change5m: token.change?.m5 ?? 0,
+      ageHours: created > 0 ? (Date.now() - created) / 3_600_000 : undefined,
+    };
+  }
+
+  /**
+   * Runs one real swap with a status card on the ticket and one toast that follows it: best price,
+   * approve in wallet, send, confirm. A failure says what went wrong in plain words and, when a
+   * retry would help, offers it with more slippage or a faster priority for that one swap.
+   */
+  async function runSwap(spec: {
+    token: Token;
+    side: "buy" | "sell";
+    amount: string;
+    sizeUsd: number;
+    send: (opts: SwapOptions) => Promise<SwapResult | null>;
+  }, override: SwapOptions = {}) {
+    const owner = walletAddr;
+    if (!owner) {
+      toast("Connect a wallet first");
+      return;
+    }
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const verb = spec.side === "buy" ? "Buy" : "Sell";
+    const base: SwapRun = { id, side: spec.side, symbol: spec.token.symbol, tokenId: spec.token.id, amount: spec.amount, stage: "quote", startedAt: Date.now() };
+    const patch = (next: Partial<SwapRun>) => setSwapRun((cur) => (cur && cur.id === id ? { ...cur, ...next } : cur));
+    const toastId = `swap-${id}`;
+    const solscan = (signature: string) => ({
+      label: "Solscan",
+      onClick: () => window.open(`https://solscan.io/tx/${signature}`, "_blank", "noopener,noreferrer"),
+    });
+    setSwapRun(base);
+    swapRetry.current = (opts) => void runSwap(spec, opts);
+    let last: SwapRun["stage"] = "quote";
+    const stageText: Record<string, string> = {
+      quote: `${verb} ${spec.token.symbol}: finding the best price…`,
+      sign: `${verb} ${spec.token.symbol}: approve it in your wallet`,
+      send: `${verb} ${spec.token.symbol}: sending to Solana…`,
+      confirm: `${verb} ${spec.token.symbol}: waiting for Solana to confirm…`,
+    };
+    toast.loading(stageText.quote, { id: toastId });
+    setSwapBusy(true);
+    let result: SwapResult | null = null;
+    try {
+      result = await spec.send({
+        ...override,
+        context: swapContext(spec.token, spec.sizeUsd),
+        onStage: (stage) => {
+          last = stage;
+          patch({ stage });
+          if (stageText[stage]) toast.loading(stageText[stage], { id: toastId });
+        },
+      });
+    } catch (err) {
+      result = { ok: false, reason: "", error: explainSwapError(last === "quote" ? "quote" : "send", err), stage: last === "quote" ? "quote" : "send" };
+    } finally {
+      setSwapBusy(false);
+    }
+    if (!result) {
+      // The desk stopped it before sending (nothing to sell, no price): the toast already said why.
+      toast.dismiss(toastId);
+      setSwapRun((cur) => (cur && cur.id === id ? null : cur));
+      return;
+    }
+    if (!result.ok) {
+      const failedAt = result.stage === "quote" || result.stage === "build" || result.stage === "wallet" ? "quote" : result.stage === "sign" ? "sign" : "send";
+      patch({ stage: "failed", failedAt, error: result.error, slippageBps: result.slippageBps, priority: override.priority ?? priority, endedAt: Date.now() });
+      if (result.error.fix === "none" && /cancelled/i.test(result.error.title)) toast(result.error.title, { id: toastId, description: result.error.detail });
+      else if (result.reason === "no-wallet") toast.error("Connect a wallet first", { id: toastId });
+      else toast.error(result.error.title, { id: toastId, description: result.error.detail });
+      return;
+    }
+    const sent = result;
+    patch({ stage: "confirm", signature: sent.signature, slippageBps: sent.slippageBps, priority: sent.priority, feeTaken: sent.feeTaken });
+    toast.loading(stageText.confirm, { id: toastId, action: solscan(sent.signature) });
+    const outcome = await watchSignature(sent.signature, { lastValidBlockHeight: sent.lastValidBlockHeight });
+    void refreshWallet();
+    if (outcome.state === "confirmed") {
+      const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+      const fill = await swapFill(sent.signature, owner, spec.token.address);
+      let got = "";
+      let usd = spec.sizeUsd;
+      if (fill && fill.token !== 0) {
+        const solMoved = Math.abs(fill.sol);
+        got = spec.side === "buy"
+          ? `Got ${compactAmount(fill.token)} ${spec.token.symbol} for ${solMoved.toFixed(4)} SOL.`
+          : `Sold ${compactAmount(-fill.token)} ${spec.token.symbol} for ${solMoved.toFixed(4)} SOL.`;
+        if (solUsd > 0 && solMoved > 0) usd = solMoved * solUsd;
+      } else if (sent.quote) {
+        got = spec.side === "buy" ? `About ${compactAmount(sent.quote.out)} ${spec.token.symbol}.` : `About ${sent.quote.out.toFixed(4)} SOL.`;
+      }
+      noteLiveFill(spec.token, spec.side, usd, sent.signature);
+      patch({ stage: "done", got, endedAt: Date.now() });
+      toast.success(`${verb} confirmed`, { id: toastId, description: got || shortAddr(sent.signature), action: solscan(sent.signature) });
+      return;
+    }
+    if (outcome.state === "failed") {
+      const error = explainSwapError("chain", outcome.err, { slippageBps: sent.slippageBps });
+      patch({ stage: "failed", failedAt: "confirm", error, endedAt: Date.now() });
+      toast.error(error.title, { id: toastId, description: error.detail, action: solscan(sent.signature) });
+      return;
+    }
+    if (outcome.state === "expired") {
+      patch({ stage: "expired", failedAt: "confirm", error: explainSwapError("send", "block height exceeded"), endedAt: Date.now() });
+      toast.error(`${verb} expired before it landed`, { id: toastId, description: "Nothing was swapped. A faster priority fee helps when Solana is busy." });
+      return;
+    }
+    // Still unknown: keep the fill on the chart in case it landed; the chain history fixes it later.
+    noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature);
+    patch({ stage: "unknown", failedAt: "confirm", endedAt: Date.now() });
+    toast(`${verb} not confirmed yet`, { id: toastId, description: "It may still land. Check Solscan before trying again.", action: solscan(sent.signature) });
+  }
+
+  function retrySwap() {
+    const run = swapRun;
+    const again = swapRetry.current;
+    if (!run || !again) return;
+    const fix = run.error?.fix ?? (run.stage === "expired" ? "priority" : "retry");
+    if (fix === "slippage") again({ slippageBps: nextSlippage(run.slippageBps ?? 300), priority: run.priority });
+    else if (fix === "priority") again({ priority: nextPriority(run.priority ?? priority), slippageBps: run.slippageBps });
+    else again({});
+  }
+
   async function tradeLiveSol(token: Token, solAmount: number) {
     if (!walletAddr) {
       toast("Connect a wallet first");
       return;
     }
     if (!(solAmount > 0)) return;
-    setSwapBusy(true);
-    try {
-      const result = await jupiterBuySol(token.address, solAmount, walletAddr);
-      if (result.ok) {
-        const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
-        noteLiveFill(token, "buy", solAmount * solUsd, result.signature);
-        sentToast("Buy", result.signature, () => void refreshWallet());
-        await refreshWallet();
-        return;
-      }
-      toast(result.reason === "no-wallet" ? "Connect a wallet first" : result.reason);
-    } finally {
-      setSwapBusy(false);
-    }
+    const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+    const addr = walletAddr;
+    await runSwap({
+      token,
+      side: "buy",
+      amount: `${Number(solAmount.toFixed(4))} SOL`,
+      sizeUsd: solAmount * solUsd,
+      send: (opts) => jupiterBuySol(token.address, solAmount, addr, opts),
+    });
   }
 
   async function tradeLive(token: Token, side: "buy" | "sell", usd: number) {
@@ -1837,47 +2064,59 @@ export function Discover() {
     }
     if (!(usd > 0)) return;
     const sol = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
-    setSwapBusy(true);
-    try {
-      if (side === "buy") {
-        const result = await jupiterBuy(token.address, usd, sol, walletAddr);
-        if (result.ok) {
-          noteLiveFill(token, "buy", usd, result.signature);
-          sentToast("Buy", result.signature, () => void refreshWallet());
-          await refreshWallet();
-          return;
-        }
-        toast(result.reason === "no-wallet" ? "Connect a wallet first" : result.reason);
-        return;
-      }
-      const held = await tokenHolding(walletAddr, token.address);
-      if (!(held.ui > 0) || held.raw === "0") {
-        toast("No tokens in this wallet to sell");
-        return;
-      }
-      if (!(token.price > 0)) {
-        toast("No price yet for this coin");
-        return;
-      }
-      // Selling the whole bag uses the exact on-chain amount; rebuilding it from a float left dust.
-      const wantsAll = usd / token.price >= held.ui * 0.999;
-      const raw = wantsAll ? held.raw : uiToRaw(Math.min(held.ui, usd / token.price), held.decimals);
-      if (raw === "0") {
-        toast("That sell size is too small");
-        return;
-      }
-      const capped = BigInt(raw) > BigInt(held.raw) ? held.raw : raw;
-      const result = await jupiterSell(token.address, capped, walletAddr);
-      if (result.ok) {
-        noteLiveFill(token, "sell", Math.min(held.ui, usd / token.price) * token.price, result.signature);
-        sentToast("Sell", result.signature, () => void refreshWallet());
-        await refreshWallet();
-        return;
-      }
-      toast(result.reason === "no-wallet" ? "Connect a wallet first" : result.reason);
-    } finally {
-      setSwapBusy(false);
+    const addr = walletAddr;
+    if (side === "buy") {
+      await runSwap({
+        token,
+        side: "buy",
+        amount: sol > 0 ? `${Number((usd / sol).toFixed(4))} SOL` : money(usd),
+        sizeUsd: usd,
+        send: (opts) => jupiterBuy(token.address, usd, sol, addr, opts),
+      });
+      return;
     }
+    await runSwap({
+      token,
+      side: "sell",
+      amount: token.price > 0 && holding > 0 ? (usd / token.price >= holding * 0.999 ? "the whole bag" : `${Math.round(Math.min(1, usd / token.price / holding) * 100)}% of the bag`) : money(usd),
+      sizeUsd: usd,
+      send: async (opts) => {
+        // Re-read the bag every attempt, so a retry never sells more than is there.
+        const held = await tokenHolding(addr, token.address);
+        if (!(held.ui > 0) || held.raw === "0") {
+          toast("No tokens in this wallet to sell");
+          return null;
+        }
+        if (!(token.price > 0)) {
+          toast("No price yet for this coin");
+          return null;
+        }
+        // Selling the whole bag uses the exact on-chain amount; rebuilding it from a float left dust.
+        const wantsAll = usd / token.price >= held.ui * 0.999;
+        const raw = wantsAll ? held.raw : uiToRaw(Math.min(held.ui, usd / token.price), held.decimals);
+        if (raw === "0") {
+          toast("That sell size is too small");
+          return null;
+        }
+        const capped = BigInt(raw) > BigInt(held.raw) ? held.raw : raw;
+        return jupiterSell(token.address, capped, addr, opts);
+      },
+    });
+  }
+
+  /** Ticket quote before signing: buy = SOL amount, sell = percent of the bag. */
+  async function previewTrade(token: Token, side: "buy" | "sell", amount: number, signal: AbortSignal) {
+    const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+    if (side === "buy") {
+      const lamports = Math.floor(amount * 1e9);
+      return previewSwap(SOL_MINT, token.address, String(lamports), swapContext(token, amount * solUsd), signal);
+    }
+    if (!walletAddr) return null;
+    const held = await tokenHolding(walletAddr, token.address).catch(() => null);
+    if (!held || held.raw === "0" || signal.aborted) return null;
+    const share = Math.min(1, amount / 100);
+    const raw = share >= 0.999 ? held.raw : ((BigInt(held.raw) * BigInt(Math.round(share * 10_000))) / 10_000n).toString();
+    return previewSwap(token.address, SOL_MINT, raw, swapContext(token, held.ui * share * token.price), signal);
   }
 
   async function tradeSwap(token: Token, usd: number) {
@@ -2162,6 +2401,7 @@ export function Discover() {
                 )
               ) : filter === "launches" ? (
                 <LaunchFeed
+                  header={<SniperBar sniper={sniper} signedIn={me != null} onOpen={() => setSniperOpen(true)} />}
                   active={view === "discover"}
                   onPick={setSelected}
                   paperOn={paperOn}
@@ -2299,6 +2539,16 @@ export function Discover() {
       case "callouts":
         return (
           <CalloutsFeed
+            tokens={tokens}
+            onPick={(token) => {
+              setSelected(token);
+              setPane("tokens");
+            }}
+          />
+        );
+      case "narratives":
+        return (
+          <NarrativesPanel
             tokens={tokens}
             onPick={(token) => {
               setSelected(token);
@@ -2590,11 +2840,7 @@ export function Discover() {
           onSlippage={setSlippage}
           onQuick={setQuick}
           onQuickUsd={setQuickUsd}
-          onPriority={(lamports) => {
-            setPriority(lamports);
-            setPriorityLamports(lamports);
-            localStorage.setItem("mt-priority", String(lamports));
-          }}
+          onPriority={setPriority}
           onVenue={setVenue}
           onThemeField={(key, value) => setTheme((current) => ({ ...current, [key]: value }))}
           onThemeReset={() => setTheme(DEFAULT_THEME)}
@@ -2731,6 +2977,9 @@ export function Discover() {
           <button type="button" className="text-faint hover:text-fg" onClick={() => setLegal("risk")}>
             Risk
           </button>
+          <Link to="/status" className="text-faint hover:text-fg">
+            Status
+          </Link>
           <a className="text-faint hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>
@@ -2764,6 +3013,10 @@ export function Discover() {
           connected: Boolean(walletAddr),
           sol: walletAddr ? solBal : null,
           busy: swapBusy,
+          run: swapRun,
+          onRetry: retrySwap,
+          onDismiss: () => setSwapRun(null),
+          prefsLabel: `Slippage ${slippageLabel(slippage)} · Priority ${priorityLabel(priority)}`,
           onConnect: () => {
             const found = availableWallets();
             if (found.length === 0) {
@@ -2821,6 +3074,12 @@ export function Discover() {
             },
             onTrade: (side, usd) => void tradeLive(selected, side, usd),
             onBuySol: (solAmount) => void tradeLiveSol(selected, solAmount),
+            run: swapRun,
+            onRetry: retrySwap,
+            onDismiss: () => setSwapRun(null),
+            preview: (side, amount, signal) => previewTrade(selected, side, amount, signal),
+            autoSlippage: (sizeUsd) => autoSlippageBps(swapContext(selected, sizeUsd)),
+            prefs: { slippage, priority, onSlippage: setSlippage, onPriority: setPriority },
           }}
           onInbox={() => setInboxOpen((open) => !open)}
           onLive={takeLive}
@@ -2862,8 +3121,6 @@ export function Discover() {
           quick={quick}
           onQuick={setQuick}
           quickSizes={quickUsd}
-          slippageBps={slippage}
-          onSlippage={setSlippage}
           seedSol={seedSol}
           orders={chartOrderLines(selected)}
           orderTicket={{
@@ -2940,6 +3197,30 @@ export function Discover() {
         onApprove={(trade) => void approveCopy(trade)}
         onSkip={(trade) => void copyTrading.answer(trade.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
       />
+
+      <SnipePrompts
+        pending={sniper.pending}
+        rules={sniper.rules}
+        busyId={snipeBusy}
+        walletConnected={walletAddr != null}
+        offset={Math.min(3, copyTrading.pending.length)}
+        onApprove={(buy) => void approveSnipe(buy)}
+        onSkip={(buy) => void sniper.answer(buy.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
+
+      {sniperOpen ? (
+        <SniperManager
+          sniper={sniper}
+          signedIn={me != null}
+          walletConnected={walletAddr != null}
+          onOpenCoin={(buy) => {
+            setSniperOpen(false);
+            const known = tokensRef.current.find((item) => item.id === buy.tokenId);
+            setSelected(known ?? asToken({ id: buy.tokenId, symbol: buy.symbol, name: buy.symbol, address: buy.address, chain: buy.chain, price: buy.fillPrice ?? 0, liquidity: buy.liquidity, marketCap: buy.marketCap }));
+          }}
+          onClose={() => setSniperOpen(false)}
+        />
+      ) : null}
 
       {inboxOpen ? (
         <section id="inbox" aria-label="Notifications" className="shadow-pop fixed right-3 top-16 z-50 w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden rounded-2xl border border-line bg-panel">
@@ -3030,11 +3311,14 @@ function sentToast(side: string, signature: string, onSettled?: () => void) {
   };
   const id = toast.loading(`${side} sent, waiting for the network`, { description: shortAddr(signature), action });
   // "Sent" is not "filled": a swap can still fail on chain (slippage, expired blockhash).
-  void confirmSignature(signature).then((state) => {
+  void watchSignature(signature).then((outcome) => {
     onSettled?.();
-    if (state === "confirmed") toast.success(`${side} confirmed`, { id, description: shortAddr(signature), action });
-    else if (state === "failed")
-      toast.error(`${side} failed on chain`, { id, description: "Nothing was swapped. Check Solscan for the reason.", action });
+    if (outcome.state === "confirmed") toast.success(`${side} confirmed`, { id, description: shortAddr(signature), action });
+    else if (outcome.state === "failed") {
+      const error = explainSwapError("chain", outcome.err);
+      toast.error(`${side}: ${error.title.charAt(0).toLowerCase()}${error.title.slice(1)}`, { id, description: error.detail, action });
+    } else if (outcome.state === "expired")
+      toast.error(`${side} expired before it landed`, { id, description: "Nothing was swapped. A faster priority fee in Settings helps.", action });
     else toast(`${side} not confirmed yet`, { id, description: "Check Solscan in a minute.", action });
   });
 }

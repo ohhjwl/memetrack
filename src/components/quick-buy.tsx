@@ -4,6 +4,7 @@ import { searchTokens, type Token } from "@/lib/market";
 import type { Lot } from "@/lib/paper";
 import { SafetyBadge } from "@/components/safety-badge";
 import { useModal } from "@/lib/a11y";
+import { SwapStatusCard, type SwapRun } from "@/components/swap-status";
 import { cn, money, pct, price } from "@/lib/utils";
 
 type Mode = "paper" | "wallet";
@@ -87,7 +88,17 @@ export function QuickBuy({
   paperOn: boolean;
   cash: number;
   usdSizes: number[];
-  wallet: { connected: boolean; sol: number | null; busy: boolean; onConnect: () => void };
+  wallet: {
+    connected: boolean;
+    sol: number | null;
+    busy: boolean;
+    onConnect: () => void;
+    run?: SwapRun | null;
+    onRetry?: () => void;
+    onDismiss?: () => void;
+    /** "Slippage Auto · Priority Fast", shown under the size picker. */
+    prefsLabel?: string;
+  };
   /** Coin to start on (for example the one on screen when Buy was tapped). */
   start?: Token | null;
   onClose: () => void;
@@ -169,7 +180,7 @@ export function QuickBuy({
         return;
       }
       onWalletBuy(coin, amount);
-      setDone(`Sent a ${amountLabel} buy of ${coin.symbol}. Approve it in your wallet.`);
+      setDone(null);
       return;
     }
     if (onPaperBuy(coin, amount)) setDone(`Paper bought ${amountLabel} of ${coin.symbol}.`);
@@ -306,7 +317,9 @@ export function QuickBuy({
                 />
               </label>
               {isWallet ? (
-                <p className="mt-2 text-xs text-faint">Real swap through Jupiter. Your wallet asks you to approve it.</p>
+                <p className="mt-2 text-xs text-faint">
+                  Real swap through Jupiter. Your wallet asks you to approve it.{wallet.prefsLabel ? ` ${wallet.prefsLabel}.` : ""}
+                </p>
               ) : !paperOn ? (
                 <p className="mt-2 text-xs text-down">Paper trading is off. Turn it on in Settings &gt; Trading.</p>
               ) : null}
@@ -435,6 +448,9 @@ export function QuickBuy({
 
       {coin ? (
         <footer className="shrink-0 border-t border-line bg-bg p-3">
+          {isWallet && wallet.run && wallet.run.tokenId === coin.id ? (
+            <SwapStatusCard run={wallet.run} onRetry={wallet.onRetry} onDismiss={wallet.onDismiss} className="mb-2" />
+          ) : null}
           {done ? (
             <p role="status" className="mb-2 flex items-center gap-1.5 text-xs text-up">
               <Check aria-hidden className="size-3.5" />

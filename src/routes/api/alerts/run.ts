@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Scheduled alert check, plus weekly contest settlement and copy trading. Call it every minute or two from a scheduler.
+ * Scheduled alert check, plus weekly contest settlement, copy trading and the launch sniper. Call it every minute or two from a scheduler.
  * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
  * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
  */
@@ -36,9 +36,30 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[copy] run failed", err);
     }
+    // Launch sniper: auto-buy fresh launches that pass each rule (paper fills, wallet prompts).
+    let sniper: unknown = null;
+    try {
+      const { getSql } = await import("@/lib/db");
+      const { runSniper } = await import("@/lib/sniper.server");
+      const { notifyCopies } = await import("@/lib/copy-trade.server");
+      const sql = await getSql();
+      const result = await runSniper(sql);
+      const sent = await notifyCopies(sql, result.notes);
+      sniper = { rules: result.rules, candidates: result.candidates, bought: result.bought, prompts: result.prompts, skipped: result.skipped, sent };
+    } catch (err) {
+      console.error("[sniper] run failed", err);
+    }
+    // Status page history: one probe round per run (cached 30 s), saved as a 5-minute sample.
+    let status: unknown = null;
+    try {
+      const { statusReport } = await import("@/lib/status.server");
+      status = (await statusReport()).overall;
+    } catch (err) {
+      console.error("[status] check failed", err);
+    }
     // One line per run, so Vercel logs show the scheduler is calling us.
     console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-    return Response.json({ ok: true, ...report, contests, copy });
+    return Response.json({ ok: true, ...report, contests, copy, sniper, status });
   } catch (err) {
     console.error("[alerts] run failed", err);
     return Response.json({ ok: false, error: "run failed" }, { status: 500 });

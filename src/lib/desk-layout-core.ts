@@ -34,6 +34,7 @@ export type PanelDef = {
 
 export const DESK_PANELS: PanelDef[] = [
   { id: "hot", title: "Hot", blurb: "Biggest 24h dollar movers", column: "left", size: 1, pane: "hot" },
+  { id: "narratives", title: "Narratives", blurb: "Themes heating up: dogs, AI, politics and more", column: "left", size: 1.3, pane: "hot" },
   { id: "traders", title: "Traders", blurb: "Leaderboard and weekly contest", column: "left", size: 1.5, pane: "traders" },
   { id: "tokens", title: "Coins", blurb: "Token list, filters and launches", column: "center", size: 1, pane: "tokens" },
   { id: "positions", title: "Your positions", blurb: "Starred coins pinned", column: "right", size: 0.55, pane: "feed", phoneFit: true },
@@ -270,7 +271,7 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       const base = defaultLayout();
       return {
         ...base,
-        hidden: [...base.hidden, "hot", "traders", "callouts"],
+        hidden: [...base.hidden, "hot", "narratives", "traders", "callouts"],
         widths: { left: DEFAULT_WIDTHS.left, right: 340 },
         sizes: { ...base.sizes, positions: 0.8, tape: 1.6 },
       };
@@ -279,15 +280,15 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
     id: "scanner",
     label: "Scanner",
-    blurb: "Movers and callouts on the left, coins wide",
+    blurb: "Movers, themes and callouts on the left, coins wide",
     build: () => {
       const base = defaultLayout();
       return {
         ...base,
-        columns: { left: ["hot", "callouts", "traders"], center: ["tokens"], right: ["positions", "tape"] },
+        columns: { left: ["hot", "narratives", "callouts", "traders"], center: ["tokens"], right: ["positions", "tape"] },
         hidden: [...base.hidden, "traders"],
         widths: { left: 300, right: 280 },
-        sizes: { ...base.sizes, hot: 1, callouts: 1.4, positions: 0.6, tape: 1.6 },
+        sizes: { ...base.sizes, hot: 1, narratives: 1.2, callouts: 1.4, positions: 0.6, tape: 1.6 },
       };
     },
   },
@@ -299,8 +300,8 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       const base = defaultLayout();
       return {
         ...base,
-        columns: { left: ["traders", "hot"], center: ["tokens"], right: ["tape", "callouts", "positions"] },
-        hidden: ["hot", "positions"],
+        columns: { left: ["traders", "hot", "narratives"], center: ["tokens"], right: ["tape", "callouts", "positions"] },
+        hidden: ["hot", "narratives", "positions"],
         widths: { left: 380, right: 300 },
       };
     },

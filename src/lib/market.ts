@@ -1,3 +1,5 @@
+import { upstreamFetch } from "@/lib/upstream";
+
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
 export type Token = {
@@ -135,7 +137,7 @@ function bestByToken(pairs: DexPair[]) {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await upstreamFetch(url, { timeoutMs: 8000 });
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return (await res.json()) as T;
 }
@@ -195,6 +197,16 @@ export async function searchTokens(query: string): Promise<Token[]> {
     .map((pair) => toToken(pair))
     .filter((token): token is Token => token !== null)
     .slice(0, 8);
+}
+
+/** Every coin a DexScreener search returns (up to ~30 pairs), best pair per coin, on the desk's chains. */
+export async function searchAllTokens(query: string, init?: RequestInit): Promise<Token[]> {
+  const res = await fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(query)}`, init);
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  const data = (await res.json()) as { pairs?: DexPair[] };
+  return bestByToken((data.pairs ?? []).filter((pair) => CHAINS.includes(pair.chainId as (typeof CHAINS)[number])))
+    .map((pair) => toToken(pair))
+    .filter((token): token is Token => token !== null);
 }
 
 /** One pair, fresh from DexScreener. Used by the open chart to keep price and market cap live. */
@@ -298,7 +310,7 @@ const EMPTY_RUG: RugReport = {
 
 /** Fetches the RugCheck report. Throws RugFetchError so callers can back off on 429. */
 export async function fetchRug(address: string): Promise<RugReport> {
-  const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`);
+  const res = await upstreamFetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`, { timeoutMs: 8000 });
   if (!res.ok) throw new RugFetchError(res.status);
   return parseRug((await res.json()) as RugRaw);
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ShareCardButton } from "@/components/share-card";
 import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import type { Token } from "@/lib/market";
@@ -6,11 +7,34 @@ import type { Safety } from "@/lib/paper";
 import { cn, money, price } from "@/lib/utils";
 import { feeAccountStatus, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL } from "@/lib/jupiter";
 import { OrderForm, type OrderMode, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
+import { SwapPrefsControls, SwapStatusCard, swapFinished, type SwapPrefs, type SwapRun } from "@/components/swap-status";
+import type { SwapPreview } from "@/lib/jupiter";
+import { compactAmount, impactLevel, priorityLabel, slippageLabel, AUTO_SLIPPAGE } from "@/lib/swap-core";
+
+/** The real-wallet side of the ticket, filled in by the desk. */
+export type TicketLive = {
+  connected: boolean;
+  sol: number;
+  solUsd: number;
+  holding: number;
+  busy: boolean;
+  onConnect: () => void;
+  onTrade: (side: "buy" | "sell", usd: number) => void;
+  onBuySol?: (sol: number) => void;
+  /** The swap in flight or just finished, for the status card. */
+  run?: SwapRun | null;
+  onRetry?: () => void;
+  onDismiss?: () => void;
+  /** Quote before signing: buy = SOL amount, sell = percent of the bag. */
+  preview?: (side: "buy" | "sell", amount: number, signal: AbortSignal) => Promise<SwapPreview | null>;
+  /** Slippage Auto works out for this coin at this dollar size. */
+  autoSlippage?: (sizeUsd: number) => number;
+  prefs?: SwapPrefs;
+};
 
 const DOLLAR_PRESETS = [10, 100, 500, 1000];
 const SOL_PRESETS = [0.01, 0.1, 1, 10];
 const SELL_PRESETS = [25, 50, 75, 100];
-const SLIP = [50, 100, 150, 300];
 
 export function TradeTicket({
   token,
@@ -24,8 +48,6 @@ export function TradeTicket({
   quick,
   onQuick,
   quickSizes,
-  slippageBps = 150,
-  onSlippage,
   seedSol,
   orders,
 }: {
@@ -47,21 +69,10 @@ export function TradeTicket({
     onStops: (tp: number | null, sl: number | null) => void;
     onCard: () => void;
   };
-  live?: {
-    connected: boolean;
-    sol: number;
-    solUsd: number;
-    holding: number;
-    busy: boolean;
-    onConnect: () => void;
-    onTrade: (side: "buy" | "sell", usd: number) => void;
-    onBuySol?: (sol: number) => void;
-  };
+  live?: TicketLive;
   quick?: boolean;
   onQuick?: (on: boolean) => void;
   quickSizes?: number[];
-  slippageBps?: number;
-  onSlippage?: (bps: number) => void;
   seedSol?: number | null;
   orders?: {
     signedIn: boolean;
@@ -127,6 +138,50 @@ export function TradeTicket({
   const qtyOut = token.price > 0 && (walletBuy ? usdOut : spend) > 0 ? (walletBuy ? usdOut : spend) / token.price : 0;
   const presets = walletSell ? SELL_PRESETS : walletBuy ? SOL_PRESETS : buySizes;
 
+  // Live quote for wallet swaps, so the trader sees what they get before the wallet pops up.
+  const [quote, setQuote] = useState<{ key: string; result: SwapPreview | null } | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  // The desk passes a new function every render; keep the latest in a ref so the quote only
+  // refetches when the coin, side, amount or slippage changes.
+  const previewRef = useRef(live?.preview);
+  previewRef.current = live?.preview;
+  const previewFn = Boolean(live?.preview);
+  const quoteKey = walletLive && raw > 0 && mode === "market" ? `${token.id}:${side}:${raw}` : "";
+  useEffect(() => {
+    if (!quoteKey || !previewFn) {
+      setQuote(null);
+      setQuoting(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    setQuoting(true);
+    const timer = window.setTimeout(() => {
+      const fetchQuote = previewRef.current;
+      if (!fetchQuote) return;
+      void fetchQuote(side, raw, ctrl.signal)
+        .then((result) => {
+          if (!ctrl.signal.aborted) setQuote({ key: quoteKey, result });
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) setQuoting(false);
+        });
+    }, 450);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey, previewFn, live?.prefs?.slippage]);
+  const shown = quote && quote.key === quoteKey ? quote.result : null;
+  const impact = shown?.ok ? shown.view.impactPct : 0;
+  const level = impactLevel(impact);
+  // A big price impact needs a second press, so a thin pool can't eat a fat-fingered size.
+  const [impactOk, setImpactOk] = useState("");
+  const needsImpactOk = walletFill && level === "high" && impactOk !== quoteKey;
+  const impactArmed = walletFill && level === "high" && impactOk === quoteKey;
+  const run = live?.run && live.run.tokenId === token.id ? live.run : null;
+  const autoBps = live?.autoSlippage && (usdOut > 0 || spend > 0) ? live.autoSlippage(walletBuy ? usdOut : spend) : live?.autoSlippage?.(0);
+
   const goRef = useRef<(which: "buy" | "sell", next: number) => void>(() => {});
   goRef.current = (which, next) => {
     if (!(next > 0)) return;
@@ -183,6 +238,11 @@ export function TradeTicket({
       return;
     }
     if (!(raw > 0)) return;
+    if (needsImpactOk) {
+      setImpactOk(quoteKey);
+      toast(`Price impact is ${impact.toFixed(1)}%`, { description: "Press Confirm to send it anyway, or use a smaller size." });
+      return;
+    }
     goRef.current(side, raw);
   }
 
@@ -205,7 +265,18 @@ export function TradeTicket({
   }, [presets, quickOn, side]);
 
   const action =
-    walletFill && !live?.connected ? "Connect wallet" : live?.busy ? "Sending…" : side === "buy" ? "Buy" : "Sell";
+    walletFill && !live?.connected
+      ? "Connect wallet"
+      : live?.busy
+        ? run && !swapFinished(run) && run.stage === "sign"
+          ? "Approve in wallet…"
+          : "Sending…"
+        : impactArmed && raw > 0
+          ? `Confirm ${side === "buy" ? "buy" : "sell"} at ${impact.toFixed(1)}% impact`
+          : side === "buy"
+            ? "Buy"
+            : "Sell";
+  const prefs = live?.prefs;
 
   return (
     <div className="shrink-0 border-b border-line p-3">
@@ -354,11 +425,53 @@ export function TradeTicket({
       <p className="px-1 pt-2 text-sm tabular-nums text-faint">
         {walletBuy ? (usdOut > 0 ? `≈ ${money(usdOut)}` : solUsd > 0 ? "$0" : "SOL price loading") : walletSell && spend > 0 ? `≈ ${money(spend)}` : `$${spend ? spend.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "0"}`}
       </p>
-      {qtyOut > 0 ? (
+      {qtyOut > 0 && !(walletLive && quoteKey && previewFn) ? (
         <p className="px-1 text-xs tabular-nums text-muted">
           ≈ {qtyOut < 1 ? qtyOut.toPrecision(3) : qtyOut.toFixed(2)} {token.symbol}
           {walletFill && live && live.holding > 0 ? ` · bag ${live.holding < 1 ? live.holding.toPrecision(3) : live.holding.toFixed(2)}` : ""}
         </p>
+      ) : null}
+
+      {walletLive && quoteKey ? (
+        <div className="mt-2 rounded-xl border border-line/70 px-3 py-2 text-xs tabular-nums" aria-live="polite">
+          {shown?.ok ? (
+            <>
+              <div className="flex justify-between gap-2">
+                <span className="text-faint">You get about</span>
+                <span className="font-semibold text-fg">
+                  {walletBuy ? `${compactAmount(shown.view.out)} ${token.symbol}` : `${shown.view.out.toFixed(4)} SOL`}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-faint">At least ({slippageLabel(shown.slippageBps)} slippage)</span>
+                <span className="text-muted">{walletBuy ? compactAmount(shown.view.minOut) : shown.view.minOut.toFixed(4)}</span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-faint">Price impact</span>
+                <span className={cn(level === "high" ? "font-semibold text-down" : level === "warn" ? "text-hot" : "text-muted")}>
+                  {impact < 0.01 ? "<0.01" : impact.toFixed(2)}%
+                </span>
+              </div>
+              {shown.view.route.length ? (
+                <div className="mt-1 flex justify-between gap-2">
+                  <span className="text-faint">Route</span>
+                  <span className="truncate text-muted">{shown.view.route.slice(0, 3).join(" → ")}</span>
+                </div>
+              ) : null}
+              {level !== "ok" ? (
+                <p className={cn("mt-1.5 leading-relaxed", level === "high" ? "text-down" : "text-hot")}>
+                  {level === "high" ? "This size moves the price a lot in this pool. You'll pay much more than the chart shows." : "This size moves the price. A smaller size fills closer to the chart."}
+                </p>
+              ) : null}
+            </>
+          ) : shown && !shown.ok ? (
+            <p className="leading-relaxed text-down">
+              <span className="font-semibold">{shown.error.title}.</span> <span className="text-muted">{shown.error.detail}</span>
+            </p>
+          ) : (
+            <p className="text-faint">{quoting ? "Getting the best price…" : "Enter an amount to see a quote"}</p>
+          )}
+        </div>
       ) : null}
 
       <button
@@ -367,15 +480,42 @@ export function TradeTicket({
         disabled={live?.busy || (!(walletFill && !live?.connected) && !(spend > 0 || (walletBuy && raw > 0) || (walletSell && raw > 0)))}
         className={cn(
           "mt-3 h-12 w-full rounded-xl text-[0.9375rem] font-semibold shadow-sm hover:brightness-105 disabled:opacity-40",
-          side === "sell" && !(walletFill && !live?.connected) ? "bg-down text-bg" : "bg-pay text-bg",
+          impactArmed && raw > 0 && live?.connected && !live.busy
+            ? "bg-hot text-bg"
+            : side === "sell" && !(walletFill && !live?.connected)
+              ? "bg-down text-bg"
+              : "bg-pay text-bg",
         )}
       >
         {quickOn && live?.connected ? `Quick ${action.toLowerCase()}` : action}
       </button>
-      <p className="mt-2 text-center text-xs leading-relaxed text-faint">
+      {run ? <SwapStatusCard run={run} onRetry={live?.onRetry} onDismiss={live?.onDismiss} className="mt-3" /> : null}
+      {walletFill && live?.connected && prefs ? (
+        <button
+          type="button"
+          onClick={() => setGear((open) => !open)}
+          aria-expanded={gear}
+          className="mt-2 flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg px-1 py-1 text-xs text-faint hover:bg-raise hover:text-fg"
+        >
+          <span>
+            Slippage <span className="font-semibold text-muted">{prefs.slippage === AUTO_SLIPPAGE ? `Auto${autoBps ? ` ${slippageLabel(autoBps)}` : ""}` : slippageLabel(prefs.slippage)}</span>
+          </span>
+          <span aria-hidden>·</span>
+          <span>
+            Priority <span className="font-semibold text-muted">{priorityLabel(prefs.priority)}</span>
+          </span>
+          <span aria-hidden>·</span>
+          <span>{feeOn === false || PLATFORM_FEE_BPS <= 0 ? "no platform fee" : `${PLATFORM_FEE_LABEL} fee`}</span>
+          <span aria-hidden>·</span>
+          <span className="tabular-nums">{live.sol.toFixed(3)} SOL</span>
+        </button>
+      ) : null}
+      <p className="mt-1 text-center text-xs leading-relaxed text-faint">
         {walletFill
           ? live?.connected
-            ? `${(slippageBps / 100).toFixed(slippageBps % 100 === 0 ? 0 : 1)}% slippage · ${feeOn === false || PLATFORM_FEE_BPS <= 0 ? "no platform fee" : `${PLATFORM_FEE_LABEL} fee in SOL`} · ${live.sol.toFixed(3)} SOL`
+            ? prefs
+              ? ""
+              : `${feeOn === false || PLATFORM_FEE_BPS <= 0 ? "no platform fee" : `${PLATFORM_FEE_LABEL} fee in SOL`} · ${live.sol.toFixed(3)} SOL.`
             : "Connect a wallet to buy and sell this coin here."
           : paper?.on
             ? `Paper cash ${money(paper.cash)}. Nothing is charged.`
@@ -390,25 +530,15 @@ export function TradeTicket({
 
       {gear ? (
         <div className="mt-3 space-y-2.5 rounded-2xl border border-line bg-raise p-3">
-          <p className="eyebrow">Slippage</p>
-          <div className="grid grid-cols-4 gap-1">
-            {SLIP.map((bps) => (
-              <button
-                key={bps}
-                type="button"
-                aria-pressed={slippageBps === bps}
-                onClick={() => onSlippage?.(bps)}
-                className={cn("h-8 rounded-lg text-xs font-semibold tabular-nums", slippageBps === bps ? "bg-fg text-bg" : "bg-panel text-muted hover:text-fg")}
-              >
-                {(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%
-              </button>
-            ))}
-          </div>
+          {prefs ? <SwapPrefsControls prefs={prefs} autoBps={autoBps} compact /> : null}
           {!walletFill && paper?.on && paper.qty > 0 ? (
             <div className="flex flex-wrap gap-1">
-              <button type="button" onClick={paper.onCard} className="h-9 rounded-xl bg-panel px-3 text-xs font-medium hover:bg-chip">
-                PnL card
-              </button>
+              <ShareCardButton
+                target={{ kind: "position", tokenId: token.id, symbol: token.symbol }}
+                fallback={paper.onCard}
+                label="PnL card"
+                className="h-9 rounded-xl border-0 bg-panel hover:bg-chip"
+              />
             </div>
           ) : null}
           <form

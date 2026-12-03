@@ -17,7 +17,18 @@ import {
   type TradePage,
   type TraderCard,
 } from "@/lib/leaderboard-core";
-import { emptyShare, tradePct, type ShareStats } from "@/lib/share-card-core";
+import {
+  emptyShare,
+  emptyTrade,
+  periodInfo,
+  periodTotals,
+  tradeFigures,
+  tradePct,
+  type SharePeriod,
+  type ShareStats,
+  type ShareTrade,
+} from "@/lib/share-card-core";
+import { upstreamFetch } from "@/lib/upstream";
 
 /**
  * Server-side paper ledger. The browser keeps its own book for the UI; this one
@@ -75,8 +86,8 @@ export async function livePrices(tokenIds: string[], maxAgeMs = MARK_TTL_MS): Pr
       calls.push(
         (async () => {
           try {
-            const res = await fetch(`https://api.dexscreener.com/tokens/v1/${chain}/${slice.join(",")}`, {
-              signal: AbortSignal.timeout(6000),
+            const res = await upstreamFetch(`https://api.dexscreener.com/tokens/v1/${chain}/${slice.join(",")}`, {
+              timeoutMs: 6000,
             });
             if (!res.ok) return;
             const pairs = (await res.json()) as PairLike[];
@@ -340,25 +351,67 @@ export async function buildBoard(sql: Sql, window: BoardWindow, viewerId: string
  * Numbers for a shareable results card, from the same server-priced ledger and
  * ranking as the board. A hidden trader is only found when `viewerId` is them,
  * so a public link to a hidden trader shows nothing.
+ *
+ * "all" is equity since the account started (the board's all-time number). The
+ * other periods are closed trades in that window, with return on their cost.
  */
-export async function buildShareStats(sql: Sql, id: string, viewerId: string | null): Promise<ShareStats> {
-  const empty = emptyShare(id);
+export async function buildShareStats(sql: Sql, id: string, viewerId: string | null, period: SharePeriod = "all"): Promise<ShareStats> {
+  const empty = { ...emptyShare(id), period };
   if (!id) return empty;
-  const profiles = await sql<{ user_id: string; display_name: string; hidden: boolean }>`
-    select user_id, display_name, leaderboard_hidden as hidden from profiles
-    where left(md5(user_id), 12) = ${id} and banned = false
-    limit 1
-  `;
-  const profile = profiles[0];
+  const profile = await findProfile(sql, id, viewerId);
   if (!profile) return empty;
-  const me = profile.user_id === viewerId;
-  if (profile.hidden && !me) return empty;
+  const name = publicName(profile.display_name, id);
+  const hidden = profile.hidden === true;
+
+  if (period !== "all") {
+    const days = periodInfo(period).days;
+    const since = new Date(Date.now() - days * 86_400_000);
+    const rows = await sql<{ side: string; symbol: string; pnl: number; usd: number }>`
+      select side, symbol, pnl, usd from paper_trades
+      where user_id = ${profile.user_id} and created_at > ${since}
+      order by id desc
+      limit 5000
+    `;
+    const sells = rows.filter((row) => row.side === "sell").map((row) => ({ symbol: row.symbol, pnl: num(row.pnl), usd: num(row.usd) }));
+    const totals = periodTotals(sells);
+    const best = sells.reduce<(typeof sells)[number] | null>((top, row) => (!top || row.pnl > top.pnl ? row : top), null);
+    let rank: number | null = null;
+    let ranked = 0;
+    let at = Date.now();
+    if (period === "7d") {
+      try {
+        const entry = await boardEntry(sql, "7d");
+        const board = rankBoard(entry.people, "7d", () => 0, profile.user_id, Number.MAX_SAFE_INTEGER);
+        rank = board.mine?.rank ?? null;
+        ranked = board.rows.length;
+        at = entry.at;
+      } catch {
+        /* rank is optional */
+      }
+    }
+    return {
+      found: true,
+      id,
+      name,
+      rank,
+      ranked,
+      pnl: totals.pnl,
+      returnPct: Math.round(totals.pct * 10) / 10,
+      trades: rows.length,
+      winRate: totals.winRate,
+      best: best ? { symbol: best.symbol, pnl: best.pnl, pct: tradePct(best.pnl, best.usd) } : null,
+      hidden,
+      updatedAt: at,
+      period,
+      sells: totals.sells,
+    };
+  }
 
   const entry = await boardEntry(sql, "all");
   const marks = entry.marks;
   const board = rankBoard(entry.people, "all", (tokenId) => marks.get(tokenId) ?? 0, profile.user_id, Number.MAX_SAFE_INTEGER);
   const mine = board.mine;
-  if (!mine) return { ...empty, found: true, name: publicName(profile.display_name, id), hidden: profile.hidden === true, ranked: board.rows.length, updatedAt: entry.at };
+  if (!mine) return { ...empty, found: true, name, hidden, ranked: board.rows.length, updatedAt: entry.at };
 
   const totals = await sql<{ sells: number; wins: number }>`
     select count(*) filter (where side = 'sell')::int as sells,
@@ -376,7 +429,7 @@ export async function buildShareStats(sql: Sql, id: string, viewerId: string | n
   return {
     found: true,
     id,
-    name: publicName(profile.display_name, id),
+    name,
     rank: mine.rank,
     ranked: board.rows.length,
     pnl: mine.pnl,
@@ -384,8 +437,162 @@ export async function buildShareStats(sql: Sql, id: string, viewerId: string | n
     trades: mine.trades,
     winRate: sells > 0 ? Math.round((num(totals[0]?.wins) / sells) * 100) : null,
     best: best ? { symbol: best.symbol, pnl: num(best.pnl), pct: tradePct(num(best.pnl), num(best.usd)) } : null,
-    hidden: profile.hidden === true,
+    hidden,
     updatedAt: entry.at,
+    period: "all",
+    sells,
+  };
+}
+
+type ShareProfile = { user_id: string; display_name: string; hidden: boolean };
+
+/** Profile behind a board id. Hidden traders only resolve for themselves; banned never. */
+async function findProfile(sql: Sql, id: string, viewerId: string | null): Promise<ShareProfile | null> {
+  const rows = await sql<ShareProfile>`
+    select user_id, display_name, leaderboard_hidden as hidden from profiles
+    where left(md5(user_id), 12) = ${id} and banned = false
+    limit 1
+  `;
+  const profile = rows[0];
+  if (!profile) return null;
+  if (profile.hidden && profile.user_id !== viewerId) return null;
+  return profile;
+}
+
+async function allTimeRank(sql: Sql, userId: string) {
+  try {
+    const entry = await boardEntry(sql, "all");
+    const board = rankBoard(entry.people, "all", (tokenId) => entry.marks.get(tokenId) ?? 0, userId, Number.MAX_SAFE_INTEGER);
+    return board.mine?.rank ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const supplyCache = new Map<string, { supply: number; at: number }>();
+const SUPPLY_TTL_MS = 60 * 60_000;
+
+/**
+ * Circulating supply as DexScreener sees it today (market cap / price, from the
+ * deepest pool), so a trade's prices can be shown as market caps. 0 when unknown.
+ */
+export async function tokenSupply(tokenId: string): Promise<number> {
+  const hit = supplyCache.get(tokenId);
+  if (hit && Date.now() - hit.at < SUPPLY_TTL_MS) return hit.supply;
+  const [chain, address] = tokenId.split(":");
+  if (!chain || !address || !CHAINS.has(chain)) return 0;
+  let supply = 0;
+  try {
+    const res = await upstreamFetch(`https://api.dexscreener.com/tokens/v1/${chain}/${address}`, { signal: AbortSignal.timeout(5000) });
+    if (res.ok) {
+      const pairs = (await res.json()) as (PairLike & { marketCap?: number; fdv?: number })[];
+      let liq = -1;
+      for (const pair of Array.isArray(pairs) ? pairs : []) {
+        if (pair.baseToken?.address !== address) continue;
+        const price = num(pair.priceUsd);
+        const mc = num(pair.marketCap) || num(pair.fdv);
+        const depth = num(pair.liquidity?.usd);
+        if (price > 0 && mc > 0 && depth > liq) {
+          liq = depth;
+          supply = mc / price;
+        }
+      }
+    }
+  } catch {
+    /* unknown supply: the card shows prices instead of market caps */
+  }
+  supplyCache.set(tokenId, { supply, at: Date.now() });
+  if (supplyCache.size > 2000) supplyCache.clear();
+  return supply;
+}
+
+type SellRow = { id: number; client_id: string; token_id: string; chain: string; address: string; symbol: string; price: number; qty: number; usd: number; pnl: number; created_at: unknown };
+
+async function tradeFromRow(sql: Sql, id: string, profile: ShareProfile, row: SellRow): Promise<ShareTrade> {
+  const supply = await tokenSupply(row.token_id);
+  const figures = tradeFigures({ usd: num(row.usd), pnl: num(row.pnl), qty: num(row.qty), price: num(row.price), supply });
+  return {
+    ...figures,
+    found: true,
+    id,
+    tradeId: String(row.id),
+    open: false,
+    name: publicName(profile.display_name, id),
+    rank: profile.hidden ? null : await allTimeRank(sql, profile.user_id),
+    hidden: profile.hidden === true,
+    symbol: row.symbol,
+    chain: row.chain,
+    address: row.address,
+    time: ms(row.created_at),
+  };
+}
+
+/**
+ * One closed paper sell by server trade id, for a public trade link. Same
+ * privacy rule as the results card: hidden traders only resolve for themselves.
+ */
+export async function buildShareTrade(sql: Sql, id: string, tradeId: string, viewerId: string | null): Promise<ShareTrade> {
+  const empty = emptyTrade(id, tradeId);
+  if (!id || !tradeId) return empty;
+  const profile = await findProfile(sql, id, viewerId);
+  if (!profile) return empty;
+  const rows = await sql<SellRow>`
+    select id, client_id, token_id, chain, address, symbol, price, qty, usd, pnl, created_at from paper_trades
+    where id = ${Number(tradeId)} and user_id = ${profile.user_id} and side = 'sell'
+    limit 1
+  `;
+  return rows[0] ? tradeFromRow(sql, id, profile, rows[0]) : empty;
+}
+
+/** The caller's own closed sell, found by the desk's fill id (the ledger's client id) or the server id. */
+export async function buildOwnTradeShare(sql: Sql, userId: string, ref: { fillId?: string; tradeId?: string }): Promise<ShareTrade> {
+  const id = await ownPublicId(sql, userId);
+  const profile = await findProfile(sql, id, userId);
+  if (!profile) return emptyTrade(id);
+  const rows = ref.tradeId
+    ? await sql<SellRow>`
+        select id, client_id, token_id, chain, address, symbol, price, qty, usd, pnl, created_at from paper_trades
+        where id = ${Number(ref.tradeId)} and user_id = ${userId} and side = 'sell' limit 1
+      `
+    : await sql<SellRow>`
+        select id, client_id, token_id, chain, address, symbol, price, qty, usd, pnl, created_at from paper_trades
+        where client_id = ${ref.fillId ?? ""} and user_id = ${userId} and side = 'sell' limit 1
+      `;
+  return rows[0] ? tradeFromRow(sql, id, profile, rows[0]) : emptyTrade(id);
+}
+
+/** The caller's open paper position on one coin, marked to the live price. Never public. */
+export async function buildOwnPositionShare(sql: Sql, userId: string, tokenId: string): Promise<ShareTrade> {
+  const id = await ownPublicId(sql, userId);
+  const profile = await findProfile(sql, id, userId);
+  const empty = emptyTrade(id);
+  if (!profile) return empty;
+  const rows = await sql<{ token_id: string; chain: string; address: string; symbol: string; qty: number; cost: number; last_price: number }>`
+    select token_id, chain, address, symbol, qty, cost, last_price from paper_positions
+    where user_id = ${userId} and token_id = ${tokenId} and qty > 0
+    limit 1
+  `;
+  const row = rows[0];
+  if (!row) return empty;
+  const [marks, supply] = await Promise.all([livePrices([row.token_id]), tokenSupply(row.token_id)]);
+  const qty = num(row.qty);
+  const mark = marks.get(row.token_id) ?? num(row.last_price);
+  const value = qty * mark;
+  const cost = num(row.cost);
+  const figures = tradeFigures({ usd: value, pnl: value - cost, qty, price: mark, supply });
+  return {
+    ...figures,
+    found: true,
+    id,
+    tradeId: "",
+    open: true,
+    name: publicName(profile.display_name, id),
+    rank: profile.hidden ? null : await allTimeRank(sql, userId),
+    hidden: profile.hidden === true,
+    symbol: row.symbol,
+    chain: row.chain,
+    address: row.address,
+    time: Date.now(),
   };
 }
 

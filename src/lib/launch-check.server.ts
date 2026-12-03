@@ -4,6 +4,7 @@
  * the launch scan never changes once done, so it is stored for good in `safety_checks`; deployer
  * history is refreshed every few hours.
  */
+import { upstreamFetch } from "@/lib/upstream";
 import { PublicKey } from "@solana/web3.js";
 import { getSql } from "@/lib/db";
 import { rpc } from "@/lib/payments/solana.server";
@@ -153,7 +154,7 @@ type RugLite = { creator?: string | null; creatorTokens?: unknown; rugged?: bool
 
 async function rugReport(mint: string): Promise<RugLite | null> {
   try {
-    const res = await fetch(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`, { headers: { accept: "application/json" } });
+    const res = await upstreamFetch(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`, { headers: { accept: "application/json" } });
     if (!res.ok) return null;
     return (await res.json()) as RugLite;
   } catch {
@@ -168,7 +169,7 @@ async function pastCoins(list: { mint: string; createdAt: number | null }[]): Pr
   for (let i = 0; i < list.length; i += 30) {
     const chunk = list.slice(i, i + 30).map((row) => row.mint).join(",");
     try {
-      const res = await fetch(`https://api.dexscreener.com/tokens/v1/solana/${chunk}`);
+      const res = await upstreamFetch(`https://api.dexscreener.com/tokens/v1/solana/${chunk}`);
       const pairs = res.ok ? ((await res.json()) as Pair[]) : null;
       // An outage must not read as "every coin is dead": give up on history instead.
       if (!Array.isArray(pairs)) throw new Error("DexScreener did not answer");

@@ -1,4 +1,5 @@
 import { env } from "@/lib/env.server";
+import { upstreamJson } from "@/lib/upstream";
 import {
   COPY_TOP_NOTE,
   copyTopUrl,
@@ -23,18 +24,7 @@ const cache = new Map<string, { at: number; board: PlatformBoard }>();
 const inflight = new Map<string, Promise<PlatformBoard>>();
 
 async function getJson<T>(url: string, headers: Record<string, string> = {}, timeoutMs = 9000): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      headers: { accept: "application/json", ...headers },
-    });
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
-    return (await res.json()) as T;
-  } finally {
-    clearTimeout(timer);
-  }
+  return upstreamJson<T>(url, { headers, timeoutMs });
 }
 
 async function fromCopyTop(platform: PlatformId, window: PlatformWindow): Promise<PlatformBoard> {

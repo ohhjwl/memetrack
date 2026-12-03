@@ -16,6 +16,7 @@ import {
   type WalletTrade,
 } from "./wallet-tracker-core";
 import { TOKEN_2022_PROGRAM as TOKEN_2022, TOKEN_PROGRAM } from "@/lib/solana-programs";
+import { upstreamFetch } from "@/lib/upstream";
 
 /** How many coins we price per lookup. Big wallets hold thousands of dust tokens. */
 const PRICE_CAP = 90;
@@ -75,7 +76,7 @@ export async function coinMeta(mints: string[]): Promise<Map<string, Meta>> {
   for (let i = 0; i < want.length; i += 30) {
     const chunk = want.slice(i, i + 30).join(",");
     jobs.push(
-      fetch(`https://api.dexscreener.com/tokens/v1/solana/${chunk}`)
+      upstreamFetch(`https://api.dexscreener.com/tokens/v1/solana/${chunk}`)
         .then((res) => (res.ok ? (res.json() as Promise<Pair[]>) : []))
         .catch(() => []),
     );

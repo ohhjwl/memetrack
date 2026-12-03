@@ -4,6 +4,7 @@ import { getSql } from "@/lib/db";
 import type { PlanId, TermId } from "@/lib/pricing";
 import { grantPaidPlan, planPrice } from "./grant.server";
 import { USDC_MINT, type CryptoCurrency } from "./shared";
+import { upstreamFetch } from "@/lib/upstream";
 
 /**
  * SOL / USDC plan payments, verified on-chain by the server. Each checkout gets
@@ -29,11 +30,19 @@ function rpcs() {
   return [own, "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"].filter(Boolean) as string[];
 }
 
+/** Public RPCs are paced and time out after 8 s; a paid SOLANA_RPC_URL is not paced. */
+const RPC_TIMEOUT_MS = 8_000;
+
 export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   let last = "Solana RPC did not answer";
+  const own = env("SOLANA_RPC_URL");
   for (const url of rpcs()) {
     try {
-      const res = await fetch(url, {
+      const res = await upstreamFetch(url, {
+        source: "solana-rpc",
+        pace: url !== own,
+        timeoutMs: RPC_TIMEOUT_MS,
+        maxWaitMs: 2_000,
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -51,12 +60,12 @@ export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
 export async function solPriceUsd(): Promise<number> {
   const tries: (() => Promise<number>)[] = [
     async () => {
-      const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${SOL}`);
+      const res = await upstreamFetch(`https://lite-api.jup.ag/price/v3?ids=${SOL}`, { timeoutMs: 5000 });
       const body = (await res.json()) as Record<string, { usdPrice?: number }>;
       return Number(body[SOL]?.usdPrice);
     },
     async () => {
-      const res = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker");
+      const res = await upstreamFetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker", { timeoutMs: 5000 });
       const body = (await res.json()) as { price?: string };
       return Number(body.price);
     },
