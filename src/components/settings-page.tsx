@@ -19,6 +19,8 @@ import type { Me } from "@/lib/accounts";
 import { reapplyTheme, DEFAULT_THEME, THEME_FIELDS, THEME_PRESETS, type Theme } from "@/lib/themes";
 import { VENUES, type VenueId } from "@/lib/venues";
 import { cn } from "@/lib/utils";
+import { SwapPrefsControls } from "@/components/swap-status";
+import type { PrioritySetting } from "@/lib/swap-core";
 
 export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "layout" | "display" | "privacy";
 
@@ -38,14 +40,6 @@ function isTab(value: string | null): value is SettingsTab {
   return TABS.some((tab) => tab.id === value);
 }
 
-const SLIPPAGE = [50, 100, 150, 300].map((bps) => ({ id: bps, label: `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%` }));
-
-const PRIORITY = [
-  { id: 0, label: "Off", hint: "Normal network fee" },
-  { id: 50_000, label: "Low", hint: "0.00005 SOL tip" },
-  { id: 200_000, label: "Med", hint: "0.0002 SOL tip" },
-  { id: 1_000_000, label: "High", hint: "0.001 SOL tip" },
-];
 
 const TEXT_SIZES: { id: TextSize; label: string }[] = [
   { id: "default", label: "Default" },
@@ -66,14 +60,14 @@ export type SettingsProps = {
   slippage: number;
   quick: boolean;
   quickUsd: number[];
-  priority: number;
+  priority: PrioritySetting;
   onPaper: (on: boolean) => void;
   onAlerts: (on: boolean) => void;
   onDnd: (on: boolean) => void;
   onSlippage: (bps: number) => void;
   onQuick: (on: boolean) => void;
   onQuickUsd: (sizes: number[]) => void;
-  onPriority: (lamports: number) => void;
+  onPriority: (setting: PrioritySetting) => void;
   onVenue: (venue: VenueId) => void;
   onThemeField: (key: keyof Theme, value: string) => void;
   onThemeReset: () => void;
@@ -505,12 +499,12 @@ function TradingSection(props: SettingsProps) {
       </Card>
 
       <Card title="Wallet swaps" note="Real swaps go through Jupiter and you sign every one in your wallet. MemeTrack adds a 0.5% fee.">
-        <SettingRow title="Slippage" note="How far the price may move before a swap fails instead of filling. Higher fills more often on fast coins.">
-          <Segmented label="Slippage" options={SLIPPAGE} value={slippage} onChange={onSlippage} />
-        </SettingRow>
-        <SettingRow title="Priority fee" note="Extra SOL tip so swaps land faster when the network is busy. Off uses the normal network fee.">
-          <Segmented label="Priority fee" options={PRIORITY} value={priority} onChange={onPriority} />
-        </SettingRow>
+        <div className="space-y-3">
+          <SwapPrefsControls prefs={{ slippage, priority, onSlippage, onPriority }} />
+          <p className="mt-3 text-xs leading-relaxed text-faint">
+            The coin page ticket has the same controls under its gear, and you can retry a failed swap there with more slippage or a faster fee for that one swap.
+          </p>
+        </div>
       </Card>
     </>
   );

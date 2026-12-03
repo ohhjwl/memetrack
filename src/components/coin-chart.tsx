@@ -21,7 +21,7 @@ import { cn, money, pct, price, shortAddr } from "@/lib/utils";
 import { buyUrl, venueLabel, type VenueId } from "@/lib/venues";
 import { bondingEstimate } from "@/lib/pulse";
 import { ChartStudio, type PlotApi } from "@/components/chart-draw";
-import { TradeTicket } from "@/components/trade-ticket";
+import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 
@@ -104,8 +104,6 @@ export function CoinChart({
   quick,
   onQuick,
   quickSizes,
-  slippageBps,
-  onSlippage,
   seedSol,
   orderTicket,
   ordersPanel,
@@ -125,16 +123,7 @@ export function CoinChart({
   onLive?: (token: Token) => void;
   unread?: number;
   children?: ReactNode;
-  wallet?: {
-    connected: boolean;
-    sol: number;
-    solUsd: number;
-    holding: number;
-    busy: boolean;
-    onConnect: () => void;
-    onTrade: (side: "buy" | "sell", usd: number) => void;
-    onBuySol?: (sol: number) => void;
-  };
+  wallet?: TicketLive;
   paper?: {
     on: boolean;
     cash: number;
@@ -157,8 +146,6 @@ export function CoinChart({
   quick?: boolean;
   onQuick?: (on: boolean) => void;
   quickSizes?: number[];
-  slippageBps?: number;
-  onSlippage?: (bps: number) => void;
   seedSol?: number | null;
   orderTicket?: {
     signedIn: boolean;
@@ -753,8 +740,6 @@ export function CoinChart({
             quick={quick}
             onQuick={onQuick}
             quickSizes={quickSizes}
-            slippageBps={slippageBps}
-            onSlippage={onSlippage}
             seedSol={seedSol}
             orders={orderTicket}
           />
