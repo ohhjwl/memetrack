@@ -219,6 +219,18 @@ export async function loadPairLive(chain: string, pair: string): Promise<Token |
   return row ? toToken(row) : null;
 }
 
+/** A coin by its token address (best pool by liquidity), fresh from DexScreener. Used by the public API. */
+export async function loadTokenLive(chain: string, address: string): Promise<Token | null> {
+  if (!chain || !address) return null;
+  const pairs = await getJson<DexPair[] | null>(
+    `https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${encodeURIComponent(address)}`,
+  );
+  const best = bestByToken(Array.isArray(pairs) ? pairs : []).find((pair) =>
+    address.startsWith("0x") ? pair.baseToken.address.toLowerCase() === address.toLowerCase() : pair.baseToken.address === address,
+  );
+  return best ? toToken(best) : null;
+}
+
 export async function loadMajors(): Promise<Major[]> {
   const products = [
     ["SOL", "SOL-USD"],
