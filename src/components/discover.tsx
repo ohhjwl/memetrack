@@ -2923,6 +2923,11 @@ export function Discover() {
           liveFills={liveFills}
           walletHistory={walletHistory}
           walletNames={wallets}
+          onOpenCoin={(coin) => openWalletCoin(coin)}
+          onOpenWallet={(address) => {
+            setWalletOpen(address);
+            setView("wallets");
+          }}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}

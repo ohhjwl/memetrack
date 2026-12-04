@@ -94,3 +94,23 @@ export const unfollowWallet = createServerFn({ method: "POST" })
     await sql`delete from wallet_follows where user_id = ${context.userId} and address = ${data.address}`;
     return { ok: true as const, follows: await listFor(context.userId) };
   });
+
+/**
+ * Balances of up to 8 wallets at once, for the combined Portfolio. Public chain data, so no
+ * sign-in. Each wallet reads on its own: one that fails comes back with `error`, the rest still load.
+ */
+export const walletBalances = createServerFn({ method: "POST" })
+  .validator((input: { addresses?: string[] }) => {
+    const list = Array.isArray(input?.addresses) ? input.addresses : [];
+    const clean = [...new Set(list.map((item) => String(item ?? "").trim()).filter(isWalletAddress))];
+    return { addresses: clean.slice(0, 8) };
+  })
+  .handler(async ({ data }) => {
+    const { walletBalance } = await import("./wallet-tracker.server");
+    const out = [];
+    // Two at a time keeps public RPCs from rate limiting a big list.
+    for (let i = 0; i < data.addresses.length; i += 2) {
+      out.push(...(await Promise.all(data.addresses.slice(i, i + 2).map((address) => walletBalance(address)))));
+    }
+    return out;
+  });
