@@ -1,3 +1,4 @@
+import { chainLabel } from "@/lib/chains";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, LineChart, Search, X } from "lucide-react";
 import { searchTokens, type Token } from "@/lib/market";
@@ -236,7 +237,7 @@ export function QuickBuy({
                     <SafetyBadge token={coin} compact />
                   </p>
                   <p className="truncate text-xs text-faint">
-                    {coin.name} · {coin.chain}
+                    {coin.name} · {chainLabel(coin.chain)}
                   </p>
                 </div>
                 <button

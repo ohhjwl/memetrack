@@ -1,4 +1,6 @@
 import { upstreamFetch } from "@/lib/upstream";
+import { fromGoPlus, pickGoPlus, type GoPlusResponse } from "@/lib/evm-safety-core";
+import { balanceByChain, EVM_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate } from "@/lib/chains";
 
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
@@ -50,6 +52,10 @@ export type RugReport = {
   rugged?: boolean;
   /** Wallet (owner) → % of supply over RugCheck's top holders. Lets launch checks see who still holds. */
   owners?: { owner: string; pct: number }[];
+  /** Base / BNB (GoPlus): buy and sell tax in %, null when unknown. */
+  tax?: { buy: number | null; sell: number | null };
+  /** Base / BNB (GoPlus): sells fail. */
+  honeypot?: boolean;
 };
 
 export class RugFetchError extends Error {
@@ -142,10 +148,34 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+type GeckoPools = { data?: { relationships?: { base_token?: { data?: { id?: string } } } }[] };
+
+/**
+ * Coins in the busiest pools on a chain right now (GeckoTerminal trending pools). DexScreener's
+ * boosts are mostly Solana, so this is what keeps Base and BNB coins on the desk. Never throws.
+ */
+export async function geckoTrendingCoins(chain: "base" | "bsc", limit = 30): Promise<string[]> {
+  const network = CHAIN_META[chain].gecko;
+  try {
+    const body = await getJson<GeckoPools>(`https://api.geckoterminal.com/api/v2/networks/${network}/trending_pools?page=1`);
+    const out: string[] = [];
+    for (const pool of body.data ?? []) {
+      const address = geckoTokenAddress(pool.relationships?.base_token?.data?.id, network);
+      if (!address || !isMemeCandidate(chain, address) || out.includes(address)) continue;
+      out.push(address);
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export async function loadTrending(): Promise<Token[]> {
-  const [boosts, profiles] = await Promise.all([
+  const [boosts, profiles, ...evm] = await Promise.all([
     getJson<FeedMeta[]>("https://api.dexscreener.com/token-boosts/top/v1"),
     getJson<FeedMeta[]>("https://api.dexscreener.com/token-profiles/latest/v1"),
+    ...EVM_CHAINS.map((chain) => geckoTrendingCoins(chain as "base" | "bsc")),
   ]);
   const meta = new Map<string, FeedMeta>();
   for (const item of [...boosts, ...profiles]) {
@@ -168,6 +198,15 @@ export async function loadTrending(): Promise<Token[]> {
     if (!list.includes(item.tokenAddress) && list.length < 30) list.push(item.tokenAddress);
     byChain.set(item.chainId, list);
   }
+  // Base and BNB: boosted coins first, then the chain's trending pools, 30 per lookup.
+  EVM_CHAINS.forEach((chain, index) => {
+    const list = byChain.get(chain) ?? [];
+    for (const address of evm[index] ?? []) {
+      if (list.length >= 30) break;
+      if (!list.some((have) => have.toLowerCase() === address.toLowerCase())) list.push(address);
+    }
+    if (list.length) byChain.set(chain, list);
+  });
 
   const batches = await Promise.all(
     [...byChain.entries()].map(async ([chain, addresses]) => {
@@ -183,10 +222,40 @@ export async function loadTrending(): Promise<Token[]> {
 
   const tokens = bestByToken(batches.flat())
     .map((pair) => toToken(pair, meta.get(`${pair.chainId}:${pair.baseToken.address}`)))
-    .filter((token): token is Token => token !== null);
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol));
 
-  tokens.sort((a, b) => b.volume - a.volume);
-  return tokens.slice(0, 48);
+  // Top 48 by volume, plus at least 14 Base and 14 BNB coins so those chains always have a list.
+  return balanceByChain(tokens, 48, 14, EVM_CHAINS);
+}
+
+/**
+ * A fuller list for one EVM chain (when the desk's chain menu is on Base or BNB): the chain's
+ * trending pools, pages 1 and 2, priced on DexScreener. Up to 40 coins, by volume.
+ */
+export async function loadChainTrending(chain: "base" | "bsc"): Promise<Token[]> {
+  const network = CHAIN_META[chain].gecko;
+  const pages = await Promise.all(
+    [1, 2].map((page) =>
+      getJson<GeckoPools>(`https://api.geckoterminal.com/api/v2/networks/${network}/trending_pools?page=${page}`).catch(() => ({ data: [] }) as GeckoPools),
+    ),
+  );
+  const addresses: string[] = [];
+  for (const body of pages) {
+    for (const pool of body.data ?? []) {
+      const address = geckoTokenAddress(pool.relationships?.base_token?.data?.id, network);
+      if (address && isMemeCandidate(chain, address) && !addresses.includes(address)) addresses.push(address);
+    }
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < Math.min(addresses.length, 60); i += 30) chunks.push(addresses.slice(i, i + 30));
+  const batches = await Promise.all(
+    chunks.map((chunk) => getJson<DexPair[]>(`https://api.dexscreener.com/tokens/v1/${chain}/${chunk.join(",")}`).catch(() => [] as DexPair[])),
+  );
+  return bestByToken(batches.flat().filter((pair) => pair.chainId === chain))
+    .map((pair) => toToken(pair))
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol))
+    .sort((a, b) => b.volume - a.volume)
+    .slice(0, 40);
 }
 
 export async function searchTokens(query: string): Promise<Token[]> {
@@ -313,6 +382,18 @@ export async function fetchRug(address: string): Promise<RugReport> {
   const res = await upstreamFetch(`https://api.rugcheck.xyz/v1/tokens/${address}/report`, { timeoutMs: 8000 });
   if (!res.ok) throw new RugFetchError(res.status);
   return parseRug((await res.json()) as RugRaw);
+}
+
+/** Base / BNB safety from GoPlus token security (free, no key), in RugCheck's report shape. */
+export async function fetchEvmSafety(chain: "base" | "bsc", address: string): Promise<RugReport> {
+  const id = CHAIN_META[chain].goplus;
+  const res = await upstreamFetch(`https://api.gopluslabs.io/api/v1/token_security/${id}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`, { timeoutMs: 8000 });
+  if (!res.ok) throw new RugFetchError(res.status);
+  const body = (await res.json()) as GoPlusResponse;
+  // GoPlus answers 200 with its own code: 1 is OK, 4029 is "too many requests".
+  if (body.code === 4029) throw new RugFetchError(429);
+  if (body.code !== 1) throw new RugFetchError(502);
+  return fromGoPlus(pickGoPlus(body, address));
 }
 
 export function parseRug(data: RugRaw): RugReport {

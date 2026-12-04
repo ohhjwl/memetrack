@@ -24,7 +24,10 @@ import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
 import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
 import { SafetyBadge } from "@/components/safety-badge";
-import { requestRug } from "@/lib/safety";
+import { requestRug, safetyKey } from "@/lib/safety";
+import { DESK_CHAINS, chainLabel } from "@/lib/chains";
+import { useChainCoins } from "@/lib/chain-coins";
+import { ChainChip } from "@/components/chain-chip";
 import { AdminDesk } from "@/components/admin-desk";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -291,6 +294,23 @@ export function Discover() {
   const [filter, setFilter] = useState<FilterId>("trending");
   const [sort, setSort] = useState<SortId>("mcap");
   const [chain, setChain] = useState("all");
+  // The chain menu is remembered on this device (mt-chain).
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("mt-chain");
+      if (saved) setChain(saved);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  const pickChain = (next: string) => {
+    setChain(next);
+    try {
+      localStorage.setItem("mt-chain", next);
+    } catch {
+      /* storage blocked */
+    }
+  };
   const [selected, setSelected] = useState<Token | null>(null);
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
@@ -1037,13 +1057,14 @@ export function Discover() {
   }, [query]);
 
   useEffect(() => {
-    if (!selected || selected.chain !== "solana") {
+    const key = selected ? safetyKey(selected) : null;
+    if (!key) {
       setRug(null);
       return;
     }
     let stop = false;
     setRugLoading(true);
-    requestRug(selected.address)
+    requestRug(key)
       .then((report) => {
         if (!stop) setRug(report);
       })
@@ -1057,13 +1078,23 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
+  // Solana, Base and BNB are always in the menu; any other chain shows only if a coin carries it.
   const chains = useMemo(() => {
-    const set = new Set(tokens.map((token) => token.chain));
+    const set = new Set<string>(DESK_CHAINS);
+    for (const token of tokens) set.add(token.chain);
     return ["all", ...set];
   }, [tokens]);
 
+  // Picking Base or BNB adds that chain's trending pools to what the main list already has.
+  const chainExtra = useChainCoins(chain);
+  const deskTokens = useMemo(() => {
+    if (!chainExtra.length) return tokens;
+    const have = new Set(tokens.map((token) => token.id));
+    return [...tokens, ...chainExtra.filter((token) => !have.has(token.id))];
+  }, [tokens, chainExtra]);
+
   const visible = useMemo(() => {
-    let rows = tokens.filter((token) => chain === "all" || token.chain === chain);
+    let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
     if (filter === "watch") rows = rows.filter((token) => watch.includes(token.id));
     if (filter === "bonding") rows = rows.filter((token) => token.dex === "pumpfun");
     if (filter === "graduated") rows = rows.filter((token) => token.dex !== "pumpfun" && token.marketCap > 15000);
@@ -1081,7 +1112,7 @@ export function Discover() {
     if (lo > 0) rows = rows.filter((token) => token.marketCap >= lo);
     if (hi > 0) rows = rows.filter((token) => token.marketCap <= hi);
     return rows;
-  }, [tokens, chain, filter, sort, watch, mcMin, mcMax]);
+  }, [deskTokens, chain, filter, sort, watch, mcMin, mcMax]);
 
   const movers = useMemo(
     () => [...tokens].sort((a, b) => Math.abs(b.change.h24) - Math.abs(a.change.h24)).slice(0, 6),
@@ -1315,7 +1346,7 @@ export function Discover() {
 
   function applyView(item: SavedView) {
     setFilter(item.filter);
-    setChain(item.chain);
+    pickChain(item.chain);
     setSort(item.sort);
     setWindowKey(item.windowKey);
   }
@@ -2046,6 +2077,12 @@ export function Discover() {
       return;
     }
     if (!(solAmount > 0)) return;
+    if (token.chain !== "solana") {
+      // SOL can't buy a Base or BNB coin. Open the coin, where the ticket swaps with an EVM wallet.
+      toast(`${token.symbol} is on ${chainLabel(token.chain)}`, { description: "Open the coin to buy it with an EVM wallet, or use Paper." });
+      setSelected(token);
+      return;
+    }
     const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
     const addr = walletAddr;
     await runSwap({
@@ -2317,13 +2354,13 @@ export function Discover() {
               <div id="coin-more-filters" className={cn("items-center gap-1.5 max-sm:basis-full sm:contents", moreFilters ? "flex" : "hidden sm:contents")}>
               <select
                 value={chain}
-                onChange={(event) => setChain(event.target.value)}
+                onChange={(event) => pickChain(event.target.value)}
                 aria-label="Chain"
-                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs capitalize text-fg outline-none hover:border-faint"
+                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
               >
                 {chains.map((item) => (
                   <option key={item} value={item}>
-                    {item === "all" ? "All chains" : item}
+                    {item === "all" ? "All chains" : chainLabel(item)}
                   </option>
                 ))}
               </select>
@@ -2462,9 +2499,10 @@ export function Discover() {
                             ) : null}
                             <SafetyBadge token={token} />
                           </span>
-                          <span className="block truncate text-xs text-faint">
-                            {token.name} · {token.chain}
-                            {filter === "new" && token.created ? ` · ${ago(token.created)}` : ""}
+                          <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
+                            <ChainChip chain={token.chain} />
+                            <span className="truncate">{token.name}</span>
+                            {filter === "new" && token.created ? <span className="shrink-0">· {ago(token.created)}</span> : null}
                           </span>
                         </span>
                       </span>
@@ -3483,7 +3521,10 @@ function SearchBox({
               <Mark token={token} className="size-7" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{token.symbol}</span>
-                <span className="block truncate text-xs text-faint">{token.chain}</span>
+                <span className="flex items-center gap-1 text-xs text-faint">
+                  <ChainChip chain={token.chain} />
+                  <span className="truncate">{token.name}</span>
+                </span>
               </span>
               <SafetyBadge token={token} />
               <span className={cn("text-xs", token.change.h24 >= 0 ? "text-up" : "text-down")}>{pct(token.change.h24)}</span>
