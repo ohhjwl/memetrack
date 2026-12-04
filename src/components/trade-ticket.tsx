@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ShareCardButton } from "@/components/share-card";
+import { RugWarning } from "@/components/safety-badge";
 import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import type { Token } from "@/lib/market";
@@ -487,6 +488,7 @@ export function TradeTicket({
         </div>
       ) : null}
 
+      <RugWarning token={token} side={side} />
       <button
         type="button"
         onClick={confirm}

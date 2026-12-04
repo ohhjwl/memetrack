@@ -7,11 +7,11 @@ import type { LaunchCheck } from "@/lib/launch-check-core";
 import { hasSafety, safetyKey, scoreRug, toneOf, useRugReport, type Safety } from "@/lib/safety";
 import { useLaunchCheck } from "@/lib/launch-check";
 import { LIVE_MS, ROW_MS, useRugWatch } from "@/lib/rug-watch";
-import { ago, readWatch, type DevMove, type GroupNow, type RugWatch } from "@/lib/rug-watch-core";
+import { ago, liquidityDrain, readFunding, readWatch, type DevMove, type GroupNow, type RugWatch } from "@/lib/rug-watch-core";
 import { cn } from "@/lib/utils";
 
 /** Flags from the live rug watch, shown in red with a pulse wherever they appear. */
-const LIVE_FLAGS = ["Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping"];
+const LIVE_FLAGS = ["Liquidity drained", "Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping"];
 const isLiveFlag = (flag: string) => LIVE_FLAGS.includes(flag) || flag.startsWith("Insiders hold");
 
 const TONE_TEXT = { up: "text-up", hot: "text-hot", down: "text-down", faint: "text-faint" } as const;
@@ -396,6 +396,7 @@ function LiveWatch({ watch, loading, updatedAt }: { watch: RugWatch | null; load
         </p>
         {updatedAt ? <span className="text-faint">updated {ago(Date.now() - Math.min(updatedAt, watch.checkedAt + 15_000))}</span> : null}
       </div>
+      <LiquidityRow watch={watch} />
       <GroupRow name="Dev" now={watch.dev.nowPct} launch={watch.dev.launchPct} note={watch.deployer ? undefined : "Deployer not known"} />
       {watch.bundle.wallets > 0 ? <GroupRow name={`Bundle (${watch.bundle.wallets})`} now={watch.bundle.nowPct} launch={watch.bundle.launchPct} note={groupNote(watch.bundle)} /> : null}
       {watch.snipers.wallets > 0 ? <GroupRow name={`Snipers (${watch.snipers.wallets})`} now={watch.snipers.nowPct} launch={watch.snipers.launchPct} note={groupNote(watch.snipers)} /> : null}
@@ -423,6 +424,7 @@ function LiveWatch({ watch, loading, updatedAt }: { watch: RugWatch | null; load
           </ul>
         )}
       </div>
+      <FundingRows watch={watch} />
       <p className="text-faint">Read from these wallets on chain every 15 s. % of total supply.</p>
     </section>
   );
@@ -474,5 +476,75 @@ function LaunchWallets({ check, checking }: { check: LaunchCheck | null; checkin
         <p className="text-faint">Bought in the first trading slot (bundle) or the next ~2 s (snipers). % of supply at launch.</p>
       </div>
     </details>
+  );
+}
+
+/** Flags that earn a warning above the Buy button. */
+const TICKET_FLAGS = ["Liquidity drained", "Dev selling", "Dev moving coins", "Bundle dumping", "Dev-funded wallets"];
+
+/**
+ * Buy ticket: a red note when the live rug watch has an urgent flag on this coin. Informational only:
+ * it never blocks the trade. Reads the watch the coin page keeps fresh.
+ */
+export function RugWarning({ token, side, className }: { token: Pick<Token, "address" | "chain">; side: "buy" | "sell"; className?: string }) {
+  const { watch } = useRugWatch(token.chain === "solana" ? token.address : null, 0);
+  if (side !== "buy" || !watch) return null;
+  const read = readWatch(watch);
+  const flags = read.flags.filter((flag) => TICKET_FLAGS.includes(flag));
+  if (flags.length === 0) return null;
+  const note = read.notes.find((line) => /^(Liquidity fell|Dev sold|Dev sent|Bundle sold|\d+ early wallets? (was|were) funded)/.test(line));
+  return (
+    <div role="note" className={cn("mt-3 rounded-xl bg-down/10 px-3 py-2 text-xs ring-1 ring-inset ring-down/30", className)}>
+      <p className="flex items-center gap-1.5 font-semibold text-down">
+        <span aria-hidden className="live-dot size-1.5 rounded-full bg-down" />
+        Rug warning: {flags.join(" · ")}
+      </p>
+      {note ? <p className="mt-0.5 text-muted">{note}. You can still buy.</p> : null}
+    </div>
+  );
+}
+
+const usdShort = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K` : `$${Math.round(n)}`);
+
+function LiquidityRow({ watch }: { watch: RugWatch }) {
+  if (watch.liquidity == null) return null;
+  const drain = liquidityDrain(watch.points, Date.now());
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-muted">Liquidity</span>
+      <span className="tabular-nums">
+        <span className={cn("font-semibold", drain ? "text-down" : "text-fg")}>{usdShort(watch.liquidity)}</span>
+        {drain ? <span className="text-down"> · down {Math.round(drain.share * 100)}% from {usdShort(drain.peak)} in 15 min</span> : null}
+      </span>
+    </div>
+  );
+}
+
+/** Who funded the early wallets: the dev, one shared funder, brand-new wallets. */
+function FundingRows({ watch }: { watch: RugWatch }) {
+  const links = readFunding(watch.funding ?? null, watch.deployer, watch.holdings);
+  if (links.checked === 0) return null;
+  const biggest = links.clusters[0];
+  const lines: { text: string; bad: boolean; href?: string }[] = [];
+  if (links.devFunded.length > 0) lines.push({ text: `${links.devFunded.length} funded by the dev`, bad: true });
+  if (biggest) lines.push({ text: `${biggest.owners.length} share one funder (${short(biggest.funder)})`, bad: true, href: `https://solscan.io/account/${biggest.funder}` });
+  lines.push({ text: `${links.fresh} brand new (first transaction within 3 days of launch)`, bad: links.checked >= 4 && links.fresh / links.checked >= 0.6 });
+  return (
+    <div>
+      <p className="text-muted">Who funded the {links.checked} biggest early wallets</p>
+      <ul className="mt-0.5 space-y-0.5">
+        {lines.map((line) => (
+          <li key={line.text} className={line.bad ? "text-down" : "text-faint"}>
+            {line.href ? (
+              <a href={line.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+                {line.text}
+              </a>
+            ) : (
+              line.text
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

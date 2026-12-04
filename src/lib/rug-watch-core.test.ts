@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addPoint, buildWatch, changeOver, classifyMove, holdingsMap, mergeMoves, readWatch, type DevMove, type MoveTx, type RugWatch } from "./rug-watch-core.ts";
+import { addPoint, buildWatch, changeOver, classifyMove, funderOf, holdingsMap, liquidityDrain, mergeMoves, readFunding, readWatch, rugEvents, type DevMove, type MoveTx, type RugWatch } from "./rug-watch-core.ts";
 import type { LaunchScan } from "./launch-check-core.ts";
 
 const MINT = "Mint111111111111111111111111111111111111111";
@@ -152,4 +152,71 @@ test("insiders holding a quarter of supply get a flag", () => {
   assert.equal(Math.round(read.insiderPct), 27);
   assert.ok(read.flags.includes("Insiders hold 27%"));
   assert.deepEqual(readWatch(null), { flags: [], notes: [], devMinus: 0, launchMinus: 0, cap: null, insiderPct: 0, devRecentPct: 0 });
+});
+
+test("liquidity falling 60%+ and $3k+ inside 15 min reads as drained", () => {
+  const points = [
+    { at: NOW - 10 * 60_000, dev: 0, bundle: 0, snipers: 0, liq: 40_000 },
+    { at: NOW, dev: 0, bundle: 0, snipers: 0, liq: 9_000 },
+  ];
+  const drain = liquidityDrain(points, NOW);
+  assert.ok(drain && Math.round(drain.share * 100) === 78);
+  // A small pool losing a few hundred dollars is noise; an old peak is history.
+  assert.equal(liquidityDrain([{ ...points[0], liq: 2_000 }, { ...points[1], liq: 500 }], NOW), null);
+  assert.equal(liquidityDrain([{ ...points[0], at: NOW - 40 * 60_000 }, points[1]], NOW), null);
+  const watch = { ...watchWith([], []), points };
+  const read = readWatch(watch, NOW);
+  assert.equal(read.flags[0], "Liquidity drained");
+  assert.equal(read.cap, 20);
+});
+
+test("funder is the account that paid the wallet its first SOL", () => {
+  const first: MoveTx = {
+    signature: "f",
+    slot: 1,
+    meta: { err: null, preBalances: [5e9, 0, 1], postBalances: [3e9 - 5000, 2e9, 1] },
+    transaction: { message: { accountKeys: [{ pubkey: DEV }, { pubkey: "B1" }, { pubkey: "System" }] } },
+  };
+  assert.equal(funderOf(first, "B1"), DEV);
+  assert.equal(funderOf(first, "B2"), null);
+});
+
+test("dev-funded and linked early wallets are flagged; busy funders are ignored", () => {
+  const funding = {
+    checkedAt: NOW,
+    openAt: NOW - 30 * 60_000,
+    wallets: [
+      { owner: "B1", funder: DEV, firstAt: NOW - 3_600_000, old: false },
+      { owner: "S1", funder: "Hub", firstAt: NOW - 3_600_000, old: false },
+      { owner: "S2", funder: "Hub", firstAt: NOW - 3_600_000, old: false },
+      { owner: "S3", funder: "Hub", firstAt: NOW - 3_600_000, old: false },
+      { owner: "S4", funder: "Binance", firstAt: null, old: true },
+    ],
+  };
+  const holdings = { B1: 4, S1: 1, S2: 1, S3: 1 };
+  const links = readFunding(funding, DEV, holdings, NOW);
+  assert.deepEqual(links.devFunded, ["B1"]);
+  assert.equal(links.devFundedPct, 4);
+  assert.equal(links.clusters[0].owners.length, 3);
+  assert.equal(links.fresh, 4);
+  assert.equal(readFunding({ ...funding, busy: ["Hub"] }, DEV, holdings, NOW).clusters.length, 0);
+  const read = readWatch({ ...watchWith([], []), funding }, NOW);
+  assert.ok(read.flags.includes("Dev-funded wallets"));
+  assert.ok(read.flags.includes("Linked wallets"));
+});
+
+test("rug events: fresh dev sells by signature, drains and dumps once per bucket", () => {
+  const sell: DevMove = { sig: "s9", at: NOW - 2 * 60_000, kind: "sell", pct: 3, sol: 2.5, to: null };
+  const old: DevMove = { ...sell, sig: "s1", at: NOW - 3_600_000 };
+  const dust: DevMove = { ...sell, sig: "s2", pct: 0.1 };
+  const events = rugEvents(watchWith([[DEV, 8_000_000]], [sell, old, dust]), "GRAVY", NOW);
+  assert.deepEqual(events.map((e) => e.key), ["rug:dev:s9"]);
+  assert.equal(events[0].title, "GRAVY dev sold 3.0% of supply");
+  assert.match(events[0].body, /2\.50 SOL · dev holds 0\.8% now/);
+  const drained = { ...watchWith([], []), points: [
+    { at: NOW - 5 * 60_000, dev: 0, bundle: 0, snipers: 0, liq: 50_000 },
+    { at: NOW, dev: 0, bundle: 0, snipers: 0, liq: 5_000 },
+  ] };
+  assert.equal(rugEvents(drained, "GRAVY", NOW)[0].kind, "drain");
+  assert.deepEqual(rugEvents(null, "X"), []);
 });

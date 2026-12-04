@@ -349,6 +349,18 @@ export function AlertsCard() {
       </div>
 
       <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">Rug warnings</p>
+            <p className="text-xs text-faint">
+              When the dev of a coin you starred or hold sells or moves coins, its liquidity is drained, or its bundle wallets dump.
+            </p>
+          </div>
+          <Toggle label="Rug warnings" on={prefs.rugOn} onClick={() => void save({ rugOn: !prefs.rugOn })} />
+        </div>
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
         <p className="text-sm font-semibold">Followed wallet buys</p>
         <p className="text-xs text-faint">Follow a wallet in the Wallets view and keep "Alert me when it buys" on. Sent here when it buys.</p>
       </div>

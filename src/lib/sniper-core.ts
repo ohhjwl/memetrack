@@ -119,7 +119,7 @@ export const ALWAYS_BLOCK = ["Rugged", "Freeze on", "Mint on"] as const;
 /** Flags from the launch check that stop a deep-checked snipe. */
 export const DEEP_BLOCK = ["Bundled launch", "Sniper-heavy", "Dev rugged before", "Dev's past coins died"] as const;
 /** Flags from the live rug watch that stop a snipe with the live watch on. */
-export const LIVE_BLOCK = ["Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping"] as const;
+export const LIVE_BLOCK = ["Liquidity drained", "Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping", "Dev-funded wallets", "Linked wallets"] as const;
 export const INSIDER_STEPS = [0, 10, 20, 30, 50] as const;
 
 function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) {

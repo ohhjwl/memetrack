@@ -55,7 +55,30 @@ export type GroupNow = {
   exited: number;
 };
 
-export type WatchPoint = { at: number; dev: number; bundle: number; snipers: number };
+/** `liq`: pool liquidity in dollars (DexScreener), when it was read. */
+export type WatchPoint = { at: number; dev: number; bundle: number; snipers: number; liq?: number | null };
+
+/** Liquidity drop inside DUMP_WINDOW_MS that counts as drained: this share of the window's peak, and this many dollars. */
+export const DRAIN_SHARE = 0.6;
+export const DRAIN_USD = 3_000;
+/** A wallet whose first transaction is this close before launch (or after it) counts as brand new. */
+export const FRESH_MS = 3 * 86_400_000;
+/** Wallets with this many transactions or more are long-lived: their funder isn't looked up. */
+export const OLD_WALLET_TXS = 200;
+
+/** Where an early (bundle or sniper) wallet got its first SOL. */
+export type FundedWallet = {
+  owner: string;
+  /** The account that sent the wallet its first SOL. null = not found or an old wallet. */
+  funder: string | null;
+  /** Time of the wallet's first transaction (ms). */
+  firstAt: number | null;
+  /** Has OLD_WALLET_TXS+ transactions: an established wallet, not a throwaway. */
+  old: boolean;
+};
+
+/** `busy`: funders with so many transactions they are an exchange or service, not a person: ignored. */
+export type Funding = { checkedAt: number; openAt: number | null; wallets: FundedWallet[]; busy?: string[] };
 
 export type RugWatch = {
   mint: string;
@@ -78,6 +101,10 @@ export type RugWatch = {
   /** owner → % of supply held now, for every followed wallet (bundle and snipers). */
   holdings: Record<string, number>;
   points: WatchPoint[];
+  /** Pool liquidity now in dollars (all pools), null when DexScreener didn't answer. */
+  liquidity?: number | null;
+  /** First funding of the biggest early wallets (read once per coin). */
+  funding?: Funding | null;
 };
 
 type Key = string | { pubkey?: string };
@@ -182,6 +209,8 @@ export function buildWatch(input: {
   moves: DevMove[];
   prev: RugWatch | null;
   now: number;
+  liquidity?: number | null;
+  funding?: Funding | null;
 }): RugWatch {
   const { scan, supply, held, now } = input;
   const bundleRows = scan?.bundle ?? [];
@@ -212,7 +241,9 @@ export function buildWatch(input: {
     bundle,
     snipers,
     holdings,
-    points: addPoint(prevPoints, { at: now, dev: devNow ?? 0, bundle: bundle.nowPct, snipers: snipers.nowPct }),
+    points: addPoint(prevPoints, { at: now, dev: devNow ?? 0, bundle: bundle.nowPct, snipers: snipers.nowPct, liq: input.liquidity ?? null }),
+    liquidity: input.liquidity ?? null,
+    funding: input.funding ?? input.prev?.funding ?? null,
   };
 }
 
@@ -301,6 +332,33 @@ export function readWatch(watch: RugWatch | null, now = Date.now()): WatchRead {
     );
   }
 
+  const drain = liquidityDrain(watch.points, now);
+  if (drain) {
+    out.flags.unshift("Liquidity drained");
+    out.notes.unshift(`Liquidity fell ${Math.round(drain.share * 100)}% (${usd(drain.lost)}) in the last 15 min`);
+    out.launchMinus += 45;
+    capAt(20);
+  }
+
+  const links = readFunding(watch.funding ?? null, watch.deployer, watch.holdings, now);
+  if (links.devFunded.length > 0) {
+    const n = links.devFunded.length;
+    out.flags.push("Dev-funded wallets");
+    out.notes.push(`${n} early wallet${n === 1 ? " was" : "s were"} funded by the dev${links.devFundedPct >= DUST_PCT ? `, holding ${pct(links.devFundedPct)} now` : ""}`);
+    out.launchMinus += Math.min(35, 15 + n * 4 + links.devFundedPct * 2);
+    if (links.devFundedPct >= 5 || n >= 3) capAt(45);
+  }
+  const biggest = links.clusters[0];
+  if (biggest) {
+    out.flags.push("Linked wallets");
+    out.notes.push(`${biggest.owners.length} early wallets share one funder${biggest.nowPct >= DUST_PCT ? `, holding ${pct(biggest.nowPct)} now` : ""}`);
+    out.launchMinus += Math.min(25, 8 + biggest.owners.length * 2 + biggest.nowPct);
+  }
+  if (links.checked >= 4 && links.fresh / links.checked >= 0.6) {
+    out.notes.push(`${links.fresh} of ${links.checked} early wallets are brand new`);
+    out.launchMinus += 8;
+  }
+
   out.insiderPct = (watch.dev.nowPct ?? 0) + watch.bundle.nowPct + watch.snipers.nowPct;
   if (out.insiderPct >= 25) {
     out.flags.push(`Insiders hold ${Math.round(out.insiderPct)}%`);
@@ -314,4 +372,135 @@ export function holdingsMap(watch: RugWatch | null): Map<string, number> | null 
   if (!watch) return null;
   // Every followed wallet has a row, 0 when it sold out, so "out" reads as known.
   return new Map(Object.entries(watch.holdings));
+}
+
+const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K` : `$${Math.round(n)}`);
+
+/** Liquidity now against the peak of the last 15 min. Returns the drop when it counts as drained. */
+export function liquidityDrain(points: WatchPoint[], now: number): { share: number; lost: number; peak: number } | null {
+  const last = points[points.length - 1];
+  if (!last || last.liq == null) return null;
+  let peak = 0;
+  for (const row of points) if (now - row.at <= DUMP_WINDOW_MS && row.liq != null) peak = Math.max(peak, row.liq);
+  const lost = peak - last.liq;
+  if (peak <= 0 || lost < DRAIN_USD || lost / peak < DRAIN_SHARE) return null;
+  return { share: lost / peak, lost, peak };
+}
+
+/**
+ * The account that sent `wallet` its SOL in this transaction (the one whose balance fell the most),
+ * or null when the wallet didn't receive SOL here.
+ */
+export function funderOf(tx: MoveTx | null, wallet: string): string | null {
+  if (!tx || tx.meta?.err) return null;
+  const keys = (tx.transaction?.message?.accountKeys ?? []).map(keyOf);
+  const pre = tx.meta?.preBalances ?? [];
+  const post = tx.meta?.postBalances ?? [];
+  const me = keys.indexOf(wallet);
+  if (me < 0 || (post[me] ?? 0) - (pre[me] ?? 0) <= 0) return null;
+  let funder: string | null = null;
+  let most = 0;
+  keys.forEach((key, i) => {
+    if (i === me) return;
+    const lost = (pre[i] ?? 0) - (post[i] ?? 0);
+    if (lost > most) {
+      most = lost;
+      funder = key;
+    }
+  });
+  return funder;
+}
+
+export type FundingRead = {
+  checked: number;
+  fresh: number;
+  devFunded: string[];
+  devFundedPct: number;
+  /** Groups of 3+ early wallets with the same funder (not the dev), biggest first. */
+  clusters: { funder: string; owners: string[]; nowPct: number }[];
+};
+
+/** Who funded the early wallets: the dev, one shared funder, and how many are brand new. */
+export function readFunding(funding: Funding | null, deployer: string | null, holdings: Record<string, number>, now = Date.now()): FundingRead {
+  const out: FundingRead = { checked: 0, fresh: 0, devFunded: [], devFundedPct: 0, clusters: [] };
+  if (!funding) return out;
+  const anchor = funding.openAt ?? funding.checkedAt ?? now;
+  const groups = new Map<string, string[]>();
+  const busy = new Set(funding.busy ?? []);
+  for (const row of funding.wallets) {
+    out.checked += 1;
+    if (!row.old && row.firstAt != null && anchor - row.firstAt <= FRESH_MS) out.fresh += 1;
+    if (!row.funder || busy.has(row.funder)) continue;
+    if (deployer && row.funder === deployer) {
+      out.devFunded.push(row.owner);
+      out.devFundedPct += holdings[row.owner] ?? 0;
+      continue;
+    }
+    groups.set(row.funder, [...(groups.get(row.funder) ?? []), row.owner]);
+  }
+  out.clusters = [...groups.entries()]
+    .filter(([, owners]) => owners.length >= 3)
+    .map(([funder, owners]) => ({ funder, owners, nowPct: owners.reduce((sum, owner) => sum + (holdings[owner] ?? 0), 0) }))
+    .sort((a, b) => b.owners.length - a.owners.length || b.nowPct - a.nowPct);
+  return out;
+}
+
+/* ---------- alerts ---------- */
+
+/** Dev moves older than this aren't news by the time an alert would go out. */
+export const ALERT_FRESH_MS = 15 * 60_000;
+/** Dev moves smaller than this share of supply don't send an alert. */
+export const ALERT_MIN_PCT = 0.5;
+
+export type RugEvent = {
+  /** Stable key, so each event is sent once (dev moves by signature, the rest per time bucket). */
+  key: string;
+  kind: "dev-sell" | "dev-transfer" | "drain" | "bundle-dump";
+  title: string;
+  body: string;
+};
+
+/** What a watch says is worth a push or Telegram alert right now. `symbol` names the coin. */
+export function rugEvents(watch: RugWatch | null, symbol: string, now = Date.now()): RugEvent[] {
+  if (!watch) return [];
+  const out: RugEvent[] = [];
+  const devNow = watch.dev.nowPct != null ? ` · dev holds ${pct(watch.dev.nowPct)} now` : "";
+  for (const move of watch.dev.moves) {
+    if (move.kind === "buy" || move.at == null || now - move.at > ALERT_FRESH_MS || move.pct < ALERT_MIN_PCT) continue;
+    if (move.kind === "sell") {
+      out.push({
+        key: `rug:dev:${move.sig}`,
+        kind: "dev-sell",
+        title: `${symbol} dev sold ${pct(move.pct)} of supply`,
+        body: `${move.sol ? `Got ${move.sol.toFixed(2)} SOL` : "Sold into the pool"}${devNow}`,
+      });
+    } else {
+      out.push({
+        key: `rug:dev:${move.sig}`,
+        kind: "dev-transfer",
+        title: `${symbol} dev moved ${pct(move.pct)} of supply`,
+        body: `Sent to ${move.to ? `${move.to.slice(0, 4)}…${move.to.slice(-4)}` : "another wallet"}, often a step before selling${devNow}`,
+      });
+    }
+  }
+  const drain = liquidityDrain(watch.points, now);
+  if (drain) {
+    out.push({
+      key: `rug:lp:${watch.mint}:${Math.floor(now / (6 * 3_600_000))}`,
+      kind: "drain",
+      title: `${symbol} liquidity drained`,
+      body: `Liquidity fell ${Math.round(drain.share * 100)}% (${usd(drain.lost)}) in 15 min. Possible rug.`,
+    });
+  }
+  const change = changeOver(watch.points, "bundle", DUMP_WINDOW_MS, now);
+  const before = change != null ? watch.bundle.nowPct - change : 0;
+  if (watch.bundle.wallets > 0 && change != null && -change >= 2 && -change >= before * 0.2) {
+    out.push({
+      key: `rug:dump:${watch.mint}:${Math.floor(now / 3_600_000)}`,
+      kind: "bundle-dump",
+      title: `${symbol} bundle wallets are dumping`,
+      body: `Sold ${pct(-change)} of supply in 15 min · they hold ${pct(watch.bundle.nowPct)} now`,
+    });
+  }
+  return out;
 }

@@ -12,12 +12,18 @@ import { PublicKey } from "@solana/web3.js";
 import { rpc } from "@/lib/payments/solana.server";
 import { ATA_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from "@/lib/solana-programs";
 import { isWallet, launchCheck, readRow, writeRow } from "./launch-check.server";
-import { buildWatch, classifyMove, type DevMove, type MoveTx, type RugWatch } from "./rug-watch-core";
+import { upstreamFetch } from "@/lib/upstream";
+import { OLD_WALLET_TXS, buildWatch, classifyMove, funderOf, type DevMove, type FundedWallet, type Funding, type MoveTx, type RugWatch } from "./rug-watch-core";
+import type { LaunchScan } from "./launch-check-core";
 
 const WATCH_FRESH_MS = 15_000;
 /** New dev transactions read per refresh. Older ones are picked up on the next refresh. */
 const MAX_NEW_TXS = 6;
 const MAX_RUNNING = 4;
+/** Early wallets whose first funding is looked up, biggest first. Read once per coin. */
+const FUND_WALLETS = 12;
+/** A funder with this many transactions is an exchange or a service, not a person. */
+const BUSY_FUNDER_TXS = 1000;
 
 type Saved = { watch: RugWatch; seen: string[] };
 type Sig = { signature: string; slot: number; err?: unknown; blockTime?: number | null };
@@ -124,9 +130,65 @@ async function run(mint: string): Promise<RugWatch | null> {
   const seen = new Set(prev?.seen ?? []);
   const devAccount = deployer ? accounts[0] : null;
   const { moves, read } = deployer && devAccount ? await devMoves(devAccount, mint, deployer, supply, seen) : { moves: [], read: [] };
-  const watch = buildWatch({ mint, scan, deployer, supply, held, moves, prev: prev?.watch ?? null, now: Date.now() });
+  const [liquidity, funding] = await Promise.all([
+    liquidityOf(mint),
+    prev?.watch.funding ? Promise.resolve(prev.watch.funding) : fundingOf(scan).catch(() => null),
+  ]);
+  const watch = buildWatch({ mint, scan, deployer, supply, held, moves, prev: prev?.watch ?? null, now: Date.now(), liquidity, funding });
   await writeRow(key, { watch, seen: [...read, ...(prev?.seen ?? [])].slice(0, 200) } satisfies Saved);
   return watch;
+}
+
+/** Liquidity of every pool for the coin on DexScreener, summed. null when it didn't answer. */
+async function liquidityOf(mint: string): Promise<number | null> {
+  try {
+    const res = await upstreamFetch(`https://api.dexscreener.com/tokens/v1/solana/${mint}`);
+    if (!res.ok) return null;
+    const pairs = (await res.json()) as { baseToken?: { address?: string }; liquidity?: { usd?: number } }[];
+    if (!Array.isArray(pairs)) return null;
+    return pairs.filter((pair) => pair.baseToken?.address === mint).reduce((sum, pair) => sum + (Number(pair.liquidity?.usd) || 0), 0);
+  } catch {
+    return null;
+  }
+}
+
+/** First transaction of a wallet (when it has fewer than OLD_WALLET_TXS) and who funded it. */
+async function firstFunding(owner: string): Promise<FundedWallet> {
+  const sigs = await rpc<Sig[]>("getSignaturesForAddress", [owner, { limit: OLD_WALLET_TXS, commitment: "confirmed" }]);
+  const list = Array.isArray(sigs) ? sigs : [];
+  if (list.length >= OLD_WALLET_TXS) return { owner, funder: null, firstAt: null, old: true };
+  const first = list[list.length - 1];
+  if (!first) return { owner, funder: null, firstAt: null, old: false };
+  const tx = await rpc<Omit<MoveTx, "slot" | "signature"> | null>("getTransaction", [
+    first.signature,
+    { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
+  ]).catch(() => null);
+  const firstAt = (tx?.blockTime ?? first.blockTime ?? null) != null ? Number(tx?.blockTime ?? first.blockTime) * 1000 : null;
+  return { owner, funder: tx ? funderOf({ ...tx, slot: first.slot, signature: first.signature }, owner) : null, firstAt, old: false };
+}
+
+/**
+ * Who funded the biggest early wallets. Wallets don't change their past, so this runs once per
+ * coin (kept with the watch). Funders shared by 3+ wallets are checked for being an exchange.
+ */
+async function fundingOf(scan: LaunchScan | null): Promise<Funding | null> {
+  if (!scan || scan.status !== "done") return null;
+  const early = [...scan.bundle, ...scan.snipers].sort((a, b) => b.pct - a.pct).slice(0, FUND_WALLETS);
+  if (early.length === 0) return { checkedAt: Date.now(), openAt: scan.openAt, wallets: [] };
+  const wallets: FundedWallet[] = [];
+  for (let i = 0; i < early.length; i += 4) {
+    const batch = await Promise.all(early.slice(i, i + 4).map((row) => firstFunding(row.owner).catch(() => ({ owner: row.owner, funder: null, firstAt: null, old: false }))));
+    wallets.push(...batch);
+  }
+  const counts = new Map<string, number>();
+  for (const row of wallets) if (row.funder && row.funder !== scan.deployer) counts.set(row.funder, (counts.get(row.funder) ?? 0) + 1);
+  const busy: string[] = [];
+  for (const [funder, n] of counts) {
+    if (n < 3) continue;
+    const sigs = await rpc<Sig[]>("getSignaturesForAddress", [funder, { limit: BUSY_FUNDER_TXS, commitment: "confirmed" }]).catch(() => [] as Sig[]);
+    if (Array.isArray(sigs) && sigs.length >= BUSY_FUNDER_TXS) busy.push(funder);
+  }
+  return { checkedAt: Date.now(), openAt: scan.openAt, wallets, busy };
 }
 
 /** The live watch for a coin: shared, at most one chain read per coin every 15 s. */
