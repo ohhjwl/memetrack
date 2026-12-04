@@ -97,6 +97,17 @@ export default defineConfig(({ command, isPreview }) => ({
                   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
                 },
               },
+              // Widget pages may be framed by any site (public numbers and links only; the desk stays
+              // unframeable). Vercel applies the most specific rule's headers; at runtime
+              // server/middleware/embed-frame.ts drops the X-Frame-Options the rule above adds.
+              "/embed/**": {
+                headers: {
+                  "Content-Security-Policy": "frame-ancestors *",
+                  "X-Content-Type-Options": "nosniff",
+                  "Referrer-Policy": "strict-origin-when-cross-origin",
+                  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+                },
+              },
             },
           }),
         ]

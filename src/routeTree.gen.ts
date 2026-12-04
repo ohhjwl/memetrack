@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -18,6 +19,7 @@ import { Route as RiskRouteImport } from './routes/risk'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
@@ -25,8 +27,13 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiV1IndexRouteImport } from './routes/api/v1/index'
+import { Route as ApiV1LeaderboardRouteImport } from './routes/api/v1/leaderboard'
+import { Route as ApiV1TrendingRouteImport } from './routes/api/v1/trending'
 import { Route as SIdTradeRouteImport } from './routes/s/$id_.$trade'
+import { Route as ApiV1TradersIdRouteImport } from './routes/api/v1/traders/$id'
 import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
+import { Route as ApiV1CoinsChainAddressRouteImport } from './routes/api/v1/coins/$chain.$address'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,6 +43,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevelopersRoute = DevelopersRouteImport.update({
+  id: '/developers',
+  path: '/developers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -73,6 +85,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EmbedKindRoute = EmbedKindRouteImport.update({
+  id: '/embed/$kind',
+  path: '/embed/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
@@ -108,9 +125,29 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1IndexRoute = ApiV1IndexRouteImport.update({
+  id: '/api/v1/',
+  path: '/api/v1/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1LeaderboardRoute = ApiV1LeaderboardRouteImport.update({
+  id: '/api/v1/leaderboard',
+  path: '/api/v1/leaderboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1TrendingRoute = ApiV1TrendingRouteImport.update({
+  id: '/api/v1/trending',
+  path: '/api/v1/trending',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SIdTradeRoute = SIdTradeRouteImport.update({
   id: '/s/$id_/$trade',
   path: '/s/$id/$trade',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1TradersIdRoute = ApiV1TradersIdRouteImport.update({
+  id: '/api/v1/traders/$id',
+  path: '/api/v1/traders/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiShareImageTradeIdTradeRoute =
@@ -119,10 +156,16 @@ const ApiShareImageTradeIdTradeRoute =
     path: '/api/share-image/trade/$id/$trade',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1CoinsChainAddressRoute = ApiV1CoinsChainAddressRouteImport.update({
+  id: '/api/v1/coins/$chain/$address',
+  path: '/api/v1/coins/$chain/$address',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/developers': typeof DevelopersRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -130,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
+  '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -137,12 +181,18 @@ export interface FileRoutesByFullPath {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
+  '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id/$trade': typeof SIdTradeRoute
+  '/api/v1/': typeof ApiV1IndexRoute
+  '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
+  '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/developers': typeof DevelopersRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -150,6 +200,7 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
+  '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -157,13 +208,19 @@ export interface FileRoutesByTo {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
+  '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id/$trade': typeof SIdTradeRoute
+  '/api/v1': typeof ApiV1IndexRoute
+  '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
+  '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/developers': typeof DevelopersRoute
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -171,6 +228,7 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
+  '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
@@ -178,14 +236,20 @@ export interface FileRoutesById {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
+  '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id_/$trade': typeof SIdTradeRoute
+  '/api/v1/': typeof ApiV1IndexRoute
+  '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
+  '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/app'
+    | '/developers'
     | '/login'
     | '/pricing'
     | '/privacy'
@@ -193,6 +257,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/terms'
     | '/api/health'
+    | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -200,12 +265,18 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/v1/leaderboard'
+    | '/api/v1/trending'
     | '/s/$id/$trade'
+    | '/api/v1/'
+    | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
+    | '/api/v1/coins/$chain/$address'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/app'
+    | '/developers'
     | '/login'
     | '/pricing'
     | '/privacy'
@@ -213,6 +284,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/terms'
     | '/api/health'
+    | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -220,12 +292,18 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/v1/leaderboard'
+    | '/api/v1/trending'
     | '/s/$id/$trade'
+    | '/api/v1'
+    | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
+    | '/api/v1/coins/$chain/$address'
   id:
     | '__root__'
     | '/'
     | '/app'
+    | '/developers'
     | '/login'
     | '/pricing'
     | '/privacy'
@@ -233,6 +311,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/terms'
     | '/api/health'
+    | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
     | '/api/alerts/run'
@@ -240,13 +319,19 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/v1/leaderboard'
+    | '/api/v1/trending'
     | '/s/$id_/$trade'
+    | '/api/v1/'
+    | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
+    | '/api/v1/coins/$chain/$address'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRoute
+  DevelopersRoute: typeof DevelopersRoute
   LoginRoute: typeof LoginRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -254,6 +339,7 @@ export interface RootRouteChildren {
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
   SIdRoute: typeof SIdRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
@@ -261,8 +347,13 @@ export interface RootRouteChildren {
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiV1LeaderboardRoute: typeof ApiV1LeaderboardRoute
+  ApiV1TrendingRoute: typeof ApiV1TrendingRoute
   SIdTradeRoute: typeof SIdTradeRoute
+  ApiV1IndexRoute: typeof ApiV1IndexRoute
+  ApiV1TradersIdRoute: typeof ApiV1TradersIdRoute
   ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
+  ApiV1CoinsChainAddressRoute: typeof ApiV1CoinsChainAddressRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -279,6 +370,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/developers': {
+      id: '/developers'
+      path: '/developers'
+      fullPath: '/developers'
+      preLoaderRoute: typeof DevelopersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -330,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/embed/$kind': {
+      id: '/embed/$kind'
+      path: '/embed/$kind'
+      fullPath: '/embed/$kind'
+      preLoaderRoute: typeof EmbedKindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/r/$code': {
       id: '/r/$code'
       path: '/r/$code'
@@ -379,11 +484,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/': {
+      id: '/api/v1/'
+      path: '/api/v1'
+      fullPath: '/api/v1/'
+      preLoaderRoute: typeof ApiV1IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/leaderboard': {
+      id: '/api/v1/leaderboard'
+      path: '/api/v1/leaderboard'
+      fullPath: '/api/v1/leaderboard'
+      preLoaderRoute: typeof ApiV1LeaderboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/trending': {
+      id: '/api/v1/trending'
+      path: '/api/v1/trending'
+      fullPath: '/api/v1/trending'
+      preLoaderRoute: typeof ApiV1TrendingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$id_/$trade': {
       id: '/s/$id_/$trade'
       path: '/s/$id/$trade'
       fullPath: '/s/$id/$trade'
       preLoaderRoute: typeof SIdTradeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/traders/$id': {
+      id: '/api/v1/traders/$id'
+      path: '/api/v1/traders/$id'
+      fullPath: '/api/v1/traders/$id'
+      preLoaderRoute: typeof ApiV1TradersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/share-image/trade/$id/$trade': {
@@ -393,12 +526,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShareImageTradeIdTradeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/coins/$chain/$address': {
+      id: '/api/v1/coins/$chain/$address'
+      path: '/api/v1/coins/$chain/$address'
+      fullPath: '/api/v1/coins/$chain/$address'
+      preLoaderRoute: typeof ApiV1CoinsChainAddressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRoute,
+  DevelopersRoute: DevelopersRoute,
   LoginRoute: LoginRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
@@ -406,6 +547,7 @@ const rootRouteChildren: RootRouteChildren = {
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
   ApiHealthRoute: ApiHealthRoute,
+  EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,
   SIdRoute: SIdRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
@@ -413,8 +555,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiV1LeaderboardRoute: ApiV1LeaderboardRoute,
+  ApiV1TrendingRoute: ApiV1TrendingRoute,
   SIdTradeRoute: SIdTradeRoute,
+  ApiV1IndexRoute: ApiV1IndexRoute,
+  ApiV1TradersIdRoute: ApiV1TradersIdRoute,
   ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
+  ApiV1CoinsChainAddressRoute: ApiV1CoinsChainAddressRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

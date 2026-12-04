@@ -332,6 +332,9 @@ export function SettingsPage(props: SettingsProps) {
           <Link to="/status" className="inline-flex min-h-10 items-center hover:text-fg">
             Status
           </Link>
+          <Link to="/developers" className="inline-flex min-h-10 items-center hover:text-fg">
+            API &amp; widgets
+          </Link>
           <a className="inline-flex min-h-10 items-center hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>

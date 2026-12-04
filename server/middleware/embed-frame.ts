@@ -1,0 +1,22 @@
+/**
+ * Widget pages under /embed/ are made to sit in other sites' iframes. The site-wide route rule
+ * (vite.config.ts) refuses framing everywhere, so the desk, which asks wallets to sign, can't be
+ * clickjacked; this lifts that for /embed/ only. Those pages show public numbers and links that
+ * open in a new tab, nothing to sign or type.
+ *
+ * Route-rule headers are merged over the handler's response at the very end (h3's
+ * prepareResponse), so they are changed here, on the event, after the handler ran.
+ */
+interface EmbedEvent {
+  url: URL;
+  res: { headers: Headers };
+}
+
+export default async function embedFrame(event: EmbedEvent, next: () => unknown) {
+  const result = await next();
+  if (event.url.pathname.startsWith("/embed/")) {
+    event.res.headers.delete("x-frame-options");
+    event.res.headers.set("content-security-policy", "frame-ancestors *");
+  }
+  return result;
+}
