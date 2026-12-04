@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ShieldCheck } from "lucide-react";
 import type { RugReport, Token } from "@/lib/market";
 import type { LaunchCheck } from "@/lib/launch-check-core";
-import { scoreRug, toneOf, useRugReport, type Safety } from "@/lib/safety";
+import { hasSafety, safetyKey, scoreRug, toneOf, useRugReport, type Safety } from "@/lib/safety";
 import { useLaunchCheck } from "@/lib/launch-check";
 import { cn } from "@/lib/utils";
 
@@ -18,13 +18,14 @@ const TONE_PILL = {
 
 /** Breakdown shared by the list popover and the coin page card. */
 export function SafetyBreakdown({ safety, loading, chain }: { safety: Safety; loading?: boolean; chain: string }) {
-  if (chain !== "solana") {
-    return <p className="text-xs leading-relaxed text-muted">Safety scores use RugCheck, which only covers Solana coins.</p>;
+  if (!hasSafety(chain)) {
+    return <p className="text-xs leading-relaxed text-muted">Safety scores cover Solana, Base and BNB coins.</p>;
   }
+  const source = chain === "solana" ? "RugCheck" : "GoPlus";
   if (safety.score == null) {
     return (
       <p className="text-xs leading-relaxed text-muted">
-        {loading ? "Checking RugCheck…" : "RugCheck has no report for this coin yet. Very new coins can take a few minutes."}
+        {loading ? `Checking ${source}…` : `${source} has no report for this coin yet. Very new coins can take a few minutes.`}
       </p>
     );
   }
@@ -99,8 +100,9 @@ export function SafetyBadge({
   deep?: boolean;
 }) {
   const solana = token.chain === "solana";
+  const graded = hasSafety(token.chain);
   const [ref, seen] = useOnScreen<HTMLSpanElement>();
-  const { report, loading } = useRugReport(solana ? token.address : null, seen);
+  const { report, loading } = useRugReport(safetyKey(token), seen);
   const { check } = useLaunchCheck(solana ? token.address : null, deep && seen);
   const safety = scoreRug(report, check);
   const tone = toneOf(safety.score);
@@ -141,9 +143,9 @@ export function SafetyBadge({
     };
   }, [open, ref]);
 
-  const label = !solana ? "n/a" : safety.score != null ? String(safety.score) : loading || !seen ? "…" : "?";
-  const title = !solana
-    ? "Safety score: Solana only"
+  const label = !graded ? "n/a" : safety.score != null ? String(safety.score) : loading || !seen ? "…" : "?";
+  const title = !graded
+    ? "Safety score: Solana, Base and BNB only"
     : safety.score != null
       ? `Safety ${safety.score}/100 · ${safety.grade}`
       : "Safety score";
@@ -196,7 +198,7 @@ export function SafetyBadge({
           "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
           compact ? "w-[18px] justify-center" : "px-1.5",
           TONE_PILL[tone],
-          !solana && "opacity-60",
+          !graded && "opacity-60",
           className,
         )}
       >
@@ -219,12 +221,12 @@ export function SafetyBadge({
               className="shadow-pop fixed z-[80] w-64 rounded-2xl border border-line bg-panel p-3 text-left"
               style={{ top: spot.top, left: spot.left, transform: spot.up ? "translateY(-100%)" : undefined }}
             >
-              <SafetyHead safety={safety} symbol={token.symbol} solana={solana} />
+              <SafetyHead safety={safety} symbol={token.symbol} solana={graded} />
               <div className="mt-2.5">
                 <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
               </div>
               <p className="mt-2.5 border-t border-line/60 pt-2 text-[0.625rem] leading-snug text-faint">
-                From RugCheck and the coin's first trades on chain. A quick read, not a guarantee. Open the coin for the full picture.
+                {solana ? "From RugCheck and the coin's first trades on chain." : "From GoPlus contract checks: honeypot, taxes, owner powers, LP lock and holders."} A quick read, not a guarantee. Open the coin for the full picture.
               </p>
             </div>,
             document.body,
@@ -260,7 +262,7 @@ export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain"
   const safety = scoreRug(rug, check);
   return (
     <div className="mx-3 mt-3 rounded-xl border border-line/70 bg-raise/50 p-3">
-      <SafetyHead safety={safety} symbol={token.symbol} solana={solana} />
+      <SafetyHead safety={safety} symbol={token.symbol} solana={hasSafety(token.chain)} />
       {safety.flags.length > 0 ? (
         <div className="mt-2 flex flex-wrap gap-1">
           {safety.flags.map((flag) => (

@@ -19,6 +19,8 @@ export type SourceId =
   | "solanatracker"
   | "coinbase"
   | "kraken"
+  | "goplus"
+  | "kyberswap"
   | "other";
 
 export type SourceSpec = {
@@ -45,6 +47,10 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
   solanatracker: { id: "solanatracker", name: "Solana Tracker", powers: "Axiom trader board", perSecond: 0.3, burst: 4 },
   coinbase: { id: "coinbase", name: "Coinbase", powers: "SOL price fallback", perSecond: 2, burst: 4 },
   kraken: { id: "kraken", name: "Kraken", powers: "Historic SOL prices for wallet P&L", perSecond: 0.5, burst: 2 },
+  // GoPlus free tier is about 30 calls a minute without a key.
+  goplus: { id: "goplus", name: "GoPlus", powers: "Safety scores on Base and BNB", perSecond: 0.5, burst: 4 },
+  // KyberSwap's public aggregator allows 3 requests a second.
+  kyberswap: { id: "kyberswap", name: "KyberSwap", powers: "Wallet swaps on Base and BNB", perSecond: 2, burst: 4 },
   other: { id: "other", name: "Other", powers: "", perSecond: 5, burst: 10 },
 };
 
@@ -57,6 +63,8 @@ const HOSTS: [RegExp, SourceId][] = [
   [/(^|\.)solanatracker\.io$/, "solanatracker"],
   [/(^|\.)coinbase\.com$/, "coinbase"],
   [/(^|\.)kraken\.com$/, "kraken"],
+  [/(^|\.)gopluslabs\.io$/, "goplus"],
+  [/(^|\.)kyberswap\.com$/, "kyberswap"],
   [/(solana|helius|triton|quiknode|quicknode|alchemy|publicnode|ankr|shyft|syndica|extrnode)/, "solana-rpc"],
 ];
 

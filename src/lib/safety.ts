@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { fetchRug, RugFetchError, type RugReport } from "@/lib/market";
+import { fetchEvmSafety, fetchRug, RugFetchError, type RugReport } from "@/lib/market";
+import { isEvmChain } from "@/lib/chains";
 import { devHistoryPenalty, launchPart as readLaunch, type LaunchCheck } from "@/lib/launch-check-core";
 
 /**
@@ -61,14 +62,14 @@ function rugPart(rug: RugReport, flags: string[]): SafetyPart {
   }
   if (rug.mintOn) {
     score -= 25;
-    notes.push("Mint authority on: more can be printed");
+    notes.push("Mint on: more can be printed");
     flags.push("Mint on");
-  } else if (rug.mintOn === false) notes.push("Mint authority off");
+  } else if (rug.mintOn === false) notes.push("Mint off");
   if (rug.freezeOn) {
     score -= 25;
-    notes.push("Freeze authority on: wallets can be frozen");
+    notes.push("Freeze on: wallets or trading can be frozen");
     flags.push("Freeze on");
-  } else if (rug.freezeOn === false) notes.push("Freeze authority off");
+  } else if (rug.freezeOn === false) notes.push("Freeze off");
   if (rug.locked != null) {
     if (rug.locked < 50) score -= 10;
     notes.push(rug.locked >= 90 ? "LP locked" : `LP ${rug.locked.toFixed(0)}% locked`);
@@ -80,6 +81,11 @@ function rugPart(rug: RugReport, flags: string[]): SafetyPart {
     score = 0;
     notes.unshift("Marked as rugged");
     flags.push("Rugged");
+  }
+  // EVM coins (GoPlus): a honeypot can be bought but not sold.
+  if (dangers.some((name) => name.startsWith("Honeypot"))) {
+    score = 0;
+    flags.unshift("Honeypot");
   }
   const known = risk != null || rug.mintOn != null || rug.freezeOn != null || rug.locked != null || dangers.length > 0 || rug.rugged;
   if (!known) return { id: "rug", title: "Rug check", score: null, notes: ["No RugCheck verdict yet"] };
@@ -187,7 +193,7 @@ export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck |
   let score = weight > 0 ? total / weight : null;
   if (score != null) {
     // A few things cap the score no matter how good the rest looks.
-    if (rug.rugged) score = Math.min(score, 5);
+    if (rug.rugged || flags.includes("Honeypot")) score = Math.min(score, 5);
     if (rug.freezeOn) score = Math.min(score, 39);
     if (flags.includes("Dev rugged before")) score = Math.min(score, 35);
     if (flags.includes("Bundled launch") && (check?.scan?.bundlePct ?? 0) >= 25) score = Math.min(score, 39);
@@ -199,6 +205,32 @@ export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck |
 }
 
 /* ---------- shared, rate-limited report cache ---------- */
+
+/**
+ * Cache key for a coin's safety report. Solana keys stay the bare mint (RugCheck, and older
+ * device caches); Base and BNB keys carry the chain ("base:0x…"), read from GoPlus.
+ * Null for chains with no safety source.
+ */
+export function safetyKey(token: { chain: string; address: string }): string | null {
+  if (!token.address) return null;
+  if (token.chain === "solana") return token.address;
+  if (isEvmChain(token.chain)) return `${token.chain}:${token.address.toLowerCase()}`;
+  return null;
+}
+
+/** True when the desk can grade this chain's coins. */
+export function hasSafety(chain: string) {
+  return chain === "solana" || isEvmChain(chain);
+}
+
+function reportFor(key: string): Promise<RugReport> {
+  const at = key.indexOf(":");
+  if (at > 0) {
+    const chain = key.slice(0, at);
+    if (isEvmChain(chain)) return fetchEvmSafety(chain, key.slice(at + 1));
+  }
+  return fetchRug(key);
+}
 
 type Entry = { report: RugReport | null; at: number; failed?: boolean };
 
@@ -279,7 +311,7 @@ function pump() {
       return;
     }
     inFlight.add(address);
-    fetchRug(address)
+    reportFor(address)
       .then((report) => {
         cache.set(address, { report, at: Date.now() });
         persist();

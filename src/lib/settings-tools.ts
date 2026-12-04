@@ -79,6 +79,7 @@ export const DEVICE_SETTING_KEYS = [
   "mt-callouts-paused",
   "mt-narratives",
   "mt-mc-min",
+  "mt-chain",
   "mt-mc-max",
   "mt-views",
   "mt-settings-tab",

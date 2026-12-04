@@ -53,6 +53,11 @@ Swap fee (0.5% on real wallet swaps):
      2dn92eAZ… and that wallet is not yours, delete it. The old name is still
      read, so it would keep sending fees there.
      After deploying, sign in as admin → Admin desk → Accounts → "Swap fee".
+
+Swap fee on Base and BNB Chain coins (same rate, paid in ETH / BNB):
+  VITE_EVM_FEE_WALLET       YOUR EVM wallet address, 0x… (public, not a secret)
+     The same address works on Base and BNB Chain. Until this is set, wallet
+     swaps on Base/BNB coins stay hidden (tracking and paper still work).
      It must say "Collecting". If it says "Not collecting", press
      "Open fee account" once (about 0.002 SOL, any wallet can pay). Jupiter
      can only pay the fee into that wrapped SOL account, never the wallet.
