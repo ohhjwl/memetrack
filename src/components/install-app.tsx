@@ -80,7 +80,7 @@ export function InstallAppCard() {
  * Android and desktop Chrome/Edge get the browser's own install dialog; iPhone
  * gets the Share → Add to Home Screen steps.
  */
-export function InstallBanner() {
+export function InstallBanner({ suppress = false }: { suppress?: boolean } = {}) {
   const { canPrompt, installed } = useInstallState();
   const [ready, setReady] = useState(false);
   const [hidden, setHidden] = useState(true);
@@ -100,7 +100,7 @@ export function InstallBanner() {
   }, []);
 
   const ios = kind === "ios";
-  const eligible = !installed && !hidden && ready && (canPrompt || ios);
+  const eligible = !installed && !hidden && ready && !suppress && (canPrompt || ios);
   if (!eligible && !sheet) return null;
 
   function close() {

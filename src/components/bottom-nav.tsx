@@ -49,6 +49,7 @@ export function BottomNav({
               <button
                 type="button"
                 aria-current={on ? "page" : undefined}
+                data-tour-target={id === "portfolio" ? "portfolio" : undefined}
                 onClick={() => onPick(id)}
                 className={cn(
                   "relative flex h-full w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium",

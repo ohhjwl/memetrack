@@ -108,6 +108,7 @@ export function CoinChart({
   onQuick,
   quickSizes,
   seedSol,
+  preferPaper,
   orderTicket,
   ordersPanel,
 }: {
@@ -150,6 +151,8 @@ export function CoinChart({
   onQuick?: (on: boolean) => void;
   quickSizes?: number[];
   seedSol?: number | null;
+  /** First-trade guide: the ticket opens on Paper. */
+  preferPaper?: boolean;
   orderTicket?: {
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -754,6 +757,7 @@ export function CoinChart({
             onQuick={onQuick}
             quickSizes={quickSizes}
             seedSol={seedSol}
+            preferPaper={preferPaper}
             orders={orderTicket}
           />
           {ordersPanel}

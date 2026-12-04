@@ -633,3 +633,32 @@ html.standalone nav a {
 .find-flash {
   animation: find-flash 1.6s ease-out;
 }
+
+/* First-trade guide: the step's target gets a pulsing lime ring.
+   discover.tsx sets html[data-tour] to the target name; elements opt in with data-tour-target. */
+html[data-tour="coins"] [data-tour-target="coins"],
+html[data-tour="ticket"] [data-tour-target="ticket"],
+html[data-tour="portfolio"] [data-tour-target="portfolio"] {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--color-hot);
+  outline-offset: -2px;
+  animation: tour-ring 1.8s ease-in-out infinite;
+}
+@keyframes tour-ring {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-hot) 0%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-hot) 22%, transparent); }
+}
+html[data-motion="reduce"] [data-tour-target] {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tour-target] { animation: none !important; }
+}
+@keyframes guide-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.guide-in {
+  animation: guide-in 220ms ease-out both;
+}
