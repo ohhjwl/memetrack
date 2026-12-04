@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, Bell, Download, Eye, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, BookOpen, Download, Eye, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
@@ -79,6 +79,9 @@ export type SettingsProps = {
   /** Phones hide these in the header, so Settings ends with them. */
   onLegal?: (doc: LegalDoc) => void;
   onSignOut?: () => void;
+  /** Getting started: restart the first-trade guide, open the Guides sheet. */
+  onStartGuide?: () => void;
+  onGuides?: () => void;
 };
 
 export function SettingsPage(props: SettingsProps) {
@@ -421,7 +424,7 @@ function WalletsSection({ wallet, onOpenTracker }: SettingsProps) {
 /* ---------- Trading ---------- */
 
 function TradingSection(props: SettingsProps) {
-  const { venue, paperOn, quick, slippage, priority, quickUsd, onVenue, onPaper, onQuick, onSlippage, onPriority, onQuickUsd } = props;
+  const { venue, paperOn, quick, slippage, priority, quickUsd, onVenue, onPaper, onQuick, onSlippage, onPriority, onQuickUsd, onStartGuide, onGuides } = props;
   const [sizeDraft, setSizeDraft] = useState<string[] | null>(null);
   const sizes = sizeDraft ?? quickUsd.map((size) => String(size));
 
@@ -436,6 +439,24 @@ function TradingSection(props: SettingsProps) {
 
   return (
     <>
+      {onStartGuide || onGuides ? (
+        <Card title="Getting started" note="A guided first paper trade in six steps, and short how-tos for every part of the desk.">
+          <div className="flex flex-wrap gap-2">
+            {onStartGuide ? (
+              <button type="button" onClick={onStartGuide} className="inline-flex h-10 items-center gap-2 rounded-full bg-hot px-4 text-sm font-bold text-bg hover:brightness-105">
+                <RotateCcw className="size-4" aria-hidden />
+                Restart first-trade guide
+              </button>
+            ) : null}
+            {onGuides ? (
+              <button type="button" onClick={onGuides} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise">
+                <BookOpen className="size-4" aria-hidden />
+                Open guides
+              </button>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
       <Card title="Paper trading" note="Practice with a $10,000 account. Saved on this device and mirrored to the leaderboard.">
         <SettingRow
           title="Paper trade"
@@ -692,6 +713,7 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
           {[
             ["/", "Search coins, perps and traders"],
             ["P", "Open Portfolio"],
+            ["?", "Open Guides"],
             ["L", "Open the desk layout sidebar"],
             ["← →", "Resize a column after tabbing to the gap next to it (↑ ↓ for stacked panels)"],
             ["Esc", "Close a chart, sheet or dialog"],

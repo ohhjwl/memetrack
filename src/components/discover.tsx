@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, CircleHelp, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -79,6 +79,9 @@ import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
 import { QuickBuy } from "@/components/quick-buy";
 import { InstallBanner } from "@/components/install-app";
+import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboarding";
+import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
+import type { GuideAction } from "@/lib/guides";
 import { useBackClose } from "@/lib/back-close";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
@@ -322,6 +325,9 @@ export function Discover() {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [igOpen, setIgOpen] = useState(false);
+  const [onboard, setOnboard] = useState<OnboardingState | null>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [guidesOpen, setGuidesOpen] = useState(false);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
@@ -436,6 +442,39 @@ export function Discover() {
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
   }, []);
+
+  // First-trade guide: tick steps off as the paper book, open coin and view change.
+  useEffect(() => {
+    if (!onboard || onboard.status !== "guide") return;
+    const next = advance(onboard, {
+      fills: book.fills,
+      lots: book.lots,
+      orderTokens: paperOrders.orders.filter((order) => order.status === "open" && order.side === "sell").map((order) => order.tokenId),
+      coinOpen: selected != null,
+      portfolioOpen: view === "paper",
+    });
+    if (next !== onboard) saveOnboard(next);
+  }, [onboard, book.fills, book.lots, paperOrders.orders, selected, view]);
+
+  // Light up what the current guide step points at (styles.css: html[data-tour]).
+  const guideStep = onboard?.status === "guide" ? currentStep(onboard) : null;
+  const guideFolded = onboard?.folded ?? false;
+  useEffect(() => {
+    const root = document.documentElement;
+    let target = "";
+    if (guideStep && !guideFolded && !welcomeOpen && !guidesOpen) {
+      if ((guideStep === "open" || guideStep === "buy") && !selected && view === "discover") target = "coins";
+      else if (guideStep === "buy" && selected) target = "ticket";
+      else if (guideStep === "portfolio" && !selected && view !== "paper") target = "portfolio";
+    }
+    if (target) root.dataset.tour = target;
+    else delete root.dataset.tour;
+    if (target === "ticket") {
+      const t = window.setTimeout(() => document.querySelector('[data-tour-target="ticket"]')?.scrollIntoView({ block: window.matchMedia("(max-width: 639px)").matches ? "start" : "nearest", behavior: "smooth" }), 350);
+      return () => window.clearTimeout(t);
+    }
+  }, [guideStep, guideFolded, welcomeOpen, guidesOpen, selected, view]);
+  useEffect(() => () => void delete document.documentElement.dataset.tour, []);
 
   // Phone Back closes the coin, the trader card, or the open view before it leaves the app.
   useBackClose(view !== "discover", () => setView("discover"));
@@ -585,7 +624,32 @@ export function Discover() {
     } catch {
       /* keep empty inbox */
     }
-    if (localStorage.getItem("mt-ig-support") !== "1" && sessionStorage.getItem("mt-ig-seen") !== "1") setIgOpen(true);
+    // First run: the welcome sheet (and $10,000 starter balance) comes first; the Instagram note waits for a later visit.
+    const savedOnboard = readOnboarding(localStorage.getItem(ONBOARDING_KEY));
+    const paperFills = readBook(localStorage.getItem("mt-paper")).fills.length;
+    const guideParam = new URLSearchParams(window.location.search).get("guide") === "1";
+    if (guideParam) {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("guide");
+      const rest = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    }
+    if (shouldWelcome(savedOnboard, paperFills)) {
+      setWelcomeOpen(true);
+    } else {
+      let next = savedOnboard;
+      if (!next) {
+        // An existing trader on this device: never show the welcome, keep the guides one tap away.
+        next = { ...freshState(Date.now()), status: "done" };
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+      }
+      if (guideParam && next.status !== "guide") {
+        next = { ...freshState(Date.now()), read: next.read, done: localStorage.getItem("mt-paper-on") === "0" ? [] : ["claim"] };
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+      }
+      setOnboard(next);
+      if (localStorage.getItem("mt-ig-support") !== "1" && sessionStorage.getItem("mt-ig-seen") !== "1") setIgOpen(true);
+    }
     void reconnectTrusted().then((address) => {
       if (cancel || !address) return;
       setLinked(address);
@@ -1001,6 +1065,10 @@ export function Discover() {
       if (event.key === "/" && !typing && !inDialog && plain) {
         event.preventDefault();
         searchRef.current?.focus();
+      }
+      if (event.key === "?" && !typing && !inDialog && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setGuidesOpen(true);
       }
       if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
@@ -1763,9 +1831,9 @@ export function Discover() {
   }
 
   /** Portfolio chips: a take profit or stop loss on the whole paper bag, measured from the entry price. */
-  async function quickOrder(tokenId: string, kind: "tp" | "sl", move: number) {
+  async function quickOrder(tokenId: string, kind: "tp" | "sl", move: number, quiet = false): Promise<boolean> {
     const lot = bookRef.current.lots.find((item) => item.tokenId === tokenId);
-    if (!lot || !(lot.qty > 0)) return;
+    if (!lot || !(lot.qty > 0)) return false;
     const entry = lot.cost / lot.qty;
     const now = markPrice(tokenId);
     const trigger = entry * (kind === "tp" ? 1 + move / 100 : 1 - move / 100);
@@ -1780,11 +1848,126 @@ export function Discover() {
       stop: null,
       expiresDays: 30,
     });
-    if (!result.ok) toast(result.reason);
+    if (!result.ok) {
+      if (!quiet) toast(result.reason);
+      return false;
+    }
+    return true;
   }
 
   function tradeStops(tokenId: string, tp: number | null, sl: number | null) {
     persistBook(setStops(bookRef.current, tokenId, tp, sl));
+  }
+
+  /* ---------- Onboarding: welcome, starter balance, first-trade guide, guides ---------- */
+
+  function saveOnboard(next: OnboardingState) {
+    setOnboard(next);
+    try {
+      localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+    } catch {
+      /* the guide still runs for this visit */
+    }
+  }
+
+  /** Claim the $10,000 starter balance: paper on, and a fresh book if this device never traded. */
+  function claimStarter(state: OnboardingState): OnboardingState {
+    setPaperOn(true);
+    if (bookRef.current.fills.length === 0 && bookRef.current.lots.length === 0 && bookRef.current.cash !== START_CASH) {
+      persistBook({ ...bookRef.current, cash: START_CASH, equity: [] });
+    }
+    return markStep(state, "claim");
+  }
+
+  function startGuide() {
+    const base = freshState(Date.now());
+    const next = paperOn ? markStep({ ...base, read: onboard?.read ?? [] }, "claim") : { ...base, read: onboard?.read ?? [] };
+    saveOnboard(next);
+    setGuidesOpen(false);
+    setView("discover");
+  }
+
+  /**
+   * The guide's one-tap exit on its coin. Signed in, it's a server paper order (fills with the
+   * desk closed); if the server can't take it yet (the buy hasn't synced) or signed out, it's the
+   * device TP/SL, which fills while MemeTrack is open.
+   */
+  async function guideExit(kind: "tp" | "sl") {
+    if (!onboard) return;
+    const lot = guideLot(onboard, bookRef.current.fills, bookRef.current.lots);
+    if (!lot) return;
+    const move = kind === "sl" ? 25 : 100;
+    if (me && (await quickOrder(lot.tokenId, kind, move, true))) return;
+    const fresh = bookRef.current.lots.find((item) => item.tokenId === lot.tokenId);
+    if (!fresh) return;
+    tradeStops(lot.tokenId, kind === "tp" ? move : fresh.tpPct, kind === "sl" ? move : fresh.slPct);
+    toast(kind === "sl" ? `Stop loss set on ${lot.symbol} at -25%` : `Take profit set on ${lot.symbol} at 2x`, {
+      description: me ? "Saved on this device for now. It fills while MemeTrack is open." : "Fills while MemeTrack is open. Sign in to have exits fill with it closed.",
+    });
+  }
+
+  function openStarterCoin() {
+    const pick = pickStarterCoin(tokens);
+    if (!pick) {
+      toast("Coins are still loading. Try again in a moment.");
+      return;
+    }
+    setView("discover");
+    setPane("tokens");
+    setSelected(pick);
+  }
+
+  function guideAction(kind: GuideAction) {
+    setGuidesOpen(false);
+    const settingsTab = (tab: string) => {
+      try {
+        localStorage.setItem("mt-settings-tab", tab);
+      } catch {
+        /* opens on the last tab */
+      }
+      setSelected(null);
+      setView("settings");
+    };
+    switch (kind) {
+      case "tour":
+        if (onboard?.status === "guide" && currentStep(onboard)) saveOnboard({ ...onboard, folded: false });
+        else startGuide();
+        return;
+      case "coin":
+        openStarterCoin();
+        return;
+      case "portfolio":
+        setSelected(null);
+        setView("paper");
+        return;
+      case "launches":
+        setSelected(null);
+        setView("discover");
+        setPane("tokens");
+        setFilter("launches");
+        return;
+      case "traders":
+        setSelected(null);
+        setView("discover");
+        setPane("traders");
+        return;
+      case "contest":
+      case "copy":
+      case "wallets":
+      case "chain":
+        setSelected(null);
+        setView(kind);
+        return;
+      case "settings-trading":
+        settingsTab("trading");
+        return;
+      case "settings-wallets":
+        settingsTab("wallets");
+        return;
+      case "settings-alerts":
+        settingsTab("alerts");
+        return;
+    }
   }
 
   function tradeAlert(token: Token, target: number) {
@@ -2380,7 +2563,7 @@ export function Discover() {
               <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
             </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div data-tour-target="coins" className="min-h-0 flex-1 overflow-y-auto">
               {filter === "perps" ? (
                 perps.length === 0 ? (
                   <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
@@ -2635,6 +2818,7 @@ export function Discover() {
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
             aria-pressed={view === "paper"}
             aria-keyshortcuts="P"
+            data-tour-target="portfolio"
             className={cn(
               "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
               view === "paper" ? "bg-hot text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
@@ -2716,6 +2900,17 @@ export function Discover() {
               <span className="hidden md:inline">Admin</span>
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-label="Guides"
+            aria-keyshortcuts="?"
+            aria-haspopup="dialog"
+            title="Guides (?)"
+            onClick={() => setGuidesOpen(true)}
+            className="tap hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg sm:grid"
+          >
+            <CircleHelp aria-hidden className="size-4" />
+          </button>
           <button
             type="button"
             aria-label={(() => {
@@ -2850,6 +3045,8 @@ export function Discover() {
           deskLayout={deskLayout}
           onLegal={setLegal}
           onSignOut={() => void signOut()}
+          onStartGuide={startGuide}
+          onGuides={() => setGuidesOpen(true)}
         />
       ) : view === "copy" ? (
         <CopyDesk
@@ -3001,7 +3198,71 @@ export function Discover() {
           setPane(tab);
         }}
       />
-      <InstallBanner />
+      <InstallBanner suppress={welcomeOpen || (onboard?.status === "guide" && !onboard.celebrated)} />
+      <WelcomeSheet
+        open={welcomeOpen}
+        startCash={START_CASH}
+        onStart={() => {
+          setWelcomeOpen(false);
+          saveOnboard(claimStarter(freshState(Date.now())));
+        }}
+        onSkip={() => {
+          setWelcomeOpen(false);
+          saveOnboard({ ...claimStarter(freshState(Date.now())), status: "skipped" });
+          toast("You have $10,000 on paper", { description: "Open Guides with the ? button any time." });
+        }}
+      />
+      {onboard && onboard.status === "guide" && !welcomeOpen ? (() => {
+        const lot = guideLot(onboard, book.fills, book.lots);
+        const lotPx = lot ? markPrice(lot.tokenId) : 0;
+        const lotValue = lot ? lot.qty * (lotPx || lot.cost / Math.max(lot.qty, 1e-12)) : 0;
+        const sell = [...book.fills].filter((fill) => fill.side === "sell" && fill.time >= onboard.startedAt).sort((a, b) => b.time - a.time)[0];
+        return (
+          <FirstTradeGuide
+            state={onboard}
+            coinOpen={selected != null}
+            cash={book.cash}
+            lot={lot ? { symbol: lot.symbol, qty: lot.qty, value: lotValue, pnl: lotValue - lot.cost, tpPct: lot.tpPct, slPct: lot.slPct } : null}
+            lastSell={sell ? { symbol: sell.symbol, pnl: sell.pnl } : null}
+            protect={{
+              sl: "Stop loss -25%",
+              tp: "Take profit 2x",
+              onSl: () => void guideExit("sl"),
+              onTp: () => void guideExit("tp"),
+            }}
+            onClaim={() => saveOnboard(claimStarter(onboard))}
+            onPickCoin={openStarterCoin}
+            onPortfolio={() => {
+              setSelected(null);
+              setView("paper");
+            }}
+            onSell={(fraction) => {
+              if (lot) tradeSell(lot.tokenId, fraction);
+            }}
+            onFold={(folded) => saveOnboard({ ...onboard, folded })}
+            onHide={() => {
+              saveOnboard({ ...onboard, status: "skipped" });
+              toast("Guide closed", { description: "Restart it from Guides (?) or Settings > Trading." });
+            }}
+            onFinish={() => saveOnboard({ ...onboard, status: "done", celebrated: true })}
+            onGuides={() => {
+              saveOnboard({ ...onboard, status: "done", celebrated: true });
+              setGuidesOpen(true);
+            }}
+          />
+        );
+      })() : null}
+      <GuidesSheet
+        open={guidesOpen}
+        read={onboard?.read ?? []}
+        guideActive={onboard?.status === "guide" && currentStep(onboard) != null}
+        onClose={() => setGuidesOpen(false)}
+        onRead={(id) => {
+          const base = onboard ?? { ...freshState(Date.now()), status: "done" as const };
+          saveOnboard(markRead(base, id));
+        }}
+        onAction={guideAction}
+      />
       <QuickBuy
         open={quickBuyOpen}
         tokens={tokens}
@@ -3122,6 +3383,7 @@ export function Discover() {
           onQuick={setQuick}
           quickSizes={quickUsd}
           seedSol={seedSol}
+          preferPaper={guideStep === "open" || guideStep === "buy"}
           orders={chartOrderLines(selected)}
           orderTicket={{
             signedIn: me != null,

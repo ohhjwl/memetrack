@@ -13,6 +13,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "account", label: "Invite friends", terms: "referral invite link code reward" },
   { tab: "wallets", label: "Your wallets", terms: "connect phantom solflare backpack address paste remove rename switch" },
   { tab: "wallets", label: "Wallet tracker", terms: "follow copy wallets whales" },
+  { tab: "trading", label: "Getting started", terms: "guide tutorial onboarding first trade help learn how to walkthrough tour" },
   { tab: "trading", label: "Paper trade", terms: "paper practice fake demo 10000" },
   { tab: "trading", label: "Paper buy sizes", terms: "dollar chips amounts presets" },
   { tab: "trading", label: "Quick buy and sell", terms: "instant one click ticket" },

@@ -49,6 +49,7 @@ export function TradeTicket({
   onQuick,
   quickSizes,
   seedSol,
+  preferPaper = false,
   orders,
 }: {
   token: Token;
@@ -74,6 +75,8 @@ export function TradeTicket({
   onQuick?: (on: boolean) => void;
   quickSizes?: number[];
   seedSol?: number | null;
+  /** The first-trade guide is on: open on Paper instead of Wallet. */
+  preferPaper?: boolean;
   orders?: {
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -86,7 +89,7 @@ export function TradeTicket({
   const [localQuick, setLocalQuick] = useState(false);
   const [gear, setGear] = useState(false);
   const [alertAt, setAlertAt] = useState("");
-  const [fill, setFill] = useState<"wallet" | "paper">(token.chain === "solana" ? "wallet" : "paper");
+  const [fill, setFill] = useState<"wallet" | "paper">(token.chain === "solana" && !preferPaper ? "wallet" : "paper");
   const quickOn = quick ?? localQuick;
   const setQuick = (next: boolean) => {
     if (onQuick) onQuick(next);
@@ -94,8 +97,10 @@ export function TradeTicket({
   };
   const buySizes = (quickSizes?.length === 4 ? quickSizes : DOLLAR_PRESETS).map((n) => Math.round(n));
   useEffect(() => {
-    setFill(token.chain === "solana" ? "wallet" : "paper");
+    setFill(token.chain === "solana" && !preferPaper ? "wallet" : "paper");
     setAmount("");
+    // preferPaper is read when the coin changes, so turning the guide off mid-ticket doesn't flip the switch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token.id, token.chain]);
   useEffect(() => {
     if (!(seedSol && seedSol > 0) || token.chain !== "solana") return;
@@ -279,7 +284,7 @@ export function TradeTicket({
   const prefs = live?.prefs;
 
   return (
-    <div className="shrink-0 border-b border-line p-3">
+    <div data-tour-target="ticket" className="shrink-0 border-b border-line p-3">
       <div className="mb-2 flex items-center justify-between text-xs text-faint">
         <span>MC {money(token.marketCap)}</span>
         <span>Liq {money(token.liquidity)}</span>
