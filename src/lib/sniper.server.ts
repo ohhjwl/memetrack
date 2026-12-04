@@ -21,11 +21,13 @@
 import type { Sql } from "@/lib/db";
 import type { Launch } from "@/lib/launches-core";
 import type { LaunchCheck } from "@/lib/launch-check-core";
+import type { RugWatch } from "@/lib/rug-watch-core";
 import type { RugReport } from "@/lib/market";
 import {
   SNIPE_PROMPT_TTL_MS,
   SPENDING,
   judgeSafety,
+  needsLive,
   planSnipe,
   ruleName,
   screenLaunch,
@@ -49,6 +51,8 @@ type RuleRow = {
   max_open: number;
   min_score: number;
   deep_check: boolean;
+  live_watch?: boolean | null;
+  max_insider_pct?: number | null;
   min_liquidity: number;
   min_mcap: number;
   max_mcap: number;
@@ -86,6 +90,9 @@ type BuyRow = {
 /** RugCheck lookups and launch checks per run: brand-new coins are retried next run. */
 const RUG_PER_RUN = 10;
 const DEEP_PER_RUN = 3;
+/** Live rug watch reads per run, and how long one counts as fresh for the sniper. */
+const LIVE_PER_RUN = 4;
+const LIVE_TTL_MS = 20_000;
 const RUG_TTL_MS = 5 * 60_000;
 const RUG_MISS_MS = 45_000;
 
@@ -115,6 +122,8 @@ export function toSnipeRule(row: RuleRow): SnipeRule {
     maxOpen: num(row.max_open),
     minScore: num(row.min_score),
     deepCheck: row.deep_check === true,
+    liveWatch: row.live_watch === true,
+    maxInsiderPct: num(row.max_insider_pct),
     minLiquidity: num(row.min_liquidity),
     minMcap: num(row.min_mcap),
     maxMcap: num(row.max_mcap),
@@ -153,18 +162,19 @@ export function toSnipeBuy(row: BuyRow): SnipeBuy {
 
 // ---------------------------------------------------------------- safety
 
-type Scored = { at: number; rug: RugReport | null; check: LaunchCheck | null; checkAt: number };
+type Scored = { at: number; rug: RugReport | null; check: LaunchCheck | null; checkAt: number; watch?: RugWatch | null; watchAt?: number };
 const scoreCache = new Map<string, Scored>();
 
 /**
  * Safety for the coins the rules want, newest first, within this run's lookup
  * budget. Coins over budget come back as null (wait for the next run).
  */
-async function safetyFor(addresses: string[], deep: Set<string>, now: number): Promise<Map<string, SnipeSafety | null>> {
+async function safetyFor(addresses: string[], deep: Set<string>, now: number, live: Set<string> = new Set()): Promise<Map<string, SnipeSafety | null>> {
   const out = new Map<string, SnipeSafety | null>();
-  const [{ fetchRug }, { scoreRug }] = await Promise.all([import("@/lib/market"), import("@/lib/safety")]);
+  const [{ fetchRug }, { scoreRug }, { readWatch }] = await Promise.all([import("@/lib/market"), import("@/lib/safety"), import("@/lib/rug-watch-core")]);
   let rugBudget = RUG_PER_RUN;
   let deepBudget = DEEP_PER_RUN;
+  let liveBudget = LIVE_PER_RUN;
   const jobs: Promise<void>[] = [];
   for (const address of addresses) {
     const hit = scoreCache.get(address);
@@ -174,8 +184,11 @@ async function safetyFor(addresses: string[], deep: Set<string>, now: number): P
     const deepFresh = !needDeep || (hit && (deepDone(hit.check) || now - hit.checkAt < 30_000));
     const wantRug = !rugFresh && rugBudget > 0;
     const wantDeep = !deepFresh && deepBudget > 0;
+    // The watch is live data: re-read every LIVE_TTL_MS (the server shares one chain read per 15 s).
+    const wantLive = live.has(address) && !(hit?.watchAt && now - hit.watchAt < LIVE_TTL_MS) && liveBudget > 0;
     if (wantRug) rugBudget -= 1;
     if (wantDeep) deepBudget -= 1;
+    if (wantLive) liveBudget -= 1;
     jobs.push(
       (async () => {
         const entry: Scored = hit ? { ...hit } : { at: 0, rug: null, check: null, checkAt: 0 };
@@ -188,13 +201,26 @@ async function safetyFor(addresses: string[], deep: Set<string>, now: number): P
           entry.check = await launchCheck(address).catch(() => entry.check);
           entry.checkAt = now;
         }
-        if (wantRug || wantDeep) scoreCache.set(address, entry);
+        if (wantLive && entry.rug) {
+          const { rugWatch } = await import("@/lib/rug-watch.server");
+          entry.watch = await rugWatch(address).catch(() => entry.watch ?? null);
+          entry.watchAt = now;
+        }
+        if (wantRug || wantDeep || wantLive) scoreCache.set(address, entry);
         if (!entry.rug) {
           out.set(address, null);
           return;
         }
-        const safety = scoreRug(entry.rug, entry.check);
-        out.set(address, { score: safety.score, flags: safety.flags, deepDone: deepDone(entry.check) });
+        const watch = live.has(address) ? (entry.watch ?? null) : null;
+        const safety = scoreRug(entry.rug, entry.check, watch);
+        out.set(address, {
+          score: safety.score,
+          // Every flag, not the 4 the desk shows: a block flag must never be cut off.
+          flags: [...new Set([...readWatch(watch, now).flags, ...safety.flags])],
+          deepDone: deepDone(entry.check),
+          liveDone: watch != null,
+          insiderPct: watch ? readWatch(watch, now).insiderPct : null,
+        });
       })().catch(() => {
         out.set(address, null);
       }),
@@ -241,6 +267,7 @@ export async function runSniper(sql: Sql, userId: string | null = null, now = Da
   const candidates = new Map<string, Launch[]>();
   const want = new Set<string>();
   const deep = new Set<string>();
+  const live = new Set<string>();
   for (const { rule } of rules) {
     const list = launches
       .filter((row) => !done.has(`${rule.id}:${row.address}`) && screenLaunch(rule, row, now).ok)
@@ -250,6 +277,7 @@ export async function runSniper(sql: Sql, userId: string | null = null, now = Da
     for (const row of list) {
       want.add(row.address);
       if (rule.deepCheck) deep.add(row.address);
+      if (needsLive(rule)) live.add(row.address);
     }
   }
   if (!want.size) return report;
@@ -257,7 +285,7 @@ export async function runSniper(sql: Sql, userId: string | null = null, now = Da
 
   // Newest first, so the coins most worth sniping use the lookup budget.
   const order = launches.filter((row) => want.has(row.address)).map((row) => row.address);
-  const safety = await safetyFor(order, deep, now);
+  const safety = await safetyFor(order, deep, now, live);
 
   let solCache = 0;
   const solUsd = async () => {

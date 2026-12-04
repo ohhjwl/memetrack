@@ -37,7 +37,7 @@ const pending = new Map<string, Promise<LaunchCheck>>();
 let running = 0;
 const MAX_RUNNING = 3;
 
-function isWallet(owner: string) {
+export function isWallet(owner: string) {
   try {
     return PublicKey.isOnCurve(new PublicKey(owner).toBytes());
   } catch {
@@ -45,7 +45,7 @@ function isWallet(owner: string) {
   }
 }
 
-async function readRow<T>(key: string, freshMs: number): Promise<T | null> {
+export async function readRow<T>(key: string, freshMs: number): Promise<T | null> {
   const hit = memory.get(key);
   if (hit && Date.now() - hit.at < freshMs) return hit.value as T;
   try {
@@ -62,7 +62,7 @@ async function readRow<T>(key: string, freshMs: number): Promise<T | null> {
   }
 }
 
-async function writeRow(key: string, value: unknown) {
+export async function writeRow(key: string, value: unknown) {
   cacheSet(memory, key, { at: Date.now(), value }, 2000);
   try {
     const sql = await getSql();
