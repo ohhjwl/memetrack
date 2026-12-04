@@ -60,7 +60,8 @@ const SERVER_STALE_MS = 30 * 60_000;
 let serverCache: { at: number; coins: NarrativeCoin[] } | null = null;
 let serverPending: Promise<NarrativeCoin[]> | null = null;
 
-async function sharedScan(): Promise<{ coins: NarrativeCoin[]; at: number }> {
+/** The shared scan, also read by the alerts run (narrative heat alerts). */
+export async function sharedScan(): Promise<{ coins: NarrativeCoin[]; at: number }> {
   if (serverCache && Date.now() - serverCache.at < SERVER_TTL_MS) return serverCache;
   if (!serverPending) {
     serverPending = scanNarratives()

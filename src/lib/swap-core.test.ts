@@ -180,7 +180,7 @@ test("fill read from a landed buy and sell", () => {
     mint,
     SOL,
   );
-  assert.deepEqual(buy, { token: 2500, sol: -0.105 });
+  assert.deepEqual(buy, { token: 2500, sol: -0.105, networkFee: 0.000005 });
 
   const sell = fillFromTx(
     {
@@ -197,6 +197,6 @@ test("fill read from a landed buy and sell", () => {
     mint,
     SOL,
   );
-  assert.deepEqual(sell, { token: -2500, sol: 0.2 });
+  assert.deepEqual(sell, { token: -2500, sol: 0.2, networkFee: 0.000005 });
   assert.equal(fillFromTx(null, owner, mint, SOL), null);
 });

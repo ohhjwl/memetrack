@@ -46,6 +46,14 @@ export type AlertPrefs = {
   launchVenue: "all" | "pump" | "dex";
   /** Most launch alerts per hour. */
   launchCap: number;
+  /** A theme (Dogs, AI, Politics…) heating up past `narrHeat`. */
+  narrOn: boolean;
+  narrHeat: number;
+  narrWindow: "h1" | "h24";
+  /** Theme ids; empty = every theme. */
+  narrThemes: string[];
+  /** Rug warnings on starred and held coins: dev sells, drained liquidity, bundle dumps. */
+  rugOn: boolean;
 };
 
 export type AlertSetup = {

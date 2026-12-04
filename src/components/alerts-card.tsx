@@ -5,6 +5,8 @@ import { cn, money, price } from "@/lib/utils";
 import { MOVE_WINDOWS, type AlertPrefs, type AlertSetup } from "@/lib/alerts/shared";
 import { checkTelegramLink, getAlertSetup, removeAlertTarget, saveAlertPrefs, sendTestAlert, startTelegramLink, unlinkTelegram } from "@/lib/alerts/api";
 import { LAUNCH_ALERT_CAPS, LAUNCH_ALERT_FRESH_MIN, LIQ_STEPS, SCORE_STEPS, liqLabel } from "@/lib/launches-core";
+import { NARRATIVES } from "@/lib/narratives-core";
+import { NARRATIVE_HEAT_STEPS, NARRATIVE_WINDOWS } from "@/lib/narrative-alerts-core";
 import { currentPushEndpoint, disablePush, enablePush, needsHomeScreen, pushSupported } from "@/lib/alerts/client";
 
 const MOVE_PCTS = [10, 15, 25, 50];
@@ -293,6 +295,69 @@ export function AlertsCard() {
             ) : null}
           </>
         ) : null}
+      </div>
+
+      <div data-find="Narrative heat" className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">Narratives heating up</p>
+            <p className="text-xs text-faint">
+              When a theme like Dogs, AI or Politics climbs past this heat on the Narratives panel (50 is flat). One alert per theme every{" "}
+              {prefs.narrWindow === "h1" ? "6 hours" : "day"} at most.
+            </p>
+          </div>
+          <Toggle label="Narratives heating up" on={prefs.narrOn} onClick={() => void save({ narrOn: !prefs.narrOn })} />
+        </div>
+        {prefs.narrOn ? (
+          <>
+            <Chips
+              label="Heat"
+              options={NARRATIVE_HEAT_STEPS.map((value) => ({ id: value as number, label: value >= 70 ? `Heat ${value}+ (hot)` : `Heat ${value}+` }))}
+              value={prefs.narrHeat}
+              onPick={(narrHeat) => void save({ narrHeat })}
+            />
+            <Chips label="Heat window" options={NARRATIVE_WINDOWS} value={prefs.narrWindow} onPick={(narrWindow) => void save({ narrWindow })} />
+            <div role="group" aria-label="Which themes" className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={prefs.narrThemes.length === 0}
+                onClick={() => void save({ narrThemes: [] })}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3 text-xs font-semibold",
+                  prefs.narrThemes.length === 0 ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg",
+                )}
+              >
+                Every theme
+              </button>
+              {NARRATIVES.map((theme) => {
+                const on = prefs.narrThemes.includes(theme.id);
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => void save({ narrThemes: on ? prefs.narrThemes.filter((id) => id !== theme.id) : [...prefs.narrThemes, theme.id] })}
+                    className={cn("h-9 shrink-0 rounded-full px-3 text-xs font-semibold", on ? "bg-hot text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
+                  >
+                    <span aria-hidden>{theme.emoji}</span> {theme.label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">Rug warnings</p>
+            <p className="text-xs text-faint">
+              When the dev of a coin you starred or hold sells or moves coins, its liquidity is drained, or its bundle wallets dump.
+            </p>
+          </div>
+          <Toggle label="Rug warnings" on={prefs.rugOn} onClick={() => void save({ rugOn: !prefs.rugOn })} />
+        </div>
       </div>
 
       <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">

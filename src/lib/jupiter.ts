@@ -817,7 +817,7 @@ export async function confirmSignature(
 }
 
 /** What a landed swap actually paid out, read from the chain. Null if it can't be read yet. */
-export async function swapFill(signature: string, owner: string, mint: string): Promise<{ token: number; sol: number } | null> {
+export async function swapFill(signature: string, owner: string, mint: string): Promise<{ token: number; sol: number; networkFee: number } | null> {
   try {
     const data = await rpc<{ result?: Parameters<typeof fillFromTx>[0] }>("getTransaction", [
       signature,

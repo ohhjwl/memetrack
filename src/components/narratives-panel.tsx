@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Flame, Snowflake, TrendingUp } from "lucide-react";
+import { BellRing, ChevronDown, Flame, Snowflake, TrendingUp } from "lucide-react";
 import type { Token } from "@/lib/market";
 import { useNarratives } from "@/lib/narratives";
 import { heatDelta, heatSeries, type HeatWindow, type Mood, type NarrativeCoin, type NarrativeStat } from "@/lib/narratives-core";
@@ -52,9 +52,29 @@ function ago(ts: number, now: number) {
  * Each row shows the theme's heat (0–100, 50 is flat), its weighted move, volume, coin
  * count and a 6-hour heat sparkline kept on this device. Open a row to see its biggest coins.
  */
-export function NarrativesPanel({ tokens, onPick }: { tokens: Token[]; onPick: (token: Token) => void }) {
+export function NarrativesPanel({
+  tokens,
+  onPick,
+  focus,
+  onAlerts,
+}: {
+  tokens: Token[];
+  onPick: (token: Token) => void;
+  /** Open this theme (from a narrative heat alert link). `at` makes a repeat link count again. */
+  focus?: { id: string; at: number } | null;
+  /** Open Settings > Alerts, where narrative heat alerts are set up. */
+  onAlerts?: () => void;
+}) {
   const state = useNarratives(tokens);
   const [open, setOpen] = useState<string | null>(null);
+  const hasStats = state.stats.length > 0;
+  useEffect(() => {
+    if (!focus || !hasStats) return;
+    setOpen(focus.id);
+    // Wait a frame for the row to open, then bring it into view.
+    const frame = requestAnimationFrame(() => document.getElementById(`theme-row-${focus.id}`)?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [focus, hasStats]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
@@ -70,19 +90,32 @@ export function NarrativesPanel({ tokens, onPick }: { tokens: Token[]; onPick: (
           <h2 className="text-sm font-semibold tracking-tight">Narratives</h2>
           <p className="truncate text-[0.6875rem] text-faint">Hottest themes, {windowInfo.long}</p>
         </div>
-        <div role="radiogroup" aria-label="Heat window" className="flex shrink-0 items-center gap-0.5">
-          {WINDOWS.map((item) => (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onAlerts ? (
             <button
-              key={item.id}
               type="button"
-              role="radio"
-              aria-checked={state.window === item.id}
-              onClick={() => state.setWindow(item.id)}
-              className={cn("h-7 rounded-full px-2.5 text-xs font-medium", state.window === item.id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+              onClick={onAlerts}
+              title="Alert me when a theme heats up"
+              aria-label="Alert me when a theme heats up"
+              className="tap grid size-7 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg"
             >
-              {item.label}
+              <BellRing className="size-3.5" aria-hidden />
             </button>
-          ))}
+          ) : null}
+          <div role="radiogroup" aria-label="Heat window" className="flex items-center gap-0.5">
+            {WINDOWS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={state.window === item.id}
+                onClick={() => state.setWindow(item.id)}
+                className={cn("h-7 rounded-full px-2.5 text-xs font-medium", state.window === item.id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -162,7 +195,7 @@ function ThemeRow({
   const listId = `theme-${stat.id}`;
   const showDelta = delta != null && Math.abs(delta) >= 3;
   return (
-    <li>
+    <li id={`theme-row-${stat.id}`}>
       <button
         type="button"
         aria-expanded={open}

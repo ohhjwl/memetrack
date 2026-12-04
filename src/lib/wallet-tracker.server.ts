@@ -4,6 +4,7 @@
  */
 import { rpc, solPriceUsd } from "@/lib/payments/solana.server";
 import { cacheSet } from "@/lib/bounded-cache";
+import type { WalletSnapshot } from "@/lib/multi-wallet-core";
 import {
   SOL_MINT,
   parseSwap,
@@ -250,4 +251,29 @@ export async function walletProfile(address: string): Promise<WalletProfile> {
   cacheSet(profileCache, address, { at: Date.now(), profile });
   if (profileCache.size > 500) profileCache.clear();
   return profile;
+}
+
+const balanceCache = new Map<string, { at: number; snap: WalletSnapshot }>();
+
+/** SOL and priced coins of one wallet (no trades), cached 20 s. Never throws. */
+export async function walletBalance(address: string): Promise<WalletSnapshot> {
+  const hit = balanceCache.get(address);
+  if (hit && Date.now() - hit.at < 20_000) return hit.snap;
+  // A full profile read moments ago already has the balances.
+  const profile = profileCache.get(address);
+  if (profile && Date.now() - profile.at < 20_000) {
+    const { sol, solUsd, holdings: rows, unpriced, checkedAt } = profile.profile;
+    return { address, sol, solUsd, holdings: rows, unpriced, checkedAt };
+  }
+  try {
+    const held = await holdings(address);
+    const snap: WalletSnapshot = { address, ...held, checkedAt: Date.now() };
+    cacheSet(balanceCache, address, { at: Date.now(), snap });
+    return snap;
+  } catch (error) {
+    // Keep showing the last good read for a few minutes rather than a hole in the total.
+    if (hit && Date.now() - hit.at < 5 * 60_000) return hit.snap;
+    const message = error instanceof Error && /429|rate/i.test(error.message) ? "Solana RPC is busy" : "Couldn't read this wallet";
+    return { address, sol: 0, solUsd: 0, holdings: [], unpriced: 0, checkedAt: Date.now(), error: message };
+  }
 }

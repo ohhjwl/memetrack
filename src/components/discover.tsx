@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, CircleHelp, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -24,7 +24,10 @@ import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
 import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
 import { SafetyBadge } from "@/components/safety-badge";
-import { requestRug } from "@/lib/safety";
+import { requestRug, safetyKey } from "@/lib/safety";
+import { DESK_CHAINS, chainLabel } from "@/lib/chains";
+import { useChainCoins } from "@/lib/chain-coins";
+import { ChainChip } from "@/components/chain-chip";
 import { AdminDesk } from "@/components/admin-desk";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -36,6 +39,7 @@ import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
 import { NarrativesPanel } from "@/components/narratives-panel";
+import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
 import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
@@ -79,6 +83,9 @@ import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
 import { QuickBuy } from "@/components/quick-buy";
 import { InstallBanner } from "@/components/install-app";
+import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboarding";
+import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
+import type { GuideAction } from "@/lib/guides";
 import { useBackClose } from "@/lib/back-close";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
@@ -291,6 +298,23 @@ export function Discover() {
   const [filter, setFilter] = useState<FilterId>("trending");
   const [sort, setSort] = useState<SortId>("mcap");
   const [chain, setChain] = useState("all");
+  // The chain menu is remembered on this device (mt-chain).
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("mt-chain");
+      if (saved) setChain(saved);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  const pickChain = (next: string) => {
+    setChain(next);
+    try {
+      localStorage.setItem("mt-chain", next);
+    } catch {
+      /* storage blocked */
+    }
+  };
   const [selected, setSelected] = useState<Token | null>(null);
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
@@ -301,6 +325,7 @@ export function Discover() {
   const legalRef = useRef<HTMLDivElement>(null);
   useModal(legalRef, legal !== null, () => setLegal(null));
   const [pane, setPane] = useState<MobilePane>("tokens");
+  const [narrativeFocus, setNarrativeFocus] = useState<{ id: string; at: number } | null>(null);
   const [watch, setWatch] = useState<string[]>([]);
   const [followed, setFollowed] = useState<string[]>([]);
   const [followOnly, setFollowOnly] = useState(false);
@@ -322,6 +347,9 @@ export function Discover() {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [igOpen, setIgOpen] = useState(false);
+  const [onboard, setOnboard] = useState<OnboardingState | null>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [guidesOpen, setGuidesOpen] = useState(false);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
@@ -427,7 +455,14 @@ export function Discover() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
-    if (!tab && !params.has("source")) return;
+    // Narrative heat alerts link to /app?narrative=<theme>: open the Narratives panel on it.
+    const narrative = params.get("narrative");
+    if (isNarrativeId(narrative)) {
+      setNarrativeFocus({ id: narrative, at: Date.now() });
+      if (!tab) setPane("hot");
+    }
+    params.delete("narrative");
+    if (!tab && !params.has("source") && !narrative) return;
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
@@ -436,6 +471,39 @@ export function Discover() {
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
   }, []);
+
+  // First-trade guide: tick steps off as the paper book, open coin and view change.
+  useEffect(() => {
+    if (!onboard || onboard.status !== "guide") return;
+    const next = advance(onboard, {
+      fills: book.fills,
+      lots: book.lots,
+      orderTokens: paperOrders.orders.filter((order) => order.status === "open" && order.side === "sell").map((order) => order.tokenId),
+      coinOpen: selected != null,
+      portfolioOpen: view === "paper",
+    });
+    if (next !== onboard) saveOnboard(next);
+  }, [onboard, book.fills, book.lots, paperOrders.orders, selected, view]);
+
+  // Light up what the current guide step points at (styles.css: html[data-tour]).
+  const guideStep = onboard?.status === "guide" ? currentStep(onboard) : null;
+  const guideFolded = onboard?.folded ?? false;
+  useEffect(() => {
+    const root = document.documentElement;
+    let target = "";
+    if (guideStep && !guideFolded && !welcomeOpen && !guidesOpen) {
+      if ((guideStep === "open" || guideStep === "buy") && !selected && view === "discover") target = "coins";
+      else if (guideStep === "buy" && selected) target = "ticket";
+      else if (guideStep === "portfolio" && !selected && view !== "paper") target = "portfolio";
+    }
+    if (target) root.dataset.tour = target;
+    else delete root.dataset.tour;
+    if (target === "ticket") {
+      const t = window.setTimeout(() => document.querySelector('[data-tour-target="ticket"]')?.scrollIntoView({ block: window.matchMedia("(max-width: 639px)").matches ? "start" : "nearest", behavior: "smooth" }), 350);
+      return () => window.clearTimeout(t);
+    }
+  }, [guideStep, guideFolded, welcomeOpen, guidesOpen, selected, view]);
+  useEffect(() => () => void delete document.documentElement.dataset.tour, []);
 
   // Phone Back closes the coin, the trader card, or the open view before it leaves the app.
   useBackClose(view !== "discover", () => setView("discover"));
@@ -585,7 +653,32 @@ export function Discover() {
     } catch {
       /* keep empty inbox */
     }
-    if (localStorage.getItem("mt-ig-support") !== "1" && sessionStorage.getItem("mt-ig-seen") !== "1") setIgOpen(true);
+    // First run: the welcome sheet (and $10,000 starter balance) comes first; the Instagram note waits for a later visit.
+    const savedOnboard = readOnboarding(localStorage.getItem(ONBOARDING_KEY));
+    const paperFills = readBook(localStorage.getItem("mt-paper")).fills.length;
+    const guideParam = new URLSearchParams(window.location.search).get("guide") === "1";
+    if (guideParam) {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("guide");
+      const rest = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    }
+    if (shouldWelcome(savedOnboard, paperFills)) {
+      setWelcomeOpen(true);
+    } else {
+      let next = savedOnboard;
+      if (!next) {
+        // An existing trader on this device: never show the welcome, keep the guides one tap away.
+        next = { ...freshState(Date.now()), status: "done" };
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+      }
+      if (guideParam && next.status !== "guide") {
+        next = { ...freshState(Date.now()), read: next.read, done: localStorage.getItem("mt-paper-on") === "0" ? [] : ["claim"] };
+        localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+      }
+      setOnboard(next);
+      if (localStorage.getItem("mt-ig-support") !== "1" && sessionStorage.getItem("mt-ig-seen") !== "1") setIgOpen(true);
+    }
     void reconnectTrusted().then((address) => {
       if (cancel || !address) return;
       setLinked(address);
@@ -1002,6 +1095,10 @@ export function Discover() {
         event.preventDefault();
         searchRef.current?.focus();
       }
+      if (event.key === "?" && !typing && !inDialog && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setGuidesOpen(true);
+      }
       if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
       }
@@ -1037,13 +1134,14 @@ export function Discover() {
   }, [query]);
 
   useEffect(() => {
-    if (!selected || selected.chain !== "solana") {
+    const key = selected ? safetyKey(selected) : null;
+    if (!key) {
       setRug(null);
       return;
     }
     let stop = false;
     setRugLoading(true);
-    requestRug(selected.address)
+    requestRug(key)
       .then((report) => {
         if (!stop) setRug(report);
       })
@@ -1057,13 +1155,23 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
+  // Solana, Base and BNB are always in the menu; any other chain shows only if a coin carries it.
   const chains = useMemo(() => {
-    const set = new Set(tokens.map((token) => token.chain));
+    const set = new Set<string>(DESK_CHAINS);
+    for (const token of tokens) set.add(token.chain);
     return ["all", ...set];
   }, [tokens]);
 
+  // Picking Base or BNB adds that chain's trending pools to what the main list already has.
+  const chainExtra = useChainCoins(chain);
+  const deskTokens = useMemo(() => {
+    if (!chainExtra.length) return tokens;
+    const have = new Set(tokens.map((token) => token.id));
+    return [...tokens, ...chainExtra.filter((token) => !have.has(token.id))];
+  }, [tokens, chainExtra]);
+
   const visible = useMemo(() => {
-    let rows = tokens.filter((token) => chain === "all" || token.chain === chain);
+    let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
     if (filter === "watch") rows = rows.filter((token) => watch.includes(token.id));
     if (filter === "bonding") rows = rows.filter((token) => token.dex === "pumpfun");
     if (filter === "graduated") rows = rows.filter((token) => token.dex !== "pumpfun" && token.marketCap > 15000);
@@ -1081,7 +1189,7 @@ export function Discover() {
     if (lo > 0) rows = rows.filter((token) => token.marketCap >= lo);
     if (hi > 0) rows = rows.filter((token) => token.marketCap <= hi);
     return rows;
-  }, [tokens, chain, filter, sort, watch, mcMin, mcMax]);
+  }, [deskTokens, chain, filter, sort, watch, mcMin, mcMax]);
 
   const movers = useMemo(
     () => [...tokens].sort((a, b) => Math.abs(b.change.h24) - Math.abs(a.change.h24)).slice(0, 6),
@@ -1315,7 +1423,7 @@ export function Discover() {
 
   function applyView(item: SavedView) {
     setFilter(item.filter);
-    setChain(item.chain);
+    pickChain(item.chain);
     setSort(item.sort);
     setWindowKey(item.windowKey);
   }
@@ -1489,7 +1597,7 @@ export function Discover() {
         toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Copy didn't go through: ${result.reason}`);
         return;
       }
-      noteLiveFill(token, trade.side, usd, result.signature);
+      noteLiveFill(token, trade.side, usd, result.signature, { feeTaken: result.feeTaken });
       await copyTrading.answer(trade.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
       // The rule's exits, watched by this desk like any wallet stop loss.
       if (trade.side === "buy" && rule && token.price > 0) {
@@ -1566,7 +1674,7 @@ export function Discover() {
         toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Snipe didn't go through: ${result.reason}`);
         return;
       }
-      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature);
+      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature, { feeTaken: result.feeTaken });
       await sniper.answer(buy.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
       // The sniper's exits, watched by this desk like any wallet stop loss.
       if (rule && token.price > 0) {
@@ -1763,9 +1871,9 @@ export function Discover() {
   }
 
   /** Portfolio chips: a take profit or stop loss on the whole paper bag, measured from the entry price. */
-  async function quickOrder(tokenId: string, kind: "tp" | "sl", move: number) {
+  async function quickOrder(tokenId: string, kind: "tp" | "sl", move: number, quiet = false): Promise<boolean> {
     const lot = bookRef.current.lots.find((item) => item.tokenId === tokenId);
-    if (!lot || !(lot.qty > 0)) return;
+    if (!lot || !(lot.qty > 0)) return false;
     const entry = lot.cost / lot.qty;
     const now = markPrice(tokenId);
     const trigger = entry * (kind === "tp" ? 1 + move / 100 : 1 - move / 100);
@@ -1780,11 +1888,126 @@ export function Discover() {
       stop: null,
       expiresDays: 30,
     });
-    if (!result.ok) toast(result.reason);
+    if (!result.ok) {
+      if (!quiet) toast(result.reason);
+      return false;
+    }
+    return true;
   }
 
   function tradeStops(tokenId: string, tp: number | null, sl: number | null) {
     persistBook(setStops(bookRef.current, tokenId, tp, sl));
+  }
+
+  /* ---------- Onboarding: welcome, starter balance, first-trade guide, guides ---------- */
+
+  function saveOnboard(next: OnboardingState) {
+    setOnboard(next);
+    try {
+      localStorage.setItem(ONBOARDING_KEY, JSON.stringify(next));
+    } catch {
+      /* the guide still runs for this visit */
+    }
+  }
+
+  /** Claim the $10,000 starter balance: paper on, and a fresh book if this device never traded. */
+  function claimStarter(state: OnboardingState): OnboardingState {
+    setPaperOn(true);
+    if (bookRef.current.fills.length === 0 && bookRef.current.lots.length === 0 && bookRef.current.cash !== START_CASH) {
+      persistBook({ ...bookRef.current, cash: START_CASH, equity: [] });
+    }
+    return markStep(state, "claim");
+  }
+
+  function startGuide() {
+    const base = freshState(Date.now());
+    const next = paperOn ? markStep({ ...base, read: onboard?.read ?? [] }, "claim") : { ...base, read: onboard?.read ?? [] };
+    saveOnboard(next);
+    setGuidesOpen(false);
+    setView("discover");
+  }
+
+  /**
+   * The guide's one-tap exit on its coin. Signed in, it's a server paper order (fills with the
+   * desk closed); if the server can't take it yet (the buy hasn't synced) or signed out, it's the
+   * device TP/SL, which fills while MemeTrack is open.
+   */
+  async function guideExit(kind: "tp" | "sl") {
+    if (!onboard) return;
+    const lot = guideLot(onboard, bookRef.current.fills, bookRef.current.lots);
+    if (!lot) return;
+    const move = kind === "sl" ? 25 : 100;
+    if (me && (await quickOrder(lot.tokenId, kind, move, true))) return;
+    const fresh = bookRef.current.lots.find((item) => item.tokenId === lot.tokenId);
+    if (!fresh) return;
+    tradeStops(lot.tokenId, kind === "tp" ? move : fresh.tpPct, kind === "sl" ? move : fresh.slPct);
+    toast(kind === "sl" ? `Stop loss set on ${lot.symbol} at -25%` : `Take profit set on ${lot.symbol} at 2x`, {
+      description: me ? "Saved on this device for now. It fills while MemeTrack is open." : "Fills while MemeTrack is open. Sign in to have exits fill with it closed.",
+    });
+  }
+
+  function openStarterCoin() {
+    const pick = pickStarterCoin(tokens);
+    if (!pick) {
+      toast("Coins are still loading. Try again in a moment.");
+      return;
+    }
+    setView("discover");
+    setPane("tokens");
+    setSelected(pick);
+  }
+
+  function guideAction(kind: GuideAction) {
+    setGuidesOpen(false);
+    const settingsTab = (tab: string) => {
+      try {
+        localStorage.setItem("mt-settings-tab", tab);
+      } catch {
+        /* opens on the last tab */
+      }
+      setSelected(null);
+      setView("settings");
+    };
+    switch (kind) {
+      case "tour":
+        if (onboard?.status === "guide" && currentStep(onboard)) saveOnboard({ ...onboard, folded: false });
+        else startGuide();
+        return;
+      case "coin":
+        openStarterCoin();
+        return;
+      case "portfolio":
+        setSelected(null);
+        setView("paper");
+        return;
+      case "launches":
+        setSelected(null);
+        setView("discover");
+        setPane("tokens");
+        setFilter("launches");
+        return;
+      case "traders":
+        setSelected(null);
+        setView("discover");
+        setPane("traders");
+        return;
+      case "contest":
+      case "copy":
+      case "wallets":
+      case "chain":
+        setSelected(null);
+        setView(kind);
+        return;
+      case "settings-trading":
+        settingsTab("trading");
+        return;
+      case "settings-wallets":
+        settingsTab("wallets");
+        return;
+      case "settings-alerts":
+        settingsTab("alerts");
+        return;
+    }
   }
 
   function tradeAlert(token: Token, target: number) {
@@ -1867,9 +2090,17 @@ export function Discover() {
     });
   }
 
-  function noteLiveFill(token: Token, side: "buy" | "sell", usd: number, signature: string) {
+  function noteLiveFill(
+    token: Token,
+    side: "buy" | "sell",
+    usd: number,
+    signature: string,
+    fees?: { feeTaken: boolean; networkFeeSol?: number; solUsd?: number },
+  ) {
     if (!walletAddr) return;
-    recordLiveFill({ time: Date.now(), wallet: walletAddr, tokenId: token.id, symbol: token.symbol, side, price: token.price, usd, signature });
+    const platformFeeUsd = fees ? (fees.feeTaken ? (usd * PLATFORM_FEE_BPS) / 10_000 : 0) : undefined;
+    const networkFeeUsd = fees?.networkFeeSol && fees.solUsd ? fees.networkFeeSol * fees.solUsd : undefined;
+    recordLiveFill({ time: Date.now(), wallet: walletAddr, tokenId: token.id, symbol: token.symbol, side, price: token.price, usd, signature, platformFeeUsd, networkFeeUsd });
   }
 
   function takeLive(fresh: Token) {
@@ -2008,7 +2239,7 @@ export function Discover() {
       } else if (sent.quote) {
         got = spec.side === "buy" ? `About ${compactAmount(sent.quote.out)} ${spec.token.symbol}.` : `About ${sent.quote.out.toFixed(4)} SOL.`;
       }
-      noteLiveFill(spec.token, spec.side, usd, sent.signature);
+      noteLiveFill(spec.token, spec.side, usd, sent.signature, { feeTaken: sent.feeTaken, networkFeeSol: fill?.networkFee, solUsd });
       patch({ stage: "done", got, endedAt: Date.now() });
       toast.success(`${verb} confirmed`, { id: toastId, description: got || shortAddr(sent.signature), action: solscan(sent.signature) });
       return;
@@ -2025,7 +2256,7 @@ export function Discover() {
       return;
     }
     // Still unknown: keep the fill on the chart in case it landed; the chain history fixes it later.
-    noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature);
+    noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature, { feeTaken: sent.feeTaken });
     patch({ stage: "unknown", failedAt: "confirm", endedAt: Date.now() });
     toast(`${verb} not confirmed yet`, { id: toastId, description: "It may still land. Check Solscan before trying again.", action: solscan(sent.signature) });
   }
@@ -2046,6 +2277,12 @@ export function Discover() {
       return;
     }
     if (!(solAmount > 0)) return;
+    if (token.chain !== "solana") {
+      // SOL can't buy a Base or BNB coin. Open the coin, where the ticket swaps with an EVM wallet.
+      toast(`${token.symbol} is on ${chainLabel(token.chain)}`, { description: "Open the coin to buy it with an EVM wallet, or use Paper." });
+      setSelected(token);
+      return;
+    }
     const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
     const addr = walletAddr;
     await runSwap({
@@ -2317,13 +2554,13 @@ export function Discover() {
               <div id="coin-more-filters" className={cn("items-center gap-1.5 max-sm:basis-full sm:contents", moreFilters ? "flex" : "hidden sm:contents")}>
               <select
                 value={chain}
-                onChange={(event) => setChain(event.target.value)}
+                onChange={(event) => pickChain(event.target.value)}
                 aria-label="Chain"
-                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs capitalize text-fg outline-none hover:border-faint"
+                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
               >
                 {chains.map((item) => (
                   <option key={item} value={item}>
-                    {item === "all" ? "All chains" : item}
+                    {item === "all" ? "All chains" : chainLabel(item)}
                   </option>
                 ))}
               </select>
@@ -2380,7 +2617,7 @@ export function Discover() {
               <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
             </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div data-tour-target="coins" className="min-h-0 flex-1 overflow-y-auto">
               {filter === "perps" ? (
                 perps.length === 0 ? (
                   <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
@@ -2462,9 +2699,10 @@ export function Discover() {
                             ) : null}
                             <SafetyBadge token={token} />
                           </span>
-                          <span className="block truncate text-xs text-faint">
-                            {token.name} · {token.chain}
-                            {filter === "new" && token.created ? ` · ${ago(token.created)}` : ""}
+                          <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
+                            <ChainChip chain={token.chain} />
+                            <span className="truncate">{token.name}</span>
+                            {filter === "new" && token.created ? <span className="shrink-0">· {ago(token.created)}</span> : null}
                           </span>
                         </span>
                       </span>
@@ -2550,6 +2788,15 @@ export function Discover() {
         return (
           <NarrativesPanel
             tokens={tokens}
+            focus={narrativeFocus}
+            onAlerts={() => {
+              try {
+                localStorage.setItem("mt-settings-tab", "alerts");
+              } catch {
+                // Storage blocked: Settings opens on its first tab.
+              }
+              setView("settings");
+            }}
             onPick={(token) => {
               setSelected(token);
               setPane("tokens");
@@ -2635,6 +2882,7 @@ export function Discover() {
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
             aria-pressed={view === "paper"}
             aria-keyshortcuts="P"
+            data-tour-target="portfolio"
             className={cn(
               "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
               view === "paper" ? "bg-hot text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
@@ -2716,6 +2964,17 @@ export function Discover() {
               <span className="hidden md:inline">Admin</span>
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-label="Guides"
+            aria-keyshortcuts="?"
+            aria-haspopup="dialog"
+            title="Guides (?)"
+            onClick={() => setGuidesOpen(true)}
+            className="tap hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg sm:grid"
+          >
+            <CircleHelp aria-hidden className="size-4" />
+          </button>
           <button
             type="button"
             aria-label={(() => {
@@ -2850,6 +3109,8 @@ export function Discover() {
           deskLayout={deskLayout}
           onLegal={setLegal}
           onSignOut={() => void signOut()}
+          onStartGuide={startGuide}
+          onGuides={() => setGuidesOpen(true)}
         />
       ) : view === "copy" ? (
         <CopyDesk
@@ -2897,6 +3158,11 @@ export function Discover() {
           liveFills={liveFills}
           walletHistory={walletHistory}
           walletNames={wallets}
+          onOpenCoin={(coin) => openWalletCoin(coin)}
+          onOpenWallet={(address) => {
+            setWalletOpen(address);
+            setView("wallets");
+          }}
           onClose={() => setView("discover")}
           onSell={tradeSell}
           onStops={tradeStops}
@@ -2980,6 +3246,9 @@ export function Discover() {
           <Link to="/status" className="text-faint hover:text-fg">
             Status
           </Link>
+          <Link to="/developers" className="text-faint hover:text-fg">
+            API
+          </Link>
           <a className="text-faint hover:text-fg" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
             Instagram
           </a>
@@ -3001,7 +3270,71 @@ export function Discover() {
           setPane(tab);
         }}
       />
-      <InstallBanner />
+      <InstallBanner suppress={welcomeOpen || (onboard?.status === "guide" && !onboard.celebrated)} />
+      <WelcomeSheet
+        open={welcomeOpen}
+        startCash={START_CASH}
+        onStart={() => {
+          setWelcomeOpen(false);
+          saveOnboard(claimStarter(freshState(Date.now())));
+        }}
+        onSkip={() => {
+          setWelcomeOpen(false);
+          saveOnboard({ ...claimStarter(freshState(Date.now())), status: "skipped" });
+          toast("You have $10,000 on paper", { description: "Open Guides with the ? button any time." });
+        }}
+      />
+      {onboard && onboard.status === "guide" && !welcomeOpen ? (() => {
+        const lot = guideLot(onboard, book.fills, book.lots);
+        const lotPx = lot ? markPrice(lot.tokenId) : 0;
+        const lotValue = lot ? lot.qty * (lotPx || lot.cost / Math.max(lot.qty, 1e-12)) : 0;
+        const sell = [...book.fills].filter((fill) => fill.side === "sell" && fill.time >= onboard.startedAt).sort((a, b) => b.time - a.time)[0];
+        return (
+          <FirstTradeGuide
+            state={onboard}
+            coinOpen={selected != null}
+            cash={book.cash}
+            lot={lot ? { symbol: lot.symbol, qty: lot.qty, value: lotValue, pnl: lotValue - lot.cost, tpPct: lot.tpPct, slPct: lot.slPct } : null}
+            lastSell={sell ? { symbol: sell.symbol, pnl: sell.pnl } : null}
+            protect={{
+              sl: "Stop loss -25%",
+              tp: "Take profit 2x",
+              onSl: () => void guideExit("sl"),
+              onTp: () => void guideExit("tp"),
+            }}
+            onClaim={() => saveOnboard(claimStarter(onboard))}
+            onPickCoin={openStarterCoin}
+            onPortfolio={() => {
+              setSelected(null);
+              setView("paper");
+            }}
+            onSell={(fraction) => {
+              if (lot) tradeSell(lot.tokenId, fraction);
+            }}
+            onFold={(folded) => saveOnboard({ ...onboard, folded })}
+            onHide={() => {
+              saveOnboard({ ...onboard, status: "skipped" });
+              toast("Guide closed", { description: "Restart it from Guides (?) or Settings > Trading." });
+            }}
+            onFinish={() => saveOnboard({ ...onboard, status: "done", celebrated: true })}
+            onGuides={() => {
+              saveOnboard({ ...onboard, status: "done", celebrated: true });
+              setGuidesOpen(true);
+            }}
+          />
+        );
+      })() : null}
+      <GuidesSheet
+        open={guidesOpen}
+        read={onboard?.read ?? []}
+        guideActive={onboard?.status === "guide" && currentStep(onboard) != null}
+        onClose={() => setGuidesOpen(false)}
+        onRead={(id) => {
+          const base = onboard ?? { ...freshState(Date.now()), status: "done" as const };
+          saveOnboard(markRead(base, id));
+        }}
+        onAction={guideAction}
+      />
       <QuickBuy
         open={quickBuyOpen}
         tokens={tokens}
@@ -3122,6 +3455,7 @@ export function Discover() {
           onQuick={setQuick}
           quickSizes={quickUsd}
           seedSol={seedSol}
+          preferPaper={guideStep === "open" || guideStep === "buy"}
           orders={chartOrderLines(selected)}
           orderTicket={{
             signedIn: me != null,
@@ -3483,7 +3817,10 @@ function SearchBox({
               <Mark token={token} className="size-7" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{token.symbol}</span>
-                <span className="block truncate text-xs text-faint">{token.chain}</span>
+                <span className="flex items-center gap-1 text-xs text-faint">
+                  <ChainChip chain={token.chain} />
+                  <span className="truncate">{token.name}</span>
+                </span>
               </span>
               <SafetyBadge token={token} />
               <span className={cn("text-xs", token.change.h24 >= 0 ? "text-up" : "text-down")}>{pct(token.change.h24)}</span>

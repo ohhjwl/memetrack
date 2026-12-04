@@ -28,6 +28,11 @@ export type SnipeRule = {
   minScore: number;
   /** Wait for the launch check (bundles, snipers, deployer history) and skip flagged coins. */
   deepCheck: boolean;
+  /** Wait for the live rug watch and skip coins whose dev is selling or moving coins, or whose
+   * bundle or snipers are dumping. */
+  liveWatch: boolean;
+  /** Skip when the dev, bundle and snipers together still hold more than this % of supply. 0 = off. */
+  maxInsiderPct: number;
   minLiquidity: number;
   minMcap: number;
   maxMcap: number;
@@ -90,6 +95,10 @@ export type SnipeSafety = {
   flags: string[];
   /** The launch check (bundles / snipers / deployer) has finished for this coin. */
   deepDone: boolean;
+  /** The live rug watch has read this coin (holdings now, dev moves). */
+  liveDone?: boolean;
+  /** Dev + bundle + snipers, share of supply held now (from the live watch). */
+  insiderPct?: number | null;
 };
 
 export const MAX_SNIPE_RULES = 5;
@@ -109,6 +118,9 @@ export const HOURLY_STEPS = [1, 3, 5, 10, 20] as const;
 export const ALWAYS_BLOCK = ["Rugged", "Freeze on", "Mint on"] as const;
 /** Flags from the launch check that stop a deep-checked snipe. */
 export const DEEP_BLOCK = ["Bundled launch", "Sniper-heavy", "Dev rugged before", "Dev's past coins died"] as const;
+/** Flags from the live rug watch that stop a snipe with the live watch on. */
+export const LIVE_BLOCK = ["Liquidity drained", "Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping", "Dev-funded wallets", "Linked wallets"] as const;
+export const INSIDER_STEPS = [0, 10, 20, 30, 50] as const;
 
 function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) {
   const n = typeof value === "number" ? value : Number(value);
@@ -132,6 +144,8 @@ export function defaultSnipeRule(mode: SnipeMode): Omit<SnipeRule, "id" | "creat
     maxOpen: 5,
     minScore: 60,
     deepCheck: true,
+    liveWatch: true,
+    maxInsiderPct: 30,
     minLiquidity: 5_000,
     minMcap: 0,
     maxMcap: 0,
@@ -181,6 +195,8 @@ export function cleanSnipeRule(input: unknown): { ok: true; rule: SnipeRuleInput
       maxOpen: Math.round(num(row.maxOpen, 0, 50)),
       minScore: Math.round(num(row.minScore, 0, 95)),
       deepCheck: row.deepCheck !== false,
+      liveWatch: row.liveWatch !== false,
+      maxInsiderPct: step(INSIDER_STEPS, row.maxInsiderPct, 0),
       minLiquidity: num(row.minLiquidity, 0, 1e9),
       minMcap,
       maxMcap,
@@ -218,12 +234,28 @@ export function screenLaunch(rule: SnipeRule, row: SnipeLaunch, now: number): { 
  * Safety verdict. "wait" means a report isn't in yet: the coin stays a
  * candidate for the next run (while it is still young enough).
  */
-export function judgeSafety(rule: Pick<SnipeRule, "minScore" | "deepCheck">, safety: SnipeSafety | null): "wait" | { ok: true } | { ok: false; reason: string } {
+/** Whether a rule needs the live rug watch read before it can decide. */
+export function needsLive(rule: Pick<SnipeRule, "liveWatch" | "maxInsiderPct">) {
+  return rule.liveWatch === true || (rule.maxInsiderPct ?? 0) > 0;
+}
+
+export function judgeSafety(
+  rule: Pick<SnipeRule, "minScore" | "deepCheck"> & Partial<Pick<SnipeRule, "liveWatch" | "maxInsiderPct">>,
+  safety: SnipeSafety | null,
+): "wait" | { ok: true } | { ok: false; reason: string } {
   if (!safety || safety.score == null) return "wait";
   if (rule.deepCheck && !safety.deepDone) return "wait";
-  const blocked: readonly string[] = rule.deepCheck ? [...ALWAYS_BLOCK, ...DEEP_BLOCK] : ALWAYS_BLOCK;
+  const live = needsLive({ liveWatch: rule.liveWatch ?? false, maxInsiderPct: rule.maxInsiderPct ?? 0 });
+  if (live && !safety.liveDone) return "wait";
+  const blocked: string[] = [...ALWAYS_BLOCK];
+  if (rule.deepCheck) blocked.push(...DEEP_BLOCK);
+  if (rule.liveWatch) blocked.push(...LIVE_BLOCK);
   const hit = safety.flags.find((flag) => blocked.includes(flag));
   if (hit) return { ok: false, reason: `flagged: ${hit.toLowerCase()}` };
+  const cap = rule.maxInsiderPct ?? 0;
+  if (cap > 0 && safety.insiderPct != null && safety.insiderPct > cap) {
+    return { ok: false, reason: `insiders hold ${Math.round(safety.insiderPct)}%, over ${cap}%` };
+  }
   if (safety.score < rule.minScore) return { ok: false, reason: `safety ${Math.round(safety.score)} under ${rule.minScore}` };
   return { ok: true };
 }
@@ -305,6 +337,8 @@ export function ruleName(rule: Pick<SnipeRule, "label" | "mode">, index = 0) {
 export function ruleSummary(rule: SnipeRule) {
   const bits = [`${unitText(rule.mode, rule.amount)} a buy`, `${unitText(rule.mode, rule.dailyCap)}/day`, rule.minScore > 0 ? `safety ${rule.minScore}+` : "any safety"];
   if (rule.deepCheck) bits.push("launch check");
+  if (rule.liveWatch) bits.push("rug watch");
+  if (rule.maxInsiderPct > 0) bits.push(`insiders ≤${rule.maxInsiderPct}%`);
   bits.push(`under ${rule.maxAgeMin}m`);
   if (rule.minLiquidity > 0) bits.push(`liq $${usdShort(rule.minLiquidity)}+`);
   if (rule.venue !== "all") bits.push(rule.venue === "pump" ? "pump.fun only" : "no pump.fun");

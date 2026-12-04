@@ -13,6 +13,10 @@ export type LiveFill = {
   price: number;
   usd: number;
   signature: string;
+  /** MemeTrack platform fee on this swap, in dollars (0 when Jupiter didn't take one). */
+  platformFeeUsd?: number;
+  /** Solana network + priority fee the wallet paid, in dollars, when the confirmed tx was read. */
+  networkFeeUsd?: number;
 };
 
 const KEY = "mt-live-fills";

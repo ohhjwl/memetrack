@@ -24,6 +24,9 @@ import { ChartStudio, type PlotApi } from "@/components/chart-draw";
 import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
+import { ChainChip } from "@/components/chain-chip";
+import { explorerName, explorerToken } from "@/lib/chains";
+import { hasSafety } from "@/lib/safety";
 
 /** A fill you made on this coin, drawn as a marker on its candle. */
 export type ChartTrade = {
@@ -105,6 +108,7 @@ export function CoinChart({
   onQuick,
   quickSizes,
   seedSol,
+  preferPaper,
   orderTicket,
   ordersPanel,
 }: {
@@ -147,6 +151,8 @@ export function CoinChart({
   onQuick?: (on: boolean) => void;
   quickSizes?: number[];
   seedSol?: number | null;
+  /** First-trade guide: the ticket opens on Paper. */
+  preferPaper?: boolean;
   orderTicket?: {
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -187,7 +193,8 @@ export function CoinChart({
   tokenRef.current = token;
   onLiveRef.current = onLive;
   const run = useServerFn(loadCandles);
-  const label = venueLabel(venue);
+  // Axiom, Pump and Fomo are Solana venues; other chains open the coin on DexScreener.
+  const label = token.chain === "solana" ? venueLabel(venue) : "DexScreener";
   const href = buyUrl(venue, token);
   const [liqFloor, setLiqFloor] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
@@ -586,7 +593,16 @@ export function CoinChart({
             {token.symbol} <span className="ml-0.5 text-sm font-normal text-faint">{token.name}</span>
           </h2>
           <div className="flex items-center gap-1.5 text-xs text-faint">
-            {token.chain} · {shortAddr(token.address)}
+            <ChainChip chain={token.chain} />
+            <a
+              href={explorerToken(token.chain, token.address)}
+              target="_blank"
+              rel="noreferrer"
+              title={`Open on ${explorerName(token.chain)}`}
+              className="font-mono underline-offset-2 hover:text-fg hover:underline"
+            >
+              {shortAddr(token.address)}
+            </a>
             <SafetyBadge token={token} deep />
           </div>
         </div>
@@ -741,6 +757,7 @@ export function CoinChart({
             onQuick={onQuick}
             quickSizes={quickSizes}
             seedSol={seedSol}
+            preferPaper={preferPaper}
             orders={orderTicket}
           />
           {ordersPanel}
@@ -751,7 +768,7 @@ export function CoinChart({
             <Cell label="Liq" value={money(token.liquidity)} />
             <Cell
               label="Rug"
-              value={token.chain === "solana" ? (rugLoading ? "…" : (rug?.label ?? "—")) : "n/a"}
+              value={hasSafety(token.chain) ? (rugLoading ? "…" : (rug?.label ?? "—")) : "n/a"}
               tone={rug?.label === "Good" ? "up" : rug?.label === "Bad" || rug?.label === "Risky" ? "down" : undefined}
             />
             <Cell label="Holders" value={rug?.totalHolders != null ? rug.totalHolders.toLocaleString() : "—"} />
@@ -764,7 +781,15 @@ export function CoinChart({
             <Cell label="5m buys" value={String(token.buys5 || 0)} tone="up" />
             <Cell label="5m sells" value={String(token.sells5 || 0)} tone="down" />
             <Cell label="Mint" value={rug?.mintOn == null ? "—" : rug.mintOn ? "On" : "Off"} tone={rug?.mintOn ? "down" : "up"} />
-            <Cell label="Freeze" value={rug?.freezeOn == null ? "—" : rug.freezeOn ? "On" : "Off"} tone={rug?.freezeOn ? "down" : "up"} />
+            {rug?.tax ? (
+              <Cell
+                label="Tax B/S"
+                value={`${rug.tax.buy == null ? "?" : rug.tax.buy.toFixed(rug.tax.buy >= 10 || rug.tax.buy === 0 ? 0 : 1)}/${rug.tax.sell == null ? "?" : rug.tax.sell.toFixed(rug.tax.sell >= 10 || rug.tax.sell === 0 ? 0 : 1)}%`}
+                tone={rug.honeypot || (rug.tax.sell ?? 0) >= 10 || (rug.tax.buy ?? 0) >= 10 ? "down" : "up"}
+              />
+            ) : (
+              <Cell label="Freeze" value={rug?.freezeOn == null ? "—" : rug.freezeOn ? "On" : "Off"} tone={rug?.freezeOn ? "down" : "up"} />
+            )}
             <Cell label="LP" value={rug?.locked == null ? "—" : rug.locked >= 90 ? "Locked" : `${rug.locked.toFixed(0)}%`} />
             <Cell label="Vol" value={money(token.volume)} />
             <Cell label="5m" value={pct(token.change.m5)} tone={token.change.m5 >= 0 ? "up" : "down"} />

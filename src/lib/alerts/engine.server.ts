@@ -9,6 +9,7 @@
  *   - grad   : a pump.fun coin is close to finishing its bonding curve
  *   - launch : a brand-new pool that passes the user's safety / liquidity / venue rule
  *   - wallet : a followed wallet bought something (wallets.server.ts)
+ *   - narr   : a theme (Dogs, AI, Politics…) heated up past the user's heat
  * Every send is recorded in alert_log first, so overlapping runs never send
  * the same alert twice.
  */
@@ -16,6 +17,15 @@ import webpush from "web-push";
 import { getSql } from "@/lib/db";
 import { sharedTrending } from "@/lib/trending";
 import { cleanLaunchAlertRule, launchAlertCandidate, launchAlertText, pickLaunchAlerts, type Launch, type LaunchAlertRule } from "@/lib/launches-core";
+import {
+  cleanNarrativeAlertRule,
+  heatState,
+  NARRATIVE_COOLDOWN_MS,
+  narrativeAlertText,
+  narrativePath,
+  pickNarrativeAlerts,
+  readHeatState,
+} from "@/lib/narrative-alerts-core";
 import { GRAD_MC_SOL, WINDOW_MS, type MoveWindow, isMoveWindow } from "./shared";
 import { BOT_HELP, isGoneChatError, parseBotCommand } from "./telegram-core";
 import { upstreamFetch } from "@/lib/upstream";
@@ -57,6 +67,11 @@ type PrefRow = {
   launch_min_liq?: string | number;
   launch_venue?: string;
   launch_cap?: string | number;
+  narr_on?: boolean;
+  narr_heat?: string | number;
+  narr_window?: string;
+  narr_themes?: unknown;
+  rug_on?: boolean | null;
 };
 
 type TargetRow = {
@@ -69,7 +84,8 @@ type TargetRow = {
   above: boolean;
 };
 
-export type Message = { title: string; body: string; tokenId?: string };
+/** `path` (a desk path such as /app?narrative=dogs) wins over the coin link when set. */
+export type Message = { title: string; body: string; tokenId?: string; path?: string };
 
 const num = (value: unknown) => {
   const n = typeof value === "number" ? value : Number(value);
@@ -221,12 +237,12 @@ export async function deliver(
 ): Promise<number> {
   const sql = await getSql();
   let sent = 0;
-  const url = coinLink(message.tokenId);
+  const url = message.path ? `${siteUrl()}${message.path}` : coinLink(message.tokenId);
   if (pref.push_on && ensureVapid()) {
     const subs = await sql<{ endpoint: string; p256dh: string; auth: string }>`
       select endpoint, p256dh, auth from push_subs where user_id = ${userId}
     `;
-    const payload = JSON.stringify({ title: message.title, body: message.body, url, tag: message.tokenId });
+    const payload = JSON.stringify({ title: message.title, body: message.body, url, tag: message.tokenId ?? message.path });
     await Promise.all(
       subs.map(async (sub) => {
         try {
@@ -336,7 +352,7 @@ export async function syncTelegramLinks(): Promise<void> {
 
 // ---------------------------------------------------------------- the run
 
-export type RunReport = { users: number; coins: number; sent: number; wallets?: number; launches?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
+export type RunReport = { users: number; coins: number; sent: number; wallets?: number; launches?: number; narratives?: number; rugs?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
 
 /** Fill paper orders whose trigger crossed, and tell their owners (push / Telegram, if on). */
 async function runOrders(): Promise<RunReport["orders"]> {
@@ -381,7 +397,8 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
 
   const prefs = await sql<PrefRow>`
     select p.user_id, p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct,
-      p.move_window, p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap
+      p.move_window, p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap,
+      p.narr_on, p.narr_heat, p.narr_window, p.narr_themes, p.rug_on
     from alert_prefs p left join watchlists w on w.user_id = p.user_id
     where p.push_on = true or (p.tg_on = true and p.tg_chat_id is not null)
   `;
@@ -504,11 +521,36 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
     console.error("[alerts] launch alerts failed", err);
   }
 
-  // Keep the log small: move keys only matter for one window, the rest for a month.
-  await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
-  await sql`delete from alert_log where key like 'move:%' and sent_at < now() - interval '2 days'`;
+  // Themes that just heated up.
+  let narratives = 0;
+  try {
+    narratives = await runNarrativeAlerts(prefs, send, now);
+  } catch (err) {
+    console.error("[alerts] narrative alerts failed", err);
+  }
 
-  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches };
+  // Rug warnings: dev sells, drained liquidity and bundle dumps on coins people star or hold.
+  let rugs = 0;
+  try {
+    const { runRugAlerts } = await import("./rugs.server");
+    const report = await runRugAlerts(
+      prefs,
+      (userId, key, message) => {
+        const pref = byUser.get(userId);
+        return pref ? send(pref, key, message) : Promise.resolve(false);
+      },
+      now,
+    );
+    rugs = report.sent;
+  } catch (err) {
+    console.error("[alerts] rug alerts failed", err);
+  }
+
+  // Keep the log small: move and narrative keys only matter for a cooldown, the rest for a month.
+  await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
+  await sql`delete from alert_log where (key like 'move:%' or key like 'narr:%') and sent_at < now() - interval '2 days'`;
+
+  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches, narratives, rugs };
 }
 
 // ---------------------------------------------------------------- launches
@@ -592,6 +634,72 @@ async function runLaunchAlerts(
     for (const row of picks) {
       const text = launchAlertText(row, scores.get(row.address) ?? null, now);
       if (await send(pref, `launch:${row.address}`, { ...text, tokenId: row.id })) sent += 1;
+    }
+  }
+  return sent;
+}
+
+// ---------------------------------------------------------------- narratives
+
+/**
+ * Compare each theme's heat now with the last run's (kept in alert_state 'narr_heat') and
+ * tell users whose heat it just crossed. The scan is the Narratives panel's shared one
+ * (3 min cache), so it adds no DexScreener calls while the desk is open somewhere.
+ * The snapshot is only written when someone has the alert on; a stale one compares nothing.
+ */
+async function runNarrativeAlerts(
+  prefs: PrefRow[],
+  send: (pref: PrefRow, key: string, message: Message) => Promise<boolean>,
+  now: number,
+): Promise<number> {
+  const wanting = prefs
+    .filter((pref) => pref.narr_on)
+    .map((pref) => ({
+      pref,
+      rule: cleanNarrativeAlertRule({ on: pref.narr_on, heat: pref.narr_heat, window: pref.narr_window, themes: pref.narr_themes }),
+    }));
+  if (wanting.length === 0) return 0;
+
+  const [{ sharedScan }, { narrativeStats }] = await Promise.all([import("@/lib/narratives"), import("@/lib/narratives-core")]);
+  const scan = await sharedScan();
+  const stats = { h1: narrativeStats(scan.coins, "h1", now), h24: narrativeStats(scan.coins, "h24", now) };
+  if (stats.h1.length === 0) return 0;
+
+  const sql = await getSql();
+  const stored = await sql<{ value: string }>`select value from alert_state where key = 'narr_heat'`;
+  const prev = readHeatState(stored[0]?.value, now);
+  // The scan is cached for minutes: only a newer scan moves the snapshot and can alert.
+  if (prev && scan.at <= prev.at) return 0;
+  await sql`
+    insert into alert_state (key, value) values ('narr_heat', ${JSON.stringify(heatState(scan.at, stats))})
+    on conflict (key) do update set value = excluded.value
+  `;
+  if (!prev) return 0;
+
+  const longest = Math.max(...Object.values(NARRATIVE_COOLDOWN_MS));
+  const recentRows = await sql<{ user_id: string; key: string; sent_at: unknown }>`
+    select user_id, key, sent_at from alert_log
+    where key like 'narr:%' and sent_at > ${new Date(now - longest).toISOString()}
+      and user_id = any(${wanting.map(({ pref }) => pref.user_id)})
+  `;
+  const recentByUser = new Map<string, Set<string>>();
+  for (const row of recentRows) {
+    // narr:<theme>:<window>:<scan time>
+    const [, theme, window] = row.key.split(":");
+    const sentAt = row.sent_at instanceof Date ? row.sent_at.getTime() : Date.parse(String(row.sent_at));
+    if (!theme || !(now - sentAt < NARRATIVE_COOLDOWN_MS[window === "h24" ? "h24" : "h1"])) continue;
+    const set = recentByUser.get(row.user_id) ?? new Set<string>();
+    set.add(`${theme}:${window}`);
+    recentByUser.set(row.user_id, set);
+  }
+
+  let sent = 0;
+  for (const { pref, rule } of wanting) {
+    const picks = pickNarrativeAlerts(stats[rule.window], prev, rule, recentByUser.get(pref.user_id));
+    for (const stat of picks) {
+      const text = narrativeAlertText(stat, rule.window, prev[rule.window][stat.id]);
+      // The scan time in the key: one alert per cross, even when two runs overlap.
+      if (await send(pref, `narr:${stat.id}:${rule.window}:${scan.at}`, { ...text, path: narrativePath(stat.id) })) sent += 1;
     }
   }
   return sent;

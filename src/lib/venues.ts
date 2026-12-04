@@ -17,6 +17,8 @@ export function isVenueId(value: string): value is VenueId {
 }
 
 export function buyUrl(venue: VenueId, token: Pick<Token, "chain" | "address" | "url">) {
+  // Axiom, Pump and Fomo are Solana venues: Base and BNB coins open on DexScreener.
+  if (token.chain !== "solana") return token.url;
   const mint = encodeURIComponent(token.address);
   if (venue === "axiom") {
     return token.chain === "solana" ? `https://axiom.trade/t/${mint}` : token.url;
