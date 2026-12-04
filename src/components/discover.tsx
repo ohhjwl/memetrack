@@ -36,6 +36,7 @@ import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
 import { NarrativesPanel } from "@/components/narratives-panel";
+import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
 import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
@@ -301,6 +302,7 @@ export function Discover() {
   const legalRef = useRef<HTMLDivElement>(null);
   useModal(legalRef, legal !== null, () => setLegal(null));
   const [pane, setPane] = useState<MobilePane>("tokens");
+  const [narrativeFocus, setNarrativeFocus] = useState<{ id: string; at: number } | null>(null);
   const [watch, setWatch] = useState<string[]>([]);
   const [followed, setFollowed] = useState<string[]>([]);
   const [followOnly, setFollowOnly] = useState(false);
@@ -427,7 +429,14 @@ export function Discover() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
-    if (!tab && !params.has("source")) return;
+    // Narrative heat alerts link to /app?narrative=<theme>: open the Narratives panel on it.
+    const narrative = params.get("narrative");
+    if (isNarrativeId(narrative)) {
+      setNarrativeFocus({ id: narrative, at: Date.now() });
+      if (!tab) setPane("hot");
+    }
+    params.delete("narrative");
+    if (!tab && !params.has("source") && !narrative) return;
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
@@ -2550,6 +2559,15 @@ export function Discover() {
         return (
           <NarrativesPanel
             tokens={tokens}
+            focus={narrativeFocus}
+            onAlerts={() => {
+              try {
+                localStorage.setItem("mt-settings-tab", "alerts");
+              } catch {
+                // Storage blocked: Settings opens on its first tab.
+              }
+              setView("settings");
+            }}
             onPick={(token) => {
               setSelected(token);
               setPane("tokens");
