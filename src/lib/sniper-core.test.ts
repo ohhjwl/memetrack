@@ -4,6 +4,7 @@ import {
   cleanSnipeRule,
   defaultSnipeRule,
   judgeSafety,
+  needsLive,
   planSnipe,
   ruleSummary,
   screenLaunch,
@@ -17,7 +18,7 @@ import {
 const NOW = Date.UTC(2026, 11, 3, 18, 0, 0);
 
 function rule(patch: Partial<SnipeRule> = {}): SnipeRule {
-  return { ...defaultSnipeRule("paper"), id: "r1", createdAt: 0, ...patch };
+  return { ...defaultSnipeRule("paper"), liveWatch: false, maxInsiderPct: 0, id: "r1", createdAt: 0, ...patch };
 }
 
 function launch(patch: Partial<SnipeLaunch> = {}): SnipeLaunch {
@@ -92,6 +93,22 @@ test("safety blocks low scores and bad flags", () => {
   assert.deepEqual(judgeSafety(rule({ deepCheck: false }), { score: 90, flags: ["Bundled launch"], deepDone: false }), { ok: true });
   const frozen = judgeSafety(rule({ deepCheck: false, minScore: 0 }), { score: 30, flags: ["Freeze on"], deepDone: false });
   assert.ok(frozen !== "wait" && !frozen.ok);
+});
+
+test("live rug watch waits for a read, then blocks dev sells, dumps and heavy insiders", () => {
+  const r = rule({ minScore: 0, deepCheck: false, liveWatch: true, maxInsiderPct: 30 });
+  assert.equal(judgeSafety(r, { score: 80, flags: [], deepDone: false }), "wait");
+  assert.deepEqual(judgeSafety(r, { score: 80, flags: [], deepDone: false, liveDone: true, insiderPct: 12 }), { ok: true });
+  const selling = judgeSafety(r, { score: 80, flags: ["Dev selling"], deepDone: false, liveDone: true, insiderPct: 5 });
+  assert.ok(selling !== "wait" && !selling.ok && /dev selling/.test(selling.reason));
+  const dumping = judgeSafety(r, { score: 80, flags: ["Bundle dumping"], deepDone: false, liveDone: true, insiderPct: 5 });
+  assert.ok(dumping !== "wait" && !dumping.ok);
+  const heavy = judgeSafety(r, { score: 80, flags: [], deepDone: false, liveDone: true, insiderPct: 41 });
+  assert.ok(heavy !== "wait" && !heavy.ok && /41%, over 30%/.test(heavy.reason));
+  // Off: live flags don't block and nothing waits for the watch.
+  const off = rule({ minScore: 0, deepCheck: false, liveWatch: false, maxInsiderPct: 0 });
+  assert.deepEqual(judgeSafety(off, { score: 80, flags: ["Dev selling"], deepDone: false }), { ok: true });
+  assert.equal(needsLive(off), false);
 });
 
 test("plan: daily cap trims the last buy, then stops", () => {

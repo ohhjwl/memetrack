@@ -21,7 +21,7 @@ import { useLaunches } from "@/lib/launches";
 import { bondingEstimate } from "@/lib/pulse";
 import { scoreRug, useRugReport } from "@/lib/safety";
 import { useLaunchCheck } from "@/lib/launch-check";
-import { SafetyBadge } from "@/components/safety-badge";
+import { LiveRugChip, SafetyBadge } from "@/components/safety-badge";
 import { cn, money, pct } from "@/lib/utils";
 
 type BuyMode = "paper" | "wallet";
@@ -459,6 +459,7 @@ function LaunchRow({
               {dexLabel(row.dex)}
             </span>
             {fresh ? <span className="shrink-0 rounded bg-up/15 px-1 text-[0.625rem] font-bold uppercase tracking-wide text-up">New</span> : null}
+            <LiveRugChip address={row.address} chain={row.chain} />
           </span>
           <span className="block truncate text-xs text-faint">
             <span className="hidden md:inline">{row.name}</span>

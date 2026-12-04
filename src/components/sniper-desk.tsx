@@ -7,6 +7,7 @@ import { NumField, ToggleRow } from "@/components/copy-desk";
 import { SWAP_FEE_LABEL } from "@/lib/swap-fee";
 import {
   HOURLY_STEPS,
+  INSIDER_STEPS,
   MAX_AGE_STEPS,
   MAX_SNIPE_RULES,
   SNIPE_PROMPT_TTL_MS,
@@ -427,6 +428,22 @@ function SniperEditor({
             note="Also read the coin's first trades and the dev's past coins. Skip bundled, sniper-heavy and serial-rug launches. Slower by a few seconds."
             on={form.deepCheck}
             onChange={(deepCheck) => set({ deepCheck })}
+          />
+        </div>
+        <div className="mt-3">
+          <ToggleRow
+            title="Live rug watch"
+            note="Check the dev, bundle and sniper wallets right before buying. Skip if the dev is selling or moving coins, or the bundle or snipers are dumping."
+            on={form.liveWatch}
+            onChange={(liveWatch) => set({ liveWatch })}
+          />
+        </div>
+        <div className="mt-3">
+          <SelectField
+            label="Dev + bundle + snipers hold at most"
+            value={form.maxInsiderPct}
+            options={INSIDER_STEPS.map((n) => ({ id: n, text: n === 0 ? "Any" : `${n}% of supply` }))}
+            onChange={(maxInsiderPct) => set({ maxInsiderPct })}
           />
         </div>
         <p className="mt-2 text-xs text-faint">Coins with freeze or mint authority still on, or already rugged, are always skipped.</p>

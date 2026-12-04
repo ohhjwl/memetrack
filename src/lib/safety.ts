@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { fetchEvmSafety, fetchRug, RugFetchError, type RugReport } from "@/lib/market";
 import { isEvmChain } from "@/lib/chains";
 import { devHistoryPenalty, launchPart as readLaunch, type LaunchCheck } from "@/lib/launch-check-core";
+import { holdingsMap, readWatch, type RugWatch, type WatchRead } from "@/lib/rug-watch-core";
 
 /**
  * Safety score: 0 to 100, higher is safer. Four parts:
@@ -10,7 +11,9 @@ import { devHistoryPenalty, launchPart as readLaunch, type LaunchCheck } from "@
  *   Dev wallet (20%)     how much the creator still holds, other launches, and how those coins ended
  *   Launch (20%)         bundled launch and snipers, read from the coin's first trades on chain
  * The first three come from the RugCheck report; the launch part and the deployer's history come
- * from our own launch check (src/lib/launch-check*.ts) when it has run. Parts without data drop
+ * from our own launch check (src/lib/launch-check*.ts) when it has run. The live rug watch
+ * (src/lib/rug-watch*.ts: dev sells, what the bundle and snipers hold now) adjusts the Dev wallet
+ * and Launch parts when it is passed in. Parts without data drop
  * out and the rest are re-weighted. It is a quick read, not advice. Reports are cached on the
  * device and fetched slowly so a long token list never floods RugCheck.
  */
@@ -123,22 +126,24 @@ function holderPart(rug: RugReport, flags: string[]): SafetyPart {
   return { id: "holders", title: "Holder spread", score: clamp(score), notes };
 }
 
-function devPart(rug: RugReport, flags: string[], check: LaunchCheck | null): SafetyPart {
+function devPart(rug: RugReport, flags: string[], check: LaunchCheck | null, live: WatchRead, liveDevPct: number | null): SafetyPart {
   const past = devHistoryPenalty(check?.dev ?? null);
-  if (!rug.creator && rug.devPct == null && rug.devLaunches == null && past.notes.length === 0) {
+  // The live watch reads the deployer's balance seconds ago; RugCheck's can be minutes old.
+  const devPct = liveDevPct ?? rug.devPct;
+  if (!rug.creator && devPct == null && rug.devLaunches == null && past.notes.length === 0) {
     return { id: "dev", title: "Dev wallet", score: null, notes: ["Creator wallet not reported"] };
   }
   const notes: string[] = [];
   let score = 100;
-  if (rug.devPct != null) {
-    if (rug.devPct >= 20) score -= 50;
-    else if (rug.devPct >= 10) score -= 30;
-    else if (rug.devPct >= 5) score -= 15;
-    if (rug.devPct === 0) {
+  if (devPct != null) {
+    if (devPct >= 20) score -= 50;
+    else if (devPct >= 10) score -= 30;
+    else if (devPct >= 5) score -= 15;
+    if (devPct < 0.05) {
       score -= 10;
       notes.push("Dev has sold or moved all tokens");
-    } else notes.push(`Dev still holds ${pctText(rug.devPct)}`);
-    if (rug.devPct >= 10) flags.push(`Dev holds ${rug.devPct.toFixed(0)}%`);
+    } else notes.push(`Dev still holds ${pctText(devPct)}`);
+    if (devPct >= 10) flags.push(`Dev holds ${devPct.toFixed(0)}%`);
   }
   if (rug.devLaunches != null && rug.devLaunches > 0) {
     if (rug.devLaunches >= 10) score -= 40;
@@ -159,27 +164,43 @@ function devPart(rug: RugReport, flags: string[], check: LaunchCheck | null): Sa
     notes.unshift(...past.notes);
     flags.push(...past.flags);
   }
+  if (live.devMinus > 0) {
+    score -= live.devMinus;
+    // Live dev moves are the most urgent dev signal, so they go first.
+    notes.unshift(...live.notes.filter((note) => note.startsWith("Dev sold") || note.startsWith("Dev sent")));
+  }
   if (rug.creator) notes.push(`Creator ${rug.creator.slice(0, 4)}…${rug.creator.slice(-4)}`);
   if (rug.rugged) score = 0;
   return { id: "dev", title: "Dev wallet", score: clamp(score), notes };
 }
 
-function launchPartOf(rug: RugReport, flags: string[], check: LaunchCheck | null): SafetyPart {
-  const holders = rug.owners && rug.owners.length > 0 ? new Map(rug.owners.map((row) => [row.owner, row.pct])) : null;
+function launchPartOf(rug: RugReport, flags: string[], check: LaunchCheck | null, watch: RugWatch | null, live: WatchRead): SafetyPart {
+  const top = rug.owners && rug.owners.length > 0 ? new Map(rug.owners.map((row) => [row.owner, row.pct])) : null;
+  // Live balances of every bundle and sniper wallet beat RugCheck's top 20.
+  const holders = holdingsMap(watch) ?? top;
   const part = readLaunch(check?.scan ?? null, holders);
+  let score = part.score;
+  const notes = [...part.notes];
+  if (score != null && live.launchMinus > 0) {
+    score = clamp(score - live.launchMinus);
+    notes.unshift(...live.notes.filter((note) => / sold .* in the last 15 min$/.test(note)));
+  }
   // Bundles and snipers lead the flags: they are the newest and least obvious risks.
   flags.unshift(...part.flags);
-  return { id: "launch", title: "Launch", score: part.score, notes: part.notes };
+  return { id: "launch", title: "Launch", score, notes };
 }
 
 const WEIGHTS = { rug: 0.35, holders: 0.25, dev: 0.2, launch: 0.2 } as const;
 
-export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck | null = null): Safety {
+export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck | null = null, watch: RugWatch | null = null): Safety {
   if (!rug || (rug.label === "Unknown" && rug.score == null && rug.holders.length === 0)) {
     return { score: null, grade: "Unknown", parts: [], flags: [] };
   }
   const flags: string[] = [];
-  const parts = [rugPart(rug, flags), holderPart(rug, flags), devPart(rug, flags, check), launchPartOf(rug, flags, check)];
+  const live = readWatch(watch);
+  const parts = [rugPart(rug, flags), holderPart(rug, flags), devPart(rug, flags, check, live, watch?.dev.nowPct ?? null), launchPartOf(rug, flags, check, watch, live)];
+  // Live flags (dev selling, bundle dumping) lead: they are what is happening right now.
+  flags.unshift(...live.flags);
   // Missing parts drop out and the rest are re-weighted.
   // Without the rug check itself there is too little to go on.
   if (parts[0].score == null) return { score: null, grade: "Unknown", parts, flags: [] };
@@ -197,6 +218,7 @@ export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck |
     if (rug.freezeOn) score = Math.min(score, 39);
     if (flags.includes("Dev rugged before")) score = Math.min(score, 35);
     if (flags.includes("Bundled launch") && (check?.scan?.bundlePct ?? 0) >= 25) score = Math.min(score, 39);
+    if (live.cap != null) score = Math.min(score, live.cap);
     if (rug.label === "Bad") score = Math.min(score, 35);
     else if (rug.label === "Risky") score = Math.min(score, 65);
     score = clamp(score);

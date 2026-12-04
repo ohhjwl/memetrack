@@ -40,7 +40,7 @@ export const saveSniperRule = createServerFn({ method: "POST" })
       await sql`
         update sniper_rules set label = ${rule.label}, mode = ${rule.mode}, enabled = ${rule.enabled}, amount = ${rule.amount},
           daily_cap = ${rule.dailyCap}, max_per_hour = ${rule.maxPerHour}, max_open = ${rule.maxOpen}, min_score = ${rule.minScore},
-          deep_check = ${rule.deepCheck}, min_liquidity = ${rule.minLiquidity}, min_mcap = ${rule.minMcap}, max_mcap = ${rule.maxMcap},
+          deep_check = ${rule.deepCheck}, live_watch = ${rule.liveWatch}, max_insider_pct = ${rule.maxInsiderPct}, min_liquidity = ${rule.minLiquidity}, min_mcap = ${rule.minMcap}, max_mcap = ${rule.maxMcap},
           max_age_min = ${rule.maxAgeMin}, venue = ${rule.venue}, min_buys5 = ${rule.minBuys5}, stop_loss_pct = ${rule.stopLossPct},
           take_profit_pct = ${rule.takeProfitPct}, updated_at = now()
         where id = ${existing[0].id} and user_id = ${context.userId}
@@ -49,10 +49,10 @@ export const saveSniperRule = createServerFn({ method: "POST" })
       const count = await sql<{ n: number }>`select count(*)::int as n from sniper_rules where user_id = ${context.userId}`;
       if (Number(count[0]?.n) >= MAX_SNIPE_RULES) return { ok: false, reason: `You can have up to ${MAX_SNIPE_RULES} snipers` };
       await sql`
-        insert into sniper_rules (id, user_id, label, mode, enabled, amount, daily_cap, max_per_hour, max_open, min_score, deep_check,
+        insert into sniper_rules (id, user_id, label, mode, enabled, amount, daily_cap, max_per_hour, max_open, min_score, deep_check, live_watch, max_insider_pct,
           min_liquidity, min_mcap, max_mcap, max_age_min, venue, min_buys5, stop_loss_pct, take_profit_pct)
         values (${crypto.randomUUID()}, ${context.userId}, ${rule.label}, ${rule.mode}, ${rule.enabled}, ${rule.amount}, ${rule.dailyCap},
-          ${rule.maxPerHour}, ${rule.maxOpen}, ${rule.minScore}, ${rule.deepCheck}, ${rule.minLiquidity}, ${rule.minMcap}, ${rule.maxMcap},
+          ${rule.maxPerHour}, ${rule.maxOpen}, ${rule.minScore}, ${rule.deepCheck}, ${rule.liveWatch}, ${rule.maxInsiderPct}, ${rule.minLiquidity}, ${rule.minMcap}, ${rule.maxMcap},
           ${rule.maxAgeMin}, ${rule.venue}, ${rule.minBuys5}, ${rule.stopLossPct}, ${rule.takeProfitPct})
       `;
     }

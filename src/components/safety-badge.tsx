@@ -1,11 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import type { RugReport, Token } from "@/lib/market";
 import type { LaunchCheck } from "@/lib/launch-check-core";
 import { hasSafety, safetyKey, scoreRug, toneOf, useRugReport, type Safety } from "@/lib/safety";
 import { useLaunchCheck } from "@/lib/launch-check";
+import { LIVE_MS, ROW_MS, useRugWatch } from "@/lib/rug-watch";
+import { ago, readWatch, type DevMove, type GroupNow, type RugWatch } from "@/lib/rug-watch-core";
 import { cn } from "@/lib/utils";
+
+/** Flags from the live rug watch, shown in red with a pulse wherever they appear. */
+const LIVE_FLAGS = ["Dev selling", "Dev moving coins", "Dev sold out", "Bundle dumping", "Snipers dumping"];
+const isLiveFlag = (flag: string) => LIVE_FLAGS.includes(flag) || flag.startsWith("Insiders hold");
 
 const TONE_TEXT = { up: "text-up", hot: "text-hot", down: "text-down", faint: "text-faint" } as const;
 const TONE_BG = { up: "bg-up", hot: "bg-hot", down: "bg-down", faint: "bg-faint" } as const;
@@ -56,29 +63,31 @@ export function SafetyBreakdown({ safety, loading, chain }: { safety: Safety; lo
   );
 }
 
+/** `seen`: has been on screen once (stays true). `visible`: on screen now (for live polling). */
 function useOnScreen<T extends Element>() {
   const ref = useRef<T>(null);
   const [seen, setSeen] = useState(false);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
     const node = ref.current;
-    if (!node || seen) return;
+    if (!node) return;
     if (typeof IntersectionObserver === "undefined") {
       setSeen(true);
+      setVisible(true);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setSeen(true);
-          observer.disconnect();
-        }
+        const on = entries.some((entry) => entry.isIntersecting);
+        setVisible(on);
+        if (on) setSeen(true);
       },
       { rootMargin: "120px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [seen]);
-  return [ref, seen] as const;
+  }, []);
+  return [ref, seen, visible] as const;
 }
 
 /**
@@ -101,11 +110,14 @@ export function SafetyBadge({
 }) {
   const solana = token.chain === "solana";
   const graded = hasSafety(token.chain);
-  const [ref, seen] = useOnScreen<HTMLSpanElement>();
+  const [ref, seen, visible] = useOnScreen<HTMLSpanElement>();
   const { report, loading } = useRugReport(safetyKey(token), seen);
   const { check } = useLaunchCheck(solana ? token.address : null, deep && seen);
-  const safety = scoreRug(report, check);
+  // Deep badges also keep the live rug watch fresh while on screen; others read what this tab has.
+  const { watch } = useRugWatch(solana ? token.address : null, deep && visible && check?.scan ? ROW_MS : 0);
+  const safety = scoreRug(report, check, watch);
   const tone = toneOf(safety.score);
+  const liveAlarm = safety.flags.some((flag) => LIVE_FLAGS.includes(flag));
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [spot, setSpot] = useState<{ top: number; left: number; up: boolean } | null>(null);
@@ -204,6 +216,7 @@ export function SafetyBadge({
       >
         <ShieldCheck className="size-3" strokeWidth={2.4} />
         {compact ? null : label}
+        {liveAlarm ? <span aria-hidden className="live-dot -mr-0.5 ml-0.5 size-1.5 rounded-full bg-down" /> : null}
       </span>
       {open && spot && typeof document !== "undefined"
         ? createPortal(
@@ -222,11 +235,15 @@ export function SafetyBadge({
               style={{ top: spot.top, left: spot.left, transform: spot.up ? "translateY(-100%)" : undefined }}
             >
               <SafetyHead safety={safety} symbol={token.symbol} solana={graded} />
+              <FlagChips flags={safety.flags} className="mt-2" />
               <div className="mt-2.5">
                 <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
               </div>
               <p className="mt-2.5 border-t border-line/60 pt-2 text-[0.625rem] leading-snug text-faint">
-                {solana ? "From RugCheck and the coin's first trades on chain." : "From GoPlus contract checks: honeypot, taxes, owner powers, LP lock and holders."} A quick read, not a guarantee. Open the coin for the full picture.
+                {solana
+                  ? "From RugCheck, the coin's first trades and a live watch of the dev, bundle and sniper wallets."
+                  : "From GoPlus contract checks: honeypot, taxes, owner powers, LP lock and holders."}{" "}
+                A quick read, not a guarantee. Open the coin for the full picture.
               </p>
             </div>,
             document.body,
@@ -259,24 +276,155 @@ function SafetyHead({ safety, symbol, solana }: { safety: Safety; symbol: string
 export function SafetyCard({ token, rug, loading }: { token: Pick<Token, "chain" | "symbol" | "address">; rug: RugReport | null; loading: boolean }) {
   const solana = token.chain === "solana";
   const { check, loading: checking } = useLaunchCheck(solana ? token.address : null, true);
-  const safety = scoreRug(rug, check);
+  // The coin page keeps the live watch fresh every 15 s once the launch check has found the wallets.
+  const live = useRugWatch(solana ? token.address : null, check ? LIVE_MS : 0);
+  const safety = scoreRug(rug, check, live.watch);
+  useDevMoveToasts(token.symbol, live.watch);
   return (
     <div className="mx-3 mt-3 rounded-xl border border-line/70 bg-raise/50 p-3">
       <SafetyHead safety={safety} symbol={token.symbol} solana={hasSafety(token.chain)} />
-      {safety.flags.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {safety.flags.map((flag) => (
-            <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
-              {flag}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      <FlagChips flags={safety.flags} className="mt-2" />
       <div className="mt-2.5">
         <SafetyBreakdown safety={safety} loading={loading} chain={token.chain} />
       </div>
+      {solana && check ? <LiveWatch watch={live.watch} loading={live.loading} updatedAt={live.updatedAt} /> : null}
       {solana && safety.score != null ? <LaunchWallets check={check} checking={checking} /> : null}
     </div>
+  );
+}
+
+function FlagChips({ flags, className }: { flags: string[]; className?: string }) {
+  if (flags.length === 0) return null;
+  return (
+    <div className={cn("flex flex-wrap gap-1", className)}>
+      {flags.map((flag) => (
+        <span
+          key={flag}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-inset",
+            isLiveFlag(flag) ? "bg-down/20 text-down ring-down/40" : "bg-down/10 text-down ring-down/20",
+          )}
+        >
+          {LIVE_FLAGS.includes(flag) ? <span aria-hidden className="live-dot size-1.5 rounded-full bg-down" /> : null}
+          {flag}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Small red chip for list rows (Launches): the most urgent live flag this tab knows for the coin. */
+export function LiveRugChip({ address, chain }: { address: string; chain: string }) {
+  const { watch } = useRugWatch(chain === "solana" ? address : null, 0);
+  const flag = readWatch(watch).flags.find((name) => LIVE_FLAGS.includes(name));
+  if (!flag) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-down/15 px-1 text-[0.625rem] font-semibold text-down" title="Live rug watch">
+      <span aria-hidden className="live-dot size-1.5 rounded-full bg-down" />
+      {flag}
+    </span>
+  );
+}
+
+/** A toast for each dev sell or transfer that lands while the coin is open. */
+function useDevMoveToasts(symbol: string, watch: RugWatch | null) {
+  const known = useRef<{ mint: string; sigs: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!watch) return;
+    const sigs = new Set(watch.dev.moves.map((move) => move.sig));
+    const prev = known.current;
+    known.current = { mint: watch.mint, sigs };
+    // The first read of a coin is history, not news.
+    if (!prev || prev.mint !== watch.mint) return;
+    for (const move of watch.dev.moves) {
+      if (prev.sigs.has(move.sig) || move.kind === "buy") continue;
+      if (move.at != null && Date.now() - move.at > 10 * 60_000) continue;
+      toast.warning(move.kind === "sell" ? `${symbol} dev sold ${pctText(move.pct)} of supply` : `${symbol} dev sent ${pctText(move.pct)} to another wallet`, {
+        description: move.sol ? `${move.sol.toFixed(2)} SOL · live rug watch` : "Live rug watch",
+        action: { label: "Solscan", onClick: () => window.open(`https://solscan.io/tx/${move.sig}`, "_blank", "noopener") },
+      });
+    }
+  }, [symbol, watch]);
+}
+
+const pctText = (value: number) => (value >= 10 ? `${value.toFixed(0)}%` : value >= 1 ? `${value.toFixed(1)}%` : `${value.toFixed(2)}%`);
+
+function GroupRow({ name, now, launch, note }: { name: string; now: number | null; launch: number; note?: string }) {
+  const top = Math.max(launch, now ?? 0, 0.0001);
+  const tone = now == null ? "faint" : launch > 0 && now < launch * 0.5 ? "up" : now >= 10 ? "down" : "hot";
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-muted">{name}</span>
+        <span className="tabular-nums">
+          <span className={cn("font-semibold", TONE_TEXT[tone])}>{now == null ? "—" : pctText(now)}</span>
+          <span className="text-faint"> now · {pctText(launch)} at launch</span>
+        </span>
+      </div>
+      <div className="relative mt-1 h-1 overflow-hidden rounded-full bg-chip">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-line" style={{ width: `${(launch / top) * 100}%` }} />
+        <div className={cn("absolute inset-y-0 left-0 rounded-full", TONE_BG[tone])} style={{ width: `${((now ?? 0) / top) * 100}%` }} />
+      </div>
+      {note ? <p className="mt-0.5 text-faint">{note}</p> : null}
+    </div>
+  );
+}
+
+function groupNote(group: GroupNow) {
+  return group.wallets > 0 ? `${group.exited} of ${group.wallets} wallet${group.wallets === 1 ? "" : "s"} sold out` : undefined;
+}
+
+const MOVE_TEXT: Record<DevMove["kind"], string> = { sell: "Sold", transfer: "Sent", buy: "Bought" };
+
+/** Coin page: what the dev, bundle and snipers hold right now, and the dev's latest moves. */
+function LiveWatch({ watch, loading, updatedAt }: { watch: RugWatch | null; loading: boolean; updatedAt: number | null }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!watch) {
+    return <p className="mt-2.5 border-t border-line/60 pt-2 text-[0.6875rem] text-faint">{loading ? "Starting the live rug watch…" : "Live rug watch unavailable right now."}</p>;
+  }
+  const moves = watch.dev.moves.slice(0, 5);
+  return (
+    <section aria-label="Live rug watch" className="mt-2.5 space-y-2 border-t border-line/60 pt-2 text-[0.6875rem]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="eyebrow inline-flex items-center gap-1.5">
+          <span aria-hidden className="live-dot size-1.5 rounded-full bg-up" />
+          Live rug watch
+        </p>
+        {updatedAt ? <span className="text-faint">updated {ago(Date.now() - Math.min(updatedAt, watch.checkedAt + 15_000))}</span> : null}
+      </div>
+      <GroupRow name="Dev" now={watch.dev.nowPct} launch={watch.dev.launchPct} note={watch.deployer ? undefined : "Deployer not known"} />
+      {watch.bundle.wallets > 0 ? <GroupRow name={`Bundle (${watch.bundle.wallets})`} now={watch.bundle.nowPct} launch={watch.bundle.launchPct} note={groupNote(watch.bundle)} /> : null}
+      {watch.snipers.wallets > 0 ? <GroupRow name={`Snipers (${watch.snipers.wallets})`} now={watch.snipers.nowPct} launch={watch.snipers.launchPct} note={groupNote(watch.snipers)} /> : null}
+      <div>
+        <p className="text-muted">Dev activity</p>
+        {moves.length === 0 ? (
+          <p className="mt-0.5 text-faint">No dev sells or transfers seen.</p>
+        ) : (
+          <ul className="mt-0.5 space-y-0.5">
+            {moves.map((move) => (
+              <li key={move.sig} className="flex items-center justify-between gap-2">
+                <a
+                  href={`https://solscan.io/tx/${move.sig}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn("underline-offset-2 hover:underline", move.kind === "buy" ? "text-up" : "text-down")}
+                >
+                  {MOVE_TEXT[move.kind]} {pctText(move.pct)}
+                  {move.sol ? ` · ${move.sol.toFixed(2)} SOL` : ""}
+                  {move.kind === "transfer" && move.to ? ` → ${short(move.to)}` : ""}
+                </a>
+                <span className="shrink-0 tabular-nums text-faint">{move.at ? ago(Date.now() - move.at) : ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-faint">Read from these wallets on chain every 15 s. % of total supply.</p>
+    </section>
   );
 }
 
