@@ -72,6 +72,7 @@ export const DEVICE_SETTING_KEYS = [
   "mt-alerts",
   "mt-dnd",
   "mt-chart-axis",
+  "mt-combined-wallets",
   "mt-launch-filters",
   "mt-launch-buy",
   "mt-callouts-paused",

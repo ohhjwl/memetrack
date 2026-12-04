@@ -8,6 +8,7 @@ import { ShareCardButton, ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
+import { CombinedWallets, type CombinedCoinPick } from "@/components/combined-wallets";
 import type { WalletHistory } from "@/lib/use-wallet-history";
 import { cn, money, pnl, price } from "@/lib/utils";
 import { distancePct, orderLabel, type PaperOrder } from "@/lib/orders-core";
@@ -26,6 +27,8 @@ export function PaperDesk({
   liveFills,
   walletHistory,
   walletNames = [],
+  onOpenCoin,
+  onOpenWallet,
 }: {
   book: Book;
   tokens: Token[];
@@ -48,6 +51,10 @@ export function PaperDesk({
   /** On-chain history read of the saved wallets. */
   walletHistory?: WalletHistory;
   walletNames?: { address: string; label: string }[];
+  /** Open a coin from the combined wallets list. */
+  onOpenCoin?: (coin: CombinedCoinPick) => void;
+  /** Open a wallet in the wallet tracker. */
+  onOpenWallet?: (address: string) => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const mark = (tokenId: string) =>
@@ -61,7 +68,7 @@ export function PaperDesk({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Portfolio</h2>
-            <p className="text-sm text-muted">Paper book plus the connected wallet. Paper fills are not real orders.</p>
+            <p className="text-sm text-muted">Paper book plus all your wallets in one view. Paper fills are not real orders.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ShareResultsButton label="Share" />
@@ -78,23 +85,14 @@ export function PaperDesk({
           <Card label="Closed PnL" value={pnl(stats.realized)} hint="realized" tone={stats.realized} />
           <Card label="Today" value={pnl(stats.today)} hint={`${stats.wins}/${stats.sells || 0} wins`} tone={stats.today} />
         </div>
-        <section className="rounded-2xl border border-line bg-panel px-3 py-3">
-          <h3 className="text-sm font-semibold tracking-tight">Connected wallet</h3>
-          {wallet?.address ? (
-            <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <p className="font-mono text-sm">{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</p>
-                <p className="text-xs text-faint">Signs every real swap. Keys stay in the browser wallet.</p>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-semibold tabular-nums">{wallet.sol.toFixed(4)} SOL</p>
-                <p className="text-xs text-faint">{wallet.solUsd > 0 ? money(wallet.sol * wallet.solUsd) : "SOL price loading"}</p>
-              </div>
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-muted">No wallet connected. Real SOL holdings show here after you connect.</p>
-          )}
-        </section>
+        <CombinedWallets
+          wallets={walletNames}
+          connected={wallet?.address ?? null}
+          sol={wallet ? { sol: wallet.sol, solUsd: wallet.solUsd } : undefined}
+          fills={liveFills ?? []}
+          onOpenCoin={onOpenCoin}
+          onOpenWallet={onOpenWallet}
+        />
         <section className="rounded-2xl border border-line bg-panel p-3">
           <h3 className="text-sm font-semibold tracking-tight">Equity</h3>
           {curve.length < 2 ? (
