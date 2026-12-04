@@ -1489,7 +1489,7 @@ export function Discover() {
         toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Copy didn't go through: ${result.reason}`);
         return;
       }
-      noteLiveFill(token, trade.side, usd, result.signature);
+      noteLiveFill(token, trade.side, usd, result.signature, { feeTaken: result.feeTaken });
       await copyTrading.answer(trade.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
       // The rule's exits, watched by this desk like any wallet stop loss.
       if (trade.side === "buy" && rule && token.price > 0) {
@@ -1566,7 +1566,7 @@ export function Discover() {
         toast(result.reason === "no-wallet" ? "Connect a wallet first" : `Snipe didn't go through: ${result.reason}`);
         return;
       }
-      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature);
+      noteLiveFill(token, "buy", buy.sol * solUsd, result.signature, { feeTaken: result.feeTaken });
       await sniper.answer(buy.id, { answer: "sent", signature: result.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
       // The sniper's exits, watched by this desk like any wallet stop loss.
       if (rule && token.price > 0) {
@@ -1867,9 +1867,17 @@ export function Discover() {
     });
   }
 
-  function noteLiveFill(token: Token, side: "buy" | "sell", usd: number, signature: string) {
+  function noteLiveFill(
+    token: Token,
+    side: "buy" | "sell",
+    usd: number,
+    signature: string,
+    fees?: { feeTaken: boolean; networkFeeSol?: number; solUsd?: number },
+  ) {
     if (!walletAddr) return;
-    recordLiveFill({ time: Date.now(), wallet: walletAddr, tokenId: token.id, symbol: token.symbol, side, price: token.price, usd, signature });
+    const platformFeeUsd = fees ? (fees.feeTaken ? (usd * PLATFORM_FEE_BPS) / 10_000 : 0) : undefined;
+    const networkFeeUsd = fees?.networkFeeSol && fees.solUsd ? fees.networkFeeSol * fees.solUsd : undefined;
+    recordLiveFill({ time: Date.now(), wallet: walletAddr, tokenId: token.id, symbol: token.symbol, side, price: token.price, usd, signature, platformFeeUsd, networkFeeUsd });
   }
 
   function takeLive(fresh: Token) {
@@ -2008,7 +2016,7 @@ export function Discover() {
       } else if (sent.quote) {
         got = spec.side === "buy" ? `About ${compactAmount(sent.quote.out)} ${spec.token.symbol}.` : `About ${sent.quote.out.toFixed(4)} SOL.`;
       }
-      noteLiveFill(spec.token, spec.side, usd, sent.signature);
+      noteLiveFill(spec.token, spec.side, usd, sent.signature, { feeTaken: sent.feeTaken, networkFeeSol: fill?.networkFee, solUsd });
       patch({ stage: "done", got, endedAt: Date.now() });
       toast.success(`${verb} confirmed`, { id: toastId, description: got || shortAddr(sent.signature), action: solscan(sent.signature) });
       return;
@@ -2025,7 +2033,7 @@ export function Discover() {
       return;
     }
     // Still unknown: keep the fill on the chart in case it landed; the chain history fixes it later.
-    noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature);
+    noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature, { feeTaken: sent.feeTaken });
     patch({ stage: "unknown", failedAt: "confirm", endedAt: Date.now() });
     toast(`${verb} not confirmed yet`, { id: toastId, description: "It may still land. Check Solscan before trying again.", action: solscan(sent.signature) });
   }

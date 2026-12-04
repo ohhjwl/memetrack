@@ -537,7 +537,7 @@ function DayDetail({ dayKey: key, day, onClose }: { dayKey: string | null; day: 
   );
 }
 
-function Pills<T extends string>({
+export function Pills<T extends string>({
   label,
   value,
   options,

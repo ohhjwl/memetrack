@@ -410,7 +410,17 @@ function ownerTokenTotal(rows: TokenBalance[] | undefined, owner: string, mint: 
  * SOL's change (native SOL plus wrapped SOL, network fee added back so a buy shows what it cost).
  * Null when the transaction can't be read.
  */
-export function fillFromTx(tx: ParsedTxLike | null | undefined, owner: string, mint: string, solMint: string): { token: number; sol: number } | null {
+/**
+ * What a confirmed swap moved for the owner: coins, SOL (network fee added back, so it is the
+ * swap itself) and the network fee the owner paid (base + priority, in SOL; 0 when someone else
+ * paid it).
+ */
+export function fillFromTx(
+  tx: ParsedTxLike | null | undefined,
+  owner: string,
+  mint: string,
+  solMint: string,
+): { token: number; sol: number; networkFee: number } | null {
   const meta = tx?.meta;
   if (!meta) return null;
   const pre = ownerTokenTotal(meta.preTokenBalances, owner, mint);
@@ -420,14 +430,18 @@ export function fillFromTx(tx: ParsedTxLike | null | undefined, owner: string, m
   const keys = tx?.transaction?.message?.accountKeys ?? [];
   const index = keys.findIndex((key) => (typeof key === "string" ? key : key?.pubkey) === owner);
   let lamports = 0;
+  let feeLamports = 0;
   if (index >= 0 && meta.preBalances && meta.postBalances) {
     lamports = (meta.postBalances[index] ?? 0) - (meta.preBalances[index] ?? 0);
-    if (index === 0) lamports += meta.fee ?? 0;
+    if (index === 0) {
+      feeLamports = meta.fee ?? 0;
+      lamports += feeLamports;
+    }
   }
   const wPre = ownerTokenTotal(meta.preTokenBalances, owner, solMint);
   const wPost = ownerTokenTotal(meta.postTokenBalances, owner, solMint);
   lamports += Number(wPost.raw - wPre.raw);
-  return { token, sol: lamports / 1e9 };
+  return { token, sol: lamports / 1e9, networkFee: feeLamports / 1e9 };
 }
 
 // ------------------------------------------------------------------------------ helpers
