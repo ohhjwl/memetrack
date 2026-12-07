@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useModal } from "@/lib/a11y";
-import { Bell } from "lucide-react";
+import { Bell, BellRing, Star } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import type {
   CandlestickData,
@@ -111,7 +111,10 @@ export function CoinChart({
   preferPaper,
   orderTicket,
   ordersPanel,
+  watchlist,
 }: {
+  /** Star this coin and open its own alert rule (Watchlist). */
+  watchlist?: { starred: boolean; alertOn: boolean; onStar: () => void; onAlerts: () => void };
   token: Token;
   venue: VenueId;
   rug: RugReport | null;
@@ -618,6 +621,36 @@ export function CoinChart({
             <div className="tabular-nums">Liq {money(token.liquidity)}</div>
             <div className="tabular-nums">Vol {money(token.volume)}</div>
           </div>
+          {watchlist ? (
+            <>
+              <button
+                type="button"
+                aria-label={watchlist.starred ? `Unstar ${token.symbol}` : `Star ${token.symbol}`}
+                aria-pressed={watchlist.starred}
+                title={watchlist.starred ? "On your watchlist" : "Add to watchlist"}
+                onClick={watchlist.onStar}
+                className={cn(
+                  "grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg",
+                  watchlist.starred && "border-hot/50 text-hot",
+                )}
+              >
+                <Star className="size-4" fill={watchlist.starred ? "currentColor" : "none"} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Alerts for ${token.symbol}`}
+                title="Price move and volume spike alerts for this coin"
+                onClick={watchlist.onAlerts}
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg",
+                  watchlist.alertOn && "border-hot/50 text-hot",
+                )}
+              >
+                <BellRing className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Alerts</span>
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
             aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}

@@ -24,6 +24,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "alerts", label: "Do not disturb", terms: "mute quiet silence" },
   { tab: "alerts", label: "Phone and Telegram alerts", terms: "push notifications telegram bot phone" },
   { tab: "alerts", label: "Narrative heat", terms: "narratives themes trends heating hot dogs ai politics alert" },
+  { tab: "alerts", label: "Per-coin alerts", terms: "watchlist coin bell volume spike move mute starred" },
   { tab: "layout", label: "Presets", terms: "layout classic focus scanner social" },
   { tab: "layout", label: "Left column", terms: "panels show hide resize width sidebar move narratives themes trends hot" },
   { tab: "layout", label: "Right column", terms: "panels show hide resize width sidebar tape callouts positions" },

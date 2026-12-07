@@ -87,6 +87,10 @@ import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboard
 import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
 import type { GuideAction } from "@/lib/guides";
 import { useBackClose } from "@/lib/back-close";
+import { WatchAlertSheet, WatchlistPanel } from "@/components/watchlist-panel";
+import { useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
+import { ruleActive } from "@/lib/watch-alerts-core";
+import { SIGN_IN_PATH } from "@/lib/auth/gates";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
@@ -316,6 +320,8 @@ export function Discover() {
     }
   };
   const [selected, setSelected] = useState<Token | null>(null);
+  /** Coin whose own alert rule (Watchlist bell) is open. */
+  const [alertFor, setAlertFor] = useState<Token | null>(null);
   const [rug, setRug] = useState<RugReport | null>(null);
   const [rugLoading, setRugLoading] = useState(false);
   const [trader, setTrader] = useState<string | null>(null);
@@ -416,6 +422,7 @@ export function Discover() {
   const seededWallets = useRef<Set<string>>(new Set());
   const alertsRef = useRef(false);
   useWatchlistSync(me?.userId ?? null, stored, watch, setWatch);
+  const watchAlerts = useWatchAlerts(me?.userId ?? null);
   useClaimInvite(Boolean(me));
   useCoinDeepLink(stored, setSelected);
 
@@ -1169,10 +1176,12 @@ export function Discover() {
     const have = new Set(tokens.map((token) => token.id));
     return [...tokens, ...chainExtra.filter((token) => !have.has(token.id))];
   }, [tokens, chainExtra]);
+  // Every starred coin, trending or not (looked up by id when it isn't in the list).
+  const watchedTokens = useWatchedTokens(watch, deskTokens);
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
-    if (filter === "watch") rows = rows.filter((token) => watch.includes(token.id));
+    if (filter === "watch") rows = watchedTokens.list.filter((token) => chain === "all" || token.chain === chain);
     if (filter === "bonding") rows = rows.filter((token) => token.dex === "pumpfun");
     if (filter === "graduated") rows = rows.filter((token) => token.dex !== "pumpfun" && token.marketCap > 15000);
     if (filter === "new") {
@@ -1189,7 +1198,7 @@ export function Discover() {
     if (lo > 0) rows = rows.filter((token) => token.marketCap >= lo);
     if (hi > 0) rows = rows.filter((token) => token.marketCap <= hi);
     return rows;
-  }, [deskTokens, chain, filter, sort, watch, mcMin, mcMax]);
+  }, [deskTokens, chain, filter, sort, mcMin, mcMax, watchedTokens.list]);
 
   const movers = useMemo(
     () => [...tokens].sort((a, b) => Math.abs(b.change.h24) - Math.abs(a.change.h24)).slice(0, 6),
@@ -1428,7 +1437,19 @@ export function Discover() {
     setWindowKey(item.windowKey);
   }
 
-  const watched = tokens.filter((token) => watch.includes(token.id));
+  function openSettingsTab(tab: string) {
+    try {
+      localStorage.setItem("mt-settings-tab", tab);
+    } catch {
+      /* opens on the last tab */
+    }
+    setSelected(null);
+    setView("settings");
+  }
+
+  function signInForAlerts() {
+    window.location.href = SIGN_IN_PATH;
+  }
 
   function persistBook(next: Book) {
     bookRef.current = next;
@@ -2732,29 +2753,16 @@ export function Discover() {
         );
       case "positions":
         return (
-          <>
-            <PanelHead title="Your positions" />
-            {watched.length === 0 ? (
-              <p className="mx-3 mb-3 rounded-xl border border-dashed border-line px-3 py-3 text-center text-xs text-faint">Star assets to pin them here</p>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {watched.map((token) => (
-                  <button
-                    key={token.id}
-                    type="button"
-                    onClick={() => setSelected(token)}
-                    className="flex w-full items-center gap-2.5 border-t border-line/60 px-3 py-2 text-left hover:bg-raise"
-                  >
-                    <Mark token={token} className="size-7" />
-                    <span className="min-w-0 flex-1 truncate text-sm">{token.symbol}</span>
-                    <span className={cn("text-xs font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>
-                      {pct(token.change.h24)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+          <WatchlistPanel
+            tokens={watchedTokens.list}
+            loading={watchedTokens.loading}
+            rules={watchAlerts.rules}
+            signedIn={me != null}
+            mark={(token) => <Mark token={token} className="size-7" />}
+            onPick={(token) => setSelected(token)}
+            onUnstar={(token) => toggleWatch(token)}
+            onBell={(token) => setAlertFor(token)}
+          />
         );
       case "tape":
         return (
@@ -3375,6 +3383,30 @@ export function Discover() {
       />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
 
+      {alertFor ? (
+        <WatchAlertSheet
+          token={alertFor}
+          rule={watchAlerts.rules[alertFor.id] ?? null}
+          signedIn={me != null}
+          starred={watch.includes(alertFor.id)}
+          onSave={async (rule) => {
+            await watchAlerts.save(rule);
+            // A rule only runs for starred coins: star it here too so the desk shows it at once.
+            setWatch((current) => (current.includes(rule.tokenId) ? current : [...current, rule.tokenId]));
+            toast(rule.muted ? `${rule.symbol} muted` : `Alerts saved for ${rule.symbol}`);
+          }}
+          onRemove={async () => {
+            await watchAlerts.remove(alertFor.id);
+            toast(`${alertFor.symbol} uses your default alerts again`);
+          }}
+          onClose={() => setAlertFor(null)}
+          onOpenAlerts={() => {
+            setAlertFor(null);
+            openSettingsTab("alerts");
+          }}
+          onSignIn={signInForAlerts}
+        />
+      ) : null}
       {selected ? (
         <CoinChart
           token={selected}
@@ -3457,6 +3489,12 @@ export function Discover() {
           seedSol={seedSol}
           preferPaper={guideStep === "open" || guideStep === "buy"}
           orders={chartOrderLines(selected)}
+          watchlist={{
+            starred: watch.includes(selected.id),
+            alertOn: ruleActive(watchAlerts.rules[selected.id]),
+            onStar: () => toggleWatch(selected),
+            onAlerts: () => setAlertFor(selected),
+          }}
           orderTicket={{
             signedIn: me != null,
             onPaper: (input) => placePaperOrder(selected, input),
