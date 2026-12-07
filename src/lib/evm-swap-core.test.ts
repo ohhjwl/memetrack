@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { erc20, explainEvmError, feeEchoed, feePlan, fromUnits, NATIVE_TOKEN, quoteView, readUint, routesUrl, shareOf, toUnits } from "./evm-swap-core.ts";
+import { erc20, explainEvmError, feeEchoed, feePlan, fromUnits, gasWarningPct, NATIVE_TOKEN, quoteView, readUint, routesUrl, shareOf, toUnits } from "./evm-swap-core.ts";
 
 const FEE_WALLET = "0x1234567890123456789012345678901234567890";
 const TOKEN = "0x532f27101965dd16442e59d40670faf5ebb142e4";
@@ -87,4 +87,12 @@ test("errors in plain words", () => {
   assert.equal(explainEvmError(new Error("4008 route not found")).title, "No route");
   assert.equal(explainEvmError(new Error("insufficient funds for gas * price + value")).title, "Not enough balance");
   assert.equal(explainEvmError(new Error("Return amount is not enough")).title, "Price moved");
+});
+
+test("gas warning when the network fee is a real share of the trade", () => {
+  assert.equal(gasWarningPct(0.5, 100), null);
+  assert.equal(gasWarningPct(0, 100), null);
+  assert.equal(gasWarningPct(3, 0), null);
+  assert.equal(Math.round(gasWarningPct(3, 20) as number), 15);
+  assert.ok((gasWarningPct(12, 10) as number) > 100);
 });

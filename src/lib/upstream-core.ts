@@ -48,9 +48,9 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
   coinbase: { id: "coinbase", name: "Coinbase", powers: "SOL price fallback", perSecond: 2, burst: 4 },
   kraken: { id: "kraken", name: "Kraken", powers: "Historic SOL prices for wallet P&L", perSecond: 0.5, burst: 2 },
   // GoPlus free tier is about 30 calls a minute without a key.
-  goplus: { id: "goplus", name: "GoPlus", powers: "Safety scores on Base and BNB", perSecond: 0.5, burst: 4 },
+  goplus: { id: "goplus", name: "GoPlus", powers: "Safety scores on EVM chains", perSecond: 0.5, burst: 4 },
   // KyberSwap's public aggregator allows 3 requests a second.
-  kyberswap: { id: "kyberswap", name: "KyberSwap", powers: "Wallet swaps on Base and BNB", perSecond: 2, burst: 4 },
+  kyberswap: { id: "kyberswap", name: "KyberSwap", powers: "Wallet swaps on EVM chains", perSecond: 2, burst: 4 },
   other: { id: "other", name: "Other", powers: "", perSecond: 5, burst: 10 },
 };
 
