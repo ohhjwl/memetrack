@@ -1,6 +1,6 @@
 import { upstreamFetch } from "@/lib/upstream";
 import { fromGoPlus, pickGoPlus, type GoPlusResponse } from "@/lib/evm-safety-core";
-import { balanceByChain, EVM_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate } from "@/lib/chains";
+import { balanceByChain, FLOOR_CHAINS, TRENDING_FLOORS, KNOWN_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate, type EvmChainId } from "@/lib/chains";
 
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
@@ -52,9 +52,9 @@ export type RugReport = {
   rugged?: boolean;
   /** Wallet (owner) → % of supply over RugCheck's top holders. Lets launch checks see who still holds. */
   owners?: { owner: string; pct: number }[];
-  /** Base / BNB (GoPlus): buy and sell tax in %, null when unknown. */
+  /** EVM chains (GoPlus): buy and sell tax in %, null when unknown. */
   tax?: { buy: number | null; sell: number | null };
-  /** Base / BNB (GoPlus): sells fail. */
+  /** EVM chains (GoPlus): sells fail. */
   honeypot?: boolean;
 };
 
@@ -90,7 +90,7 @@ type FeedMeta = {
   header?: string;
 };
 
-const CHAINS = ["solana", "bsc", "base", "ethereum"] as const;
+const CHAINS: readonly string[] = KNOWN_CHAINS;
 
 function num(value: unknown) {
   const n = typeof value === "number" ? value : Number(value);
@@ -152,9 +152,9 @@ type GeckoPools = { data?: { relationships?: { base_token?: { data?: { id?: stri
 
 /**
  * Coins in the busiest pools on a chain right now (GeckoTerminal trending pools). DexScreener's
- * boosts are mostly Solana, so this is what keeps Base and BNB coins on the desk. Never throws.
+ * boosts are mostly Solana, so this is what keeps Ethereum, Base and BNB coins on the desk. Never throws.
  */
-export async function geckoTrendingCoins(chain: "base" | "bsc", limit = 30): Promise<string[]> {
+export async function geckoTrendingCoins(chain: EvmChainId, limit = 30): Promise<string[]> {
   const network = CHAIN_META[chain].gecko;
   try {
     const body = await getJson<GeckoPools>(`https://api.geckoterminal.com/api/v2/networks/${network}/trending_pools?page=1`);
@@ -175,7 +175,7 @@ export async function loadTrending(): Promise<Token[]> {
   const [boosts, profiles, ...evm] = await Promise.all([
     getJson<FeedMeta[]>("https://api.dexscreener.com/token-boosts/top/v1"),
     getJson<FeedMeta[]>("https://api.dexscreener.com/token-profiles/latest/v1"),
-    ...EVM_CHAINS.map((chain) => geckoTrendingCoins(chain as "base" | "bsc")),
+    ...FLOOR_CHAINS.map((chain) => geckoTrendingCoins(chain)),
   ]);
   const meta = new Map<string, FeedMeta>();
   for (const item of [...boosts, ...profiles]) {
@@ -193,13 +193,13 @@ export async function loadTrending(): Promise<Token[]> {
   const byChain = new Map<string, string[]>();
   for (const item of meta.values()) {
     if (!item.chainId || !item.tokenAddress) continue;
-    if (!CHAINS.includes(item.chainId as (typeof CHAINS)[number])) continue;
+    if (!CHAINS.includes(item.chainId)) continue;
     const list = byChain.get(item.chainId) ?? [];
     if (!list.includes(item.tokenAddress) && list.length < 30) list.push(item.tokenAddress);
     byChain.set(item.chainId, list);
   }
-  // Base and BNB: boosted coins first, then the chain's trending pools, 30 per lookup.
-  EVM_CHAINS.forEach((chain, index) => {
+  // Ethereum, Base and BNB: boosted coins first, then the chain's trending pools, 30 per lookup.
+  FLOOR_CHAINS.forEach((chain, index) => {
     const list = byChain.get(chain) ?? [];
     for (const address of evm[index] ?? []) {
       if (list.length >= 30) break;
@@ -224,15 +224,16 @@ export async function loadTrending(): Promise<Token[]> {
     .map((pair) => toToken(pair, meta.get(`${pair.chainId}:${pair.baseToken.address}`)))
     .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol));
 
-  // Top 48 by volume, plus at least 14 Base and 14 BNB coins so those chains always have a list.
-  return balanceByChain(tokens, 48, 14, EVM_CHAINS);
+  // Top 48 by volume, plus a floor of each busy EVM chain (12 Ethereum, 14 Base, 14 BNB) so those
+  // chains always have a list.
+  return balanceByChain(tokens, 48, TRENDING_FLOORS, FLOOR_CHAINS);
 }
 
 /**
- * A fuller list for one EVM chain (when the desk's chain menu is on Base or BNB): the chain's
+ * A fuller list for one EVM chain (when the desk's chain menu is on an EVM chain): the chain's
  * trending pools, pages 1 and 2, priced on DexScreener. Up to 40 coins, by volume.
  */
-export async function loadChainTrending(chain: "base" | "bsc"): Promise<Token[]> {
+export async function loadChainTrending(chain: EvmChainId): Promise<Token[]> {
   const network = CHAIN_META[chain].gecko;
   const pages = await Promise.all(
     [1, 2].map((page) =>
@@ -396,8 +397,8 @@ export async function fetchRug(address: string): Promise<RugReport> {
   return parseRug((await res.json()) as RugRaw);
 }
 
-/** Base / BNB safety from GoPlus token security (free, no key), in RugCheck's report shape. */
-export async function fetchEvmSafety(chain: "base" | "bsc", address: string): Promise<RugReport> {
+/** EVM safety (Ethereum, Base, BNB, Arbitrum, Avalanche) from GoPlus token security (free, no key), in RugCheck's report shape. */
+export async function fetchEvmSafety(chain: EvmChainId, address: string): Promise<RugReport> {
   const id = CHAIN_META[chain].goplus;
   const res = await upstreamFetch(`https://api.gopluslabs.io/api/v1/token_security/${id}?contract_addresses=${encodeURIComponent(address.toLowerCase())}`, { timeoutMs: 8000 });
   if (!res.ok) throw new RugFetchError(res.status);

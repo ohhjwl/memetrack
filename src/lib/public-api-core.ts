@@ -9,6 +9,8 @@
  * - Embed snippets for the developers page.
  */
 
+import { KNOWN_CHAINS, type ChainId } from "./chains.ts";
+
 export const API_VERSION = "v1";
 export const API_SITE = "https://www.memetrack.lol";
 
@@ -103,8 +105,8 @@ export function rateHeaders(decision: RateDecision): Record<string, string> {
 
 /* ---------- parsing ---------- */
 
-export const API_CHAINS = ["solana", "bsc", "base", "ethereum"] as const;
-export type ApiChain = (typeof API_CHAINS)[number];
+export const API_CHAINS: readonly ChainId[] = KNOWN_CHAINS;
+export type ApiChain = ChainId;
 
 export function isApiChain(value: unknown): value is ApiChain {
   return typeof value === "string" && (API_CHAINS as readonly string[]).includes(value);

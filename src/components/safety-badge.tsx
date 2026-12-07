@@ -26,7 +26,7 @@ const TONE_PILL = {
 /** Breakdown shared by the list popover and the coin page card. */
 export function SafetyBreakdown({ safety, loading, chain }: { safety: Safety; loading?: boolean; chain: string }) {
   if (!hasSafety(chain)) {
-    return <p className="text-xs leading-relaxed text-muted">Safety scores cover Solana, Base and BNB coins.</p>;
+    return <p className="text-xs leading-relaxed text-muted">Safety scores cover Solana, Ethereum, Base, BNB, Arbitrum and Avalanche coins.</p>;
   }
   const source = chain === "solana" ? "RugCheck" : "GoPlus";
   if (safety.score == null) {
@@ -157,7 +157,7 @@ export function SafetyBadge({
 
   const label = !graded ? "n/a" : safety.score != null ? String(safety.score) : loading || !seen ? "…" : "?";
   const title = !graded
-    ? "Safety score: Solana, Base and BNB only"
+    ? "Safety score: Solana and the EVM chains on the desk only"
     : safety.score != null
       ? `Safety ${safety.score}/100 · ${safety.grade}`
       : "Safety score";

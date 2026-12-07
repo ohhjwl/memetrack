@@ -1155,14 +1155,14 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
-  // Solana, Base and BNB are always in the menu; any other chain shows only if a coin carries it.
+  // Solana and the EVM desk chains are always in the menu; any other chain shows only if a coin carries it.
   const chains = useMemo(() => {
     const set = new Set<string>(DESK_CHAINS);
     for (const token of tokens) set.add(token.chain);
     return ["all", ...set];
   }, [tokens]);
 
-  // Picking Base or BNB adds that chain's trending pools to what the main list already has.
+  // Picking an EVM chain adds that chain's trending pools to what the main list already has.
   const chainExtra = useChainCoins(chain);
   const deskTokens = useMemo(() => {
     if (!chainExtra.length) return tokens;
@@ -2278,7 +2278,7 @@ export function Discover() {
     }
     if (!(solAmount > 0)) return;
     if (token.chain !== "solana") {
-      // SOL can't buy a Base or BNB coin. Open the coin, where the ticket swaps with an EVM wallet.
+      // SOL can't buy an EVM coin. Open the coin, where the ticket swaps with an EVM wallet.
       toast(`${token.symbol} is on ${chainLabel(token.chain)}`, { description: "Open the coin to buy it with an EVM wallet, or use Paper." });
       setSelected(token);
       return;

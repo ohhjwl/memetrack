@@ -243,7 +243,7 @@ function DevelopersPage() {
             />
             <Endpoint
               path="/api/v1/coins/{chain}/{address}"
-              params="chain: solana, bsc, base or ethereum"
+              params="chain: solana, ethereum, base, bsc, arbitrum or avalanche"
               about="One coin: price, market cap, liquidity, 24h volume, 5m/1h/6h/24h moves, buys and sells. Refreshed every 10 s."
               example={`/api/v1/coins/${SAMPLE_COIN.replace(":", "/")}`}
             />
