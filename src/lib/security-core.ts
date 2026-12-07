@@ -1,0 +1,273 @@
+/**
+ * Security rules shared by the server and the browser: pure, no I/O, tested in
+ * security-core.test.ts.
+ *
+ * - Rate limits: which bucket a request falls in (`classifyRequest`) and how big each bucket is
+ *   (`RATE_LIMITS`). Server functions that call paid or rate-limited upstreams (Solana RPC,
+ *   RugCheck, GeckoTerminal, copy.top...) get a bucket of their own per function.
+ * - Push endpoints: alerts POST to the endpoint a browser hands us, so only real push services
+ *   are accepted (`isPushEndpoint`), never an internal or arbitrary URL.
+ * - Avatars: only base64 PNG / JPEG / WebP / GIF data URLs (`isSafeAvatar`), never SVG.
+ * - Swap transactions: before the wallet is asked to sign a Jupiter swap, `checkSwapMessage`
+ *   makes sure it only does what a Jupiter swap does (`SWAP_PROGRAMS`), is paid for by the
+ *   user, and moves SOL only into the user's own wrapped SOL account.
+ * - EVM swaps: only KyberSwap's router may be approved or called (`isKyberRouter`), and a swap
+ *   never sends more of the native coin than the quote said.
+ */
+
+import { RateLimiter, type RateLimitOptions } from "./public-api-core.ts";
+import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from "./solana-programs.ts";
+
+export { RateLimiter };
+
+/* ---------- rate limits ---------- */
+
+export type LimitName =
+  | "page"
+  | "fn"
+  | "heavy"
+  | "checkout"
+  | "notify"
+  | "auth"
+  | "image"
+  | "jupiter"
+  | "health"
+  | "cron";
+
+/**
+ * Token buckets per caller. `capacity` is the burst, `refillPerSec` the steady rate. Sized well
+ * above what an open desk does (a desk tab makes ~40 server calls a minute), with room for several
+ * people behind one shared address (office or mobile network), so only scripts hammering the site
+ * ever see a 429.
+ */
+export const RATE_LIMITS: Record<LimitName, RateLimitOptions> = {
+  /** Page loads (server-rendered HTML). */
+  page: { capacity: 240, refillPerSec: 4, maxKeys: 20_000 },
+  /** Every server function call, all functions together. */
+  fn: { capacity: 600, refillPerSec: 10, maxKeys: 20_000 },
+  /** One function that calls a rate-limited upstream (per function, per caller). */
+  heavy: { capacity: 60, refillPerSec: 1, maxKeys: 20_000 },
+  /** Opening or checking a plan checkout. */
+  checkout: { capacity: 20, refillPerSec: 0.2, maxKeys: 5_000 },
+  /** Test alerts and Telegram links (they send messages). */
+  notify: { capacity: 5, refillPerSec: 1 / 60, maxKeys: 5_000 },
+  /** Outer cap on /api/auth/* (Better Auth also limits sign-in per address in the database). */
+  auth: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
+  /** Server-rendered share images (CPU heavy). */
+  image: { capacity: 30, refillPerSec: 0.5, maxKeys: 10_000 },
+  /** The keyed Jupiter relay (spends MemeTrack's Jupiter key). */
+  jupiter: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
+  /** Uptime probes. */
+  health: { capacity: 30, refillPerSec: 0.5, maxKeys: 5_000 },
+  /** The alert runner (one scheduler calling every minute). */
+  cron: { capacity: 20, refillPerSec: 0.2, maxKeys: 1_000 },
+};
+
+/** Server functions that call slow or rate-limited upstreams, each limited on its own. */
+export const HEAVY_FUNCTIONS: ReadonlySet<string> = new Set([
+  "lookupWallet",
+  "moreWalletTrades",
+  "walletBalances",
+  "loadWalletActivity",
+  "loadLaunchCheck",
+  "loadRugWatch",
+  "loadCandles",
+  "loadSnaps",
+  "getPlatformBoard",
+  "loadChainCoins",
+  "scanWalletHistory",
+  "rescanWalletHistory",
+  "loadMentions",
+  "lookupInvite",
+  "getPublicShare",
+  "getPublicTrade",
+  "getMyShare",
+  "getMyTradeShare",
+  "getMyPositionShare",
+]);
+
+export const CHECKOUT_FUNCTIONS: ReadonlySet<string> = new Set([
+  "startCardCheckout",
+  "confirmCardCheckout",
+  "openBillingPortal",
+  "startCryptoCheckout",
+  "checkCryptoPayment",
+]);
+
+export const NOTIFY_FUNCTIONS: ReadonlySet<string> = new Set(["sendTestAlert", "startTelegramLink"]);
+
+export type LimitCheck = { name: LimitName; scope: string };
+
+/**
+ * The buckets one request must pass, outermost first. Empty when the request has its own limit
+ * (`/api/v1/*`), is signed by its sender (Stripe webhook), or is a static file.
+ */
+export function classifyRequest(pathname: string): LimitCheck[] {
+  const path = pathname.toLowerCase();
+  if (path.startsWith("/_serverfn/")) return [{ name: "fn", scope: "fn" }];
+  if (path.startsWith("/api/v1") || path.startsWith("/api/stripe/webhook")) return [];
+  if (path.startsWith("/api/auth/")) return [{ name: "auth", scope: "auth" }];
+  if (path.startsWith("/api/share-image/")) return [{ name: "image", scope: "image" }];
+  if (path.startsWith("/api/jupiter/")) return [{ name: "jupiter", scope: "jupiter" }];
+  if (path.startsWith("/api/health")) return [{ name: "health", scope: "health" }];
+  if (path.startsWith("/api/alerts/run")) return [{ name: "cron", scope: "cron" }];
+  if (path.startsWith("/api/")) return [{ name: "fn", scope: "api" }];
+  if (/^\/(assets|splash|icons?)\//.test(path) || /\.(js|css|png|jpe?g|svg|webp|ico|woff2?|webmanifest|txt|xml|map)$/.test(path)) return [];
+  return [{ name: "page", scope: "page" }];
+}
+
+/**
+ * Extra buckets for one server function, by its name (on top of the shared "fn" bucket every
+ * server function call already passed).
+ */
+export function classifyFunction(name: string | null | undefined): LimitCheck[] {
+  if (!name) return [];
+  const checks: LimitCheck[] = [];
+  if (HEAVY_FUNCTIONS.has(name)) checks.push({ name: "heavy", scope: `fn:${name}` });
+  if (CHECKOUT_FUNCTIONS.has(name)) checks.push({ name: "checkout", scope: "checkout" });
+  if (NOTIFY_FUNCTIONS.has(name)) checks.push({ name: "notify", scope: "notify" });
+  return checks;
+}
+
+/** Friendly message for a 429. */
+export function tooManyMessage(retryAfterSec: number): string {
+  const wait = Math.max(1, Math.ceil(retryAfterSec));
+  return `Too many requests. Try again in ${wait} second${wait === 1 ? "" : "s"}.`;
+}
+
+/* ---------- sign-in attempts per account ---------- */
+
+/** Sign-in attempts allowed per email address in `SIGN_IN_WINDOW_SEC`, from any IP. */
+export const SIGN_IN_MAX_PER_EMAIL = 10;
+export const SIGN_IN_WINDOW_SEC = 15 * 60;
+
+/** The key a sign-in attempt counts against (lower-cased, trimmed email). Null for junk. */
+export function signInKey(email: unknown): string | null {
+  if (typeof email !== "string") return null;
+  const clean = email.trim().toLowerCase();
+  if (!clean || clean.length > 254 || !clean.includes("@")) return null;
+  return `signin:${clean}`;
+}
+
+/* ---------- web push endpoints ---------- */
+
+/** Hosts of the browser push services (Chrome/Edge/Opera via FCM, Firefox, Safari, Windows). */
+const PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"];
+const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
+
+/** True for an https URL on a real browser push service. Alerts are POSTed to it by the server. */
+export function isPushEndpoint(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 1000) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+/* ---------- avatars ---------- */
+
+/** A base64 raster image data URL (no SVG, which can carry script). */
+export function isSafeAvatar(value: unknown, maxLength = 120_000): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= maxLength &&
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+  );
+}
+
+/* ---------- Solana swap transactions ---------- */
+
+export const JUPITER_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+export const MEMO_V1_PROGRAM = "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo";
+
+/** The only programs a Jupiter swap calls directly; routing to pools happens inside Jupiter. */
+export const SWAP_PROGRAMS: ReadonlySet<string> = new Set([
+  JUPITER_PROGRAM,
+  COMPUTE_BUDGET_PROGRAM,
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+  TOKEN_2022_PROGRAM,
+  ATA_PROGRAM,
+  MEMO_PROGRAM,
+  MEMO_V1_PROGRAM,
+]);
+
+/** The parts of a compiled (legacy or v0) message the check needs. */
+export type SwapMessage = {
+  /** Account keys written in the message itself (lookup-table keys come after these). */
+  staticKeys: string[];
+  numRequiredSignatures: number;
+  instructions: { programIdIndex: number; accounts: number[]; data: Uint8Array }[];
+};
+
+function u32le(data: Uint8Array) {
+  return data.length >= 4 ? (data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24)) >>> 0 : -1;
+}
+
+/**
+ * Checks a swap transaction built by Jupiter before the wallet is asked to sign it. Returns null
+ * when it looks like a plain swap, or the reason it was refused.
+ *
+ * - The user pays the fee and is the only signer.
+ * - Only `SWAP_PROGRAMS` are called at the top level (a program can't come from a lookup table).
+ * - A System transfer only moves SOL from the user into their own wrapped SOL account.
+ * - Token program calls are only SyncNative and CloseAccount back to the user.
+ */
+export function checkSwapMessage(msg: SwapMessage, user: string, wsolAccount: string): string | null {
+  if (msg.staticKeys[0] !== user) return "The transaction is not paid for by your wallet.";
+  if (msg.numRequiredSignatures !== 1) return "The transaction asks for more signers than your wallet.";
+  const key = (index: number) => (index < msg.staticKeys.length ? msg.staticKeys[index] : null);
+  for (const ix of msg.instructions) {
+    const program = key(ix.programIdIndex);
+    if (!program || !SWAP_PROGRAMS.has(program)) return "The transaction calls a program a Jupiter swap never uses.";
+    if (program === SYSTEM_PROGRAM) {
+      // 2 = Transfer { lamports }: accounts [from, to].
+      if (u32le(ix.data) !== 2 || ix.data.length !== 12) return "The transaction does something with your SOL a swap never does.";
+      if (key(ix.accounts[0]) !== user || key(ix.accounts[1]) !== wsolAccount)
+        return "The transaction sends SOL somewhere other than your own wrapped SOL account.";
+    }
+    if (program === TOKEN_PROGRAM || program === TOKEN_2022_PROGRAM) {
+      const op = ix.data[0];
+      // 17 = SyncNative.
+      if (op === 17 && ix.data.length === 1) continue;
+      // 9 = CloseAccount: accounts [account, destination, owner]. Rent and SOL must come back to you.
+      if (op === 9 && ix.data.length === 1) {
+        if (key(ix.accounts[1]) !== user) return "The transaction closes a token account into someone else's wallet.";
+        continue;
+      }
+      return "The transaction moves tokens in a way a swap never does.";
+    }
+  }
+  return null;
+}
+
+/* ---------- EVM swaps (KyberSwap) ---------- */
+
+/** KyberSwap MetaAggregationRouterV2, the same address on Base and BNB Chain. */
+export const KYBER_ROUTERS: ReadonlySet<string> = new Set(["0x6131b5fae19ea4f9d964eac0408e4408b66337b5"]);
+
+export function isKyberRouter(address: unknown): boolean {
+  return typeof address === "string" && KYBER_ROUTERS.has(address.toLowerCase());
+}
+
+/**
+ * The native coin a KyberSwap swap may send: exactly the quoted amount on a buy (native in),
+ * nothing on a sell. Null when the built transaction asks for anything else.
+ */
+export function evmSwapValue(side: "buy" | "sell", quotedIn: bigint, built: string | undefined): bigint | null {
+  let value: bigint;
+  try {
+    value = BigInt(built || (side === "buy" ? quotedIn.toString() : "0"));
+  } catch {
+    return null;
+  }
+  if (side === "sell") return value === 0n ? value : null;
+  return value > 0n && value <= quotedIn ? value : null;
+}

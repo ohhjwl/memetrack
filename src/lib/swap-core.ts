@@ -220,6 +220,9 @@ export function explainSwapError(stage: SwapErrorStage, err: unknown, ctx: { sli
   const onChain = stage === "chain";
   const make = (title: string, detail: string, fix: SwapFix): SwapError => ({ title, detail, fix, raw });
 
+  // The pre-sign check in jupiter.ts (checkSwapMessage) refused the transaction Jupiter built.
+  if (text.startsWith("memetrack stopped this transaction"))
+    return make("MemeTrack stopped this swap", `${raw.replace(/^MemeTrack stopped this transaction before signing: /, "The transaction Jupiter sent back didn't look like a normal swap: ")} ${NOTHING_MOVED}`, "none");
   if (/user rejected|rejected the request|user denied|declined|cancell?ed|4001|closed the (popup|window)/.test(text))
     return make("You cancelled in your wallet", NOTHING_MOVED, "none");
   if (stage === "wallet" || /not the one you selected|wallet is not connected|no-wallet/.test(text)) {

@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 /**
  * Relay to Jupiter's keyed API. Only runs when JUPITER_API_KEY is set in Vercel (a free key from
  * portal.jup.ag); otherwise it answers 404 and the browser goes to Jupiter's keyless hosts.
- * Only the three calls the ticket makes are passed through, so this is not an open proxy.
+ * Only the three calls the ticket makes are passed through, so this is not an open proxy, and only
+ * for requests from MemeTrack's own pages (rate limited per caller in src/start.ts).
  * The key never reaches the browser. Swaps are still built for, and signed by, the user's wallet.
  */
 const ALLOWED = new Set(["/swap/v1/quote", "/swap/v1/swap", "/price/v3"]);
@@ -16,6 +17,10 @@ async function relay(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/jupiter/, "");
   if (!ALLOWED.has(path)) return new Response("Not allowed", { status: 404 });
+  // MemeTrack's own pages only: other sites can't spend our Jupiter key from their visitors'
+  // browsers. (Scripts without a browser are held back by the rate limit in src/start.ts.)
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return new Response("Not allowed", { status: 403 });
   const headers: Record<string, string> = { "x-api-key": key, accept: "application/json" };
   let body: string | undefined;
   if (request.method === "POST") {

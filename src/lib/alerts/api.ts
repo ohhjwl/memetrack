@@ -1,3 +1,4 @@
+import { isPushEndpoint } from "@/lib/security-core";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -211,7 +212,8 @@ export const savePushSub = createServerFn({ method: "POST" })
     auth: String(input?.auth ?? "").slice(0, 100),
   }))
   .handler(async ({ context, data }) => {
-    if (!/^https:\/\//.test(data.endpoint) || !data.p256dh || !data.auth) return { ok: false as const };
+    // The server POSTs alerts to this URL, so only real browser push services are accepted.
+    if (!isPushEndpoint(data.endpoint) || !data.p256dh || !data.auth) return { ok: false as const };
     const sql = await getSql();
     await ensureRow(context.userId);
     await sql`

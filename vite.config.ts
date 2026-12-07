@@ -91,7 +91,11 @@ export default defineConfig(({ command, isPreview }) => ({
               "/**": {
                 headers: {
                   "X-Frame-Options": "DENY",
-                  "Content-Security-Policy": "frame-ancestors 'none'",
+                  // Framing refused; no <base> hijack or plugin objects. A full script-src policy would
+                  // also need every wallet, chart and analytics origin listed; see SECURITY.md.
+                  "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+                  "Strict-Transport-Security": "max-age=63072000",
+                  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
                   "X-Content-Type-Options": "nosniff",
                   "Referrer-Policy": "strict-origin-when-cross-origin",
                   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
@@ -102,7 +106,8 @@ export default defineConfig(({ command, isPreview }) => ({
               // server/middleware/embed-frame.ts drops the X-Frame-Options the rule above adds.
               "/embed/**": {
                 headers: {
-                  "Content-Security-Policy": "frame-ancestors *",
+                  "Content-Security-Policy": "frame-ancestors *; base-uri 'self'; object-src 'none'",
+                  "Strict-Transport-Security": "max-age=63072000",
                   "X-Content-Type-Options": "nosniff",
                   "Referrer-Policy": "strict-origin-when-cross-origin",
                   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
