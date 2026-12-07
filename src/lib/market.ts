@@ -1,6 +1,6 @@
 import { upstreamFetch } from "@/lib/upstream";
 import { fromGoPlus, pickGoPlus, type GoPlusResponse } from "@/lib/evm-safety-core";
-import { balanceByChain, EVM_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate } from "@/lib/chains";
+import { balanceByChain, EVM_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate, looksLikeMeme } from "@/lib/chains";
 
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
@@ -222,7 +222,7 @@ export async function loadTrending(): Promise<Token[]> {
 
   const tokens = bestByToken(batches.flat())
     .map((pair) => toToken(pair, meta.get(`${pair.chainId}:${pair.baseToken.address}`)))
-    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol));
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol) && looksLikeMeme(token));
 
   // Top 48 by volume, plus at least 14 Base and 14 BNB coins so those chains always have a list.
   return balanceByChain(tokens, 48, 14, EVM_CHAINS);
@@ -253,7 +253,7 @@ export async function loadChainTrending(chain: "base" | "bsc"): Promise<Token[]>
   );
   return bestByToken(batches.flat().filter((pair) => pair.chainId === chain))
     .map((pair) => toToken(pair))
-    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol))
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol) && looksLikeMeme(token))
     .sort((a, b) => b.volume - a.volume)
     .slice(0, 40);
 }
