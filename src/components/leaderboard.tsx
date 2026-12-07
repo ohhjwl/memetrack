@@ -7,11 +7,53 @@ import { cn, pnl } from "@/lib/utils";
 import { PlatformBoardList } from "@/components/platform-board";
 import { PLATFORM_LABEL, PLATFORMS, type PlatformId, type PlatformWindow } from "@/lib/platform-board-core";
 import { usePlatformBoard } from "@/lib/platform-board";
+import { InviteBadgeChip } from "@/components/invite-badge";
+import { getInviterBoard, type InviterBoard, type InviterWindow } from "@/lib/referrals";
+import { INVITE_BADGES, limeName } from "@/lib/referrals-core";
 
-/** Which board the Traders panel shows: MemeTrack paper traders, or pump.fun / Axiom / Fomo. */
-type BoardSource = "memetrack" | PlatformId;
+/** Which board the Traders panel shows: MemeTrack paper traders, top inviters, or pump.fun / Axiom / Fomo. */
+type BoardSource = "memetrack" | "inviters" | PlatformId;
 const SOURCE_KEY = "mt-trader-source";
-const SOURCES: readonly BoardSource[] = ["memetrack", ...PLATFORMS];
+const SOURCES: readonly BoardSource[] = ["memetrack", "inviters", ...PLATFORMS];
+
+/** Top inviters, loaded only while that tab is open. */
+function useInviterBoard(on: boolean) {
+  const load = useServerFn(getInviterBoard);
+  const [range, setRange] = useState<InviterWindow>("30d");
+  const [board, setBoard] = useState<InviterBoard | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const ask = useRef(0);
+  useEffect(() => {
+    if (!on) return;
+    const run = () => {
+      const ticket = ++ask.current;
+      setLoading(true);
+      void load({ data: range })
+        .then((next) => {
+          if (ticket !== ask.current) return;
+          setBoard(next);
+          setError("");
+        })
+        .catch(() => {
+          if (ticket === ask.current) setError("Couldn't load top inviters. Sign in, or try again in a moment.");
+        })
+        .finally(() => {
+          if (ticket === ask.current) setLoading(false);
+        });
+    };
+    run();
+    const id = globalThis.setInterval(run, 120_000);
+    return () => globalThis.clearInterval(id);
+  }, [load, on, range]);
+  return { board: board?.window === range ? board : null, range, setRange, loading, error };
+}
+
+function sourceLabel(id: BoardSource) {
+  if (id === "memetrack") return "MemeTrack";
+  if (id === "inviters") return "Inviters";
+  return PLATFORM_LABEL[id];
+}
 
 function readSource(): BoardSource {
   try {
@@ -121,8 +163,10 @@ export function TraderBoard({
   const follow = useServerFn(followTrader);
   const [source, setSource] = useBoardSource();
   const [platformRange, setPlatformRange] = useState<PlatformWindow>("7d");
-  const platform = source === "memetrack" ? null : source;
+  const inviters = source === "inviters";
+  const platform = source === "memetrack" || source === "inviters" ? null : source;
   const external = usePlatformBoard(platform, platformRange);
+  const invites = useInviterBoard(inviters);
   const rows = (board?.rows ?? []).filter((row) => !followOnly || followed.includes(row.id));
   const mine = board?.mine ?? null;
   const showMine = mine && !(mine.rank && rows.some((row) => row.me));
@@ -132,7 +176,11 @@ export function TraderBoard({
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">Traders</h2>
-          {platform ? (
+          {inviters ? (
+            <p className="truncate text-[0.6875rem] text-faint" title="Ranked by friends who joined with their invite link and made 3+ paper trades.">
+              Top inviters, {invites.range === "30d" ? "30 days" : "all time"}
+            </p>
+          ) : platform ? (
             <p className="truncate text-[0.6875rem] text-faint" title={`Top ${PLATFORM_LABEL[platform]} traders by realized profit, from public data providers.`}>
               {PLATFORM_LABEL[platform]} realized P&amp;L, {platformRange === "7d" ? "7 days" : "30 days"}
             </p>
@@ -143,7 +191,12 @@ export function TraderBoard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {(platform
+          {(inviters
+            ? ([
+                ["30d", "30D"],
+                ["all", "All"],
+              ] as const)
+            : platform
             ? ([
                 ["7d", "7D"],
                 ["30d", "30D"],
@@ -153,20 +206,22 @@ export function TraderBoard({
                 ["7d", "7D"],
               ] as const)
           ).map(([id, label]) => {
-            const on = platform ? platformRange === id : range === id;
+            const on = inviters ? invites.range === id : platform ? platformRange === id : range === id;
             return (
               <button
                 key={id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => (platform ? setPlatformRange(id as PlatformWindow) : onRange(id as BoardWindow))}
+                onClick={() =>
+                  inviters ? invites.setRange(id as InviterWindow) : platform ? setPlatformRange(id as PlatformWindow) : onRange(id as BoardWindow)
+                }
                 className={cn("h-7 rounded-full px-2.5 text-xs font-medium", on ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
               >
                 {label}
               </button>
             );
           })}
-          {platform ? null : (
+          {platform || inviters ? null : (
             <button
               type="button"
               aria-pressed={followOnly}
@@ -188,11 +243,13 @@ export function TraderBoard({
             onClick={() => setSource(id)}
             className={cn("h-7 shrink-0 rounded-full px-2 text-xs font-medium", source === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
-            {id === "memetrack" ? "MemeTrack" : PLATFORM_LABEL[id]}
+            {sourceLabel(id)}
           </button>
         ))}
       </div>
-      {platform ? (
+      {inviters ? (
+        <InviterBoardList board={invites.board} loading={invites.loading} error={invites.error} onOpen={onOpen} />
+      ) : platform ? (
         <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onWallet={onWallet} />
       ) : (
         <>
@@ -232,7 +289,8 @@ export function TraderBoard({
                 <Face name={row.name} />
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[0.8125rem] font-medium">{row.name}</span>
+                    <span className={cn("truncate text-[0.8125rem] font-medium", limeName(row.badge) && "text-hot")}>{row.name}</span>
+                    <InviteBadgeChip id={row.badge} compact />
                     {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
                   </span>
                   <span className="flex items-center gap-1.5 text-[0.6875rem] tabular-nums">
@@ -274,6 +332,82 @@ export function TraderBoard({
       ) : null}
         </>
       )}
+    </>
+  );
+}
+
+/** Top inviters list (Traders board "Inviters" tab). Rows open the trader profile. */
+function InviterBoardList({
+  board,
+  loading,
+  error,
+  onOpen,
+}: {
+  board: InviterBoard | null;
+  loading: boolean;
+  error: string;
+  onOpen: (id: string) => void;
+}) {
+  const rows = board?.rows ?? [];
+  const mine = board?.mine ?? null;
+  const showMine = mine && !rows.some((row) => row.me);
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {!board && loading ? (
+          Array.from({ length: 6 }).map((_, index) => <div key={index} className="mx-3 my-2 h-10 animate-pulse rounded-xl bg-raise" />)
+        ) : error && !board ? (
+          <p className="px-3 py-4 text-sm text-muted">{error}</p>
+        ) : rows.length === 0 ? (
+          <div className="px-3 py-5 text-sm text-muted">
+            <p className="font-medium text-fg">No inviters on the board yet.</p>
+            <p className="mt-1">
+              Share your invite link from Settings. When a friend joins and makes 3 paper trades, you show up here and earn the{" "}
+              {INVITE_BADGES[0].label} badge.
+            </p>
+          </div>
+        ) : (
+          rows.map((row) => (
+            <div
+              key={row.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpen(row.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") onOpen(row.id);
+              }}
+              className={cn("flex w-full cursor-pointer items-center gap-2.5 border-b border-line/60 px-3 py-2.5 text-left hover:bg-raise", row.me && "bg-raise/60")}
+            >
+              <span className="w-5 shrink-0 text-center text-[0.6875rem] tabular-nums text-faint">{row.rank}</span>
+              <Face name={row.name} />
+              <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className={cn("truncate text-[0.8125rem] font-medium", limeName(row.badge) && "text-hot")}>{row.name}</span>
+                  {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
+                </span>
+                <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.6875rem] tabular-nums text-faint">
+                  <InviteBadgeChip id={row.badge} />
+                  <span className="truncate">{row.joined} joined</span>
+                </span>
+              </span>
+              <span className="w-11 shrink-0 text-right">
+                <span className="block text-[0.8125rem] font-semibold tabular-nums text-fg">{row.active}</span>
+                <span className="block text-[0.625rem] text-faint">active</span>
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+      {showMine ? (
+        <div className="flex items-center gap-2.5 border-t border-line px-3 py-2 text-[0.6875rem]">
+          <span className="font-semibold text-fg">You</span>
+          <span className="min-w-0 flex-1 truncate text-faint">
+            {mine.hidden ? "Hidden from the board" : mine.rank ? `Rank ${mine.rank}` : "Not ranked yet"} · {mine.joined} joined
+          </span>
+          <InviteBadgeChip id={mine.badge} compact />
+          <span className="font-semibold tabular-nums">{mine.active} active</span>
+        </div>
+      ) : null}
     </>
   );
 }
