@@ -1,4 +1,4 @@
-import { genericOAuthClient } from "better-auth/client/plugins";
+import { genericOAuthClient, twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
@@ -18,7 +18,9 @@ import { GROK_PROVIDERS } from "./providers";
  * the visitor stays signed in.
  */
 export const authClient = createAuthClient({
-  plugins: [genericOAuthClient()],
+  // twoFactorClient: sign-in answers { twoFactorRedirect: true } for accounts with 2FA on, and
+  // the login page asks for the code (see routes/login.tsx).
+  plugins: [genericOAuthClient(), twoFactorClient()],
   fetchOptions: {
     onRequest(ctx) {
       const token = getBearerToken();

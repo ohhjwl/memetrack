@@ -15,6 +15,7 @@
  */
 import webpush from "web-push";
 import { getSql } from "@/lib/db";
+import { isPushEndpoint } from "@/lib/security-core";
 import { sharedTrending } from "@/lib/trending";
 import { cleanLaunchAlertRule, launchAlertCandidate, launchAlertText, pickLaunchAlerts, type Launch, type LaunchAlertRule } from "@/lib/launches-core";
 import {
@@ -245,6 +246,11 @@ export async function deliver(
     const payload = JSON.stringify({ title: message.title, body: message.body, url, tag: message.tokenId ?? message.path });
     await Promise.all(
       subs.map(async (sub) => {
+        // Subscriptions saved before endpoints were checked: never POST anywhere but a push service.
+        if (!isPushEndpoint(sub.endpoint)) {
+          await sql`delete from push_subs where endpoint = ${sub.endpoint}`;
+          return;
+        }
         try {
           await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 900 });
           sent += 1;

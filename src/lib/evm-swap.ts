@@ -17,6 +17,7 @@ import {
   type RouteSummary,
   type RoutesBody,
 } from "@/lib/evm-swap-core";
+import { evmSwapValue, isKyberRouter } from "@/lib/security-core";
 import { SWAP_FEE_BPS } from "@/lib/swap-fee";
 import { upstreamFetch } from "@/lib/upstream";
 
@@ -232,6 +233,8 @@ export async function quoteEvm(input: {
     const summary = body.data?.routeSummary;
     const router = body.data?.routerAddress;
     if (!summary || !isAddress(router)) throw new Error("4008 route not found");
+    // Only KyberSwap's own router is ever approved or called, whatever the API answers.
+    if (!isKyberRouter(router)) throw new Error("KyberSwap answered with an unknown router, so the swap was stopped.");
     return { ok: true, summary, router, view: quoteView(summary, input.outDecimals, input.slippageBps), feeOn: feeEchoed(summary, EVM_FEE) };
   } catch (error) {
     return { ok: false, error };
@@ -266,6 +269,7 @@ export async function sendEvmSwap(input: {
   const provider = evmProvider();
   if (!provider) throw new Error("No EVM wallet found");
   if (EVM_FEE && !input.quote.feeOn) throw new Error("The route came back without the platform fee, so it was not sent. Try again.");
+  if (!isKyberRouter(input.quote.router)) throw new Error("KyberSwap answered with an unknown router, so the swap was stopped.");
   await ensureChain(input.chain);
   const kyber = CHAINS[input.chain].kyber as string;
 
@@ -295,7 +299,12 @@ export async function sendEvmSwap(input: {
   });
   const data = built.data;
   if (!data?.data || !isAddress(data.routerAddress)) throw new Error("KyberSwap could not build the swap");
-  const value = input.side === "buy" ? BigInt(data.transactionValue || input.quote.view.amountIn.toString()) : BigInt(data.transactionValue || "0");
+  // The built swap must go to the same KyberSwap router the quote named (the one a sell approved),
+  // and never send more ETH / BNB than the quote.
+  if (!isKyberRouter(data.routerAddress) || data.routerAddress.toLowerCase() !== input.quote.router.toLowerCase())
+    throw new Error("KyberSwap built the swap for an unknown router, so it was not sent.");
+  const value = evmSwapValue(input.side, input.quote.view.amountIn, data.transactionValue);
+  if (value == null) throw new Error("KyberSwap asked to send a different amount than quoted, so the swap was not sent.");
 
   input.onStage?.("sign");
   const hash = (await provider.request({

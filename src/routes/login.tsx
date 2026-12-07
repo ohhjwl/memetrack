@@ -60,6 +60,11 @@ function Login() {
     typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "Account created. Log in to open the desk." : "",
   );
   const [busy, setBusy] = useState(false);
+  // Second step for accounts with two-factor sign-in on.
+  const [twoStep, setTwoStep] = useState(false);
+  const [code, setCode] = useState("");
+  const [useBackup, setUseBackup] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
   const [igOpen, setIgOpen] = useState(() => !seenInstagram());
   const creating = mode === "create";
 
@@ -88,6 +93,12 @@ function Login() {
       } else {
         const result = await authClient.signIn.email({ email, password });
         if (result.error) throw new Error(result.error.message || "Could not sign in");
+        if ((result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+          setTwoStep(true);
+          setCode("");
+          setPassword("");
+          return;
+        }
       }
       await navigate({ to: "/app" });
     } catch (err) {
@@ -99,6 +110,26 @@ function Login() {
       } else {
         setError(message);
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const clean = useBackup ? code.trim() : code.replace(/\s+/g, "");
+      const result = useBackup
+        ? await authClient.twoFactor.verifyBackupCode({ code: clean, trustDevice })
+        : await authClient.twoFactor.verifyTotp({ code: clean, trustDevice });
+      if (result.error) throw new Error(result.error.message || "That code didn't work");
+      await navigate({ to: "/app" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "That code didn't work";
+      setError(/cookie|unauthorized/i.test(message) ? "That sign-in timed out. Enter your email and password again." : message);
+      if (/cookie|unauthorized/i.test(message)) setTwoStep(false);
     } finally {
       setBusy(false);
     }
@@ -138,6 +169,63 @@ function Login() {
           <Wordmark />
         </Link>
         <div className="landing-card mt-8 p-6 sm:p-8 lg:mt-0">
+        {twoStep ? (
+          <>
+            <h1 className="font-display text-[2.25rem] font-bold leading-tight tracking-[-0.035em]">Two-step check</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
+              {useBackup ? "Enter one of your backup codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}
+            </p>
+            <form onSubmit={submitCode} className="mt-7 space-y-2.5">
+              <label htmlFor="mt-2fa-code" className="sr-only">
+                {useBackup ? "Backup code" : "Authenticator code"}
+              </label>
+              <input
+                id="mt-2fa-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                required
+                autoFocus
+                inputMode={useBackup ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                pattern={useBackup ? undefined : "[0-9 ]{6,7}"}
+                maxLength={useBackup ? 32 : 7}
+                placeholder={useBackup ? "Backup code" : "123 456"}
+                className="landing-input text-center font-mono tracking-[0.3em]"
+              />
+              <label className="flex items-center gap-2 px-1 py-1 text-sm text-[var(--land-muted)]">
+                <input type="checkbox" checked={trustDevice} onChange={(event) => setTrustDevice(event.target.checked)} className="size-4 accent-[#c8f169]" />
+                Trust this device for 30 days
+              </label>
+              {error ? <p className="rounded-xl bg-[#ff5470]/10 px-3 py-2 text-sm text-[#ffa3b2]">{error}</p> : null}
+              <button type="submit" disabled={busy} className="landing-cta !mt-4 w-full disabled:opacity-40">
+                {busy ? "Checking…" : "Verify and log in"}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => {
+                setUseBackup(!useBackup);
+                setCode("");
+                setError("");
+              }}
+              className="mt-4 w-full text-center text-sm text-[var(--land-muted)] hover:text-white"
+            >
+              {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTwoStep(false);
+                setCode("");
+                setError("");
+              }}
+              className="mt-2 w-full text-center text-sm text-[var(--land-faint)] hover:text-white"
+            >
+              Back
+            </button>
+          </>
+        ) : (
+        <>
         <h1 className="font-display text-[2.25rem] font-bold leading-tight tracking-[-0.035em]">{creating ? "Create an account" : "Welcome back"}</h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
           Paper, the rug check, and the tape are waiting.
@@ -186,6 +274,8 @@ function Login() {
         >
           {creating ? "Already have an account? Log in" : "Need an account? Create one"}
         </button>
+        </>
+        )}
         </div>
         <p className="mt-6 text-center text-xs text-[var(--land-faint)] lg:hidden">Non-custodial. MemeTrack never holds your keys.</p>
         <LegalLinks tone="dark" className="mt-3 justify-center" />
