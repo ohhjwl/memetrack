@@ -726,9 +726,13 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
     // Rank is a nice-to-have; the card still loads without it.
   }
 
+  const { badgesForIds } = await import("@/lib/invites.server");
+  const badge = (await badgesForIds([id])).get(id) ?? null;
+
   return {
     found: true,
     id,
+    badge,
     name: publicName(profile.display_name, id),
     avatar: profile.avatar || "",
     bio: profile.bio || "",

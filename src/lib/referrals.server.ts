@@ -239,6 +239,8 @@ export async function claimReferral(refereeId: string, code: string): Promise<{ 
     });
   }
   await sql`update referrals set signup_status = ${signupStatus} where referee_id = ${refereeId}`;
+  const { forgetInvites } = await import("@/lib/invites.server");
+  forgetInvites();
   return { status: "claimed", inviter: name };
 }
 
@@ -335,6 +337,11 @@ export async function referralStats(userId: string): Promise<ReferralStats> {
   const rewards = await sql<{ referee_id: string; days: number; credit_usd: string | number; kind: string; created_at: unknown; reversed_at: unknown }>`
     select referee_id, days, credit_usd, kind, created_at, reversed_at from referral_rewards where referrer_id = ${userId}
   `;
+  const { activeFriendIds, inviteVisits } = await import("@/lib/invites.server");
+  const [activeIds, visits] = await Promise.all([
+    activeFriendIds(sql, userId).catch(() => new Set<string>()),
+    inviteVisits(sql, code).catch(() => ({ visits: 0, visits30d: 0 })),
+  ]);
   const live = rewards.filter((r) => !r.reversed_at);
   const per = new Map<string, { days: number; credit: number }>();
   for (const r of live) {
@@ -352,6 +359,9 @@ export async function referralStats(userId: string): Promise<ReferralStats> {
     daysEarned: live.reduce((sum, r) => sum + (Number(r.days) || 0), 0),
     creditUsd: Math.round(live.reduce((sum, r) => sum + (Number(r.credit_usd) || 0), 0) * 100) / 100,
     signupRewardsLeft: Math.max(0, SIGNUP_REWARDS_PER_30D - recentSignups),
+    visits: visits.visits,
+    visits30d: visits.visits30d,
+    active: activeIds.size,
     friends: friends.slice(0, 20).map((f) => {
       const got = per.get(f.referee_id) ?? { days: 0, credit: 0 };
       return {
@@ -361,6 +371,7 @@ export async function referralStats(userId: string): Promise<ReferralStats> {
         days: got.days,
         creditUsd: Math.round(got.credit * 100) / 100,
         note: signupNote(f.signup_status),
+        active: activeIds.has(f.referee_id),
       };
     }),
   };
