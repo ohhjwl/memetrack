@@ -28,7 +28,7 @@ coin link, and settings (on/off, per site, corner, start minimised).
 
 1. Sign in at https://chrome.google.com/webstore/devconsole (one-time $5 developer fee).
 2. New item, upload `memetrack-safety-extension.zip`.
-3. Store listing: use the screenshots from the PR, category "Tools", and the privacy answers:
+3. Store listing: use the images in `store-images/` (resize to 1280x800), category "Tools", and the privacy answers:
    no user data collected; the only permission is `storage` (settings) plus `activeTab` (the
    popup reads the current tab's address to find the coin); host access to www.memetrack.lol
    only, to read the safety API.
