@@ -2,32 +2,21 @@ import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 import { upstreamFetch } from "@/lib/upstream";
 
-export type Candle = {
-  time: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-};
+import {
+  CHART_FRAMES,
+  frameSpec,
+  isFrameId,
+  needsRollup,
+  parseTicks,
+  rollup,
+  ticksToCandles,
+  type Candle,
+  type FrameId,
+  type FrameSpec,
+  type TickBody,
+} from "@/lib/chart-core";
 
-export const CHART_FRAMES = [
-  { id: "1m", label: "1m", timeframe: "minute", aggregate: 1, bucket: 60 },
-  { id: "3m", label: "3m", timeframe: "minute", aggregate: 1, bucket: 180 },
-  { id: "5m", label: "5m", timeframe: "minute", aggregate: 5, bucket: 300 },
-  { id: "15m", label: "15m", timeframe: "minute", aggregate: 15, bucket: 900 },
-  { id: "30m", label: "30m", timeframe: "minute", aggregate: 15, bucket: 1800 },
-  { id: "1H", label: "1H", timeframe: "hour", aggregate: 1, bucket: 3600 },
-  { id: "2H", label: "2H", timeframe: "hour", aggregate: 1, bucket: 7200 },
-  { id: "4H", label: "4H", timeframe: "hour", aggregate: 4, bucket: 14400 },
-  { id: "6H", label: "6H", timeframe: "hour", aggregate: 1, bucket: 21600 },
-  { id: "12H", label: "12H", timeframe: "hour", aggregate: 12, bucket: 43200 },
-  { id: "1D", label: "1D", timeframe: "day", aggregate: 1, bucket: 86400 },
-  { id: "3D", label: "3D", timeframe: "day", aggregate: 1, bucket: 259200 },
-  { id: "1W", label: "1W", timeframe: "day", aggregate: 1, bucket: 604800 },
-] as const;
-
-export type FrameId = (typeof CHART_FRAMES)[number]["id"];
+export { CHART_FRAMES, type Candle, type FrameId };
 
 const NET: Record<string, string> = {
   solana: "solana",
@@ -35,8 +24,6 @@ const NET: Record<string, string> = {
   bsc: "bsc",
   base: "base",
 };
-
-const FRAMES = new Set(CHART_FRAMES.map((frame) => frame.id));
 
 const cache = new Map<string, { at: number; candles: Candle[] }>();
 
@@ -68,23 +55,32 @@ function parseList(raw: unknown): Candle[] {
   return unique;
 }
 
-async function getJson(url: string): Promise<{
-  data?: { attributes?: { ohlcv_list?: unknown; address?: string } } | { attributes?: { address?: string } }[];
-}> {
+type GeckoBody = {
+  data?: { attributes?: Record<string, unknown> } | { attributes?: Record<string, unknown> }[];
+};
+
+async function getJson(url: string): Promise<GeckoBody> {
   // upstreamFetch paces GeckoTerminal, retries a 429 once (honouring Retry-After) and times out.
   const res = await upstreamFetch(url, { headers: { accept: "application/json" }, timeoutMs: 8000 });
   if (!res.ok) throw new Error(String(res.status));
-  return (await res.json()) as {
-    data?: { attributes?: { ohlcv_list?: unknown; address?: string } } | { attributes?: { address?: string } }[];
-  };
+  return (await res.json()) as GeckoBody;
 }
 
-async function ohlcv(network: string, pool: string, timeframe: string, aggregate: number) {
+async function ohlcv(network: string, pool: string, spec: FrameSpec, before: number) {
+  const params = new URLSearchParams({ aggregate: String(spec.aggregate), limit: String(spec.limit), currency: "usd" });
+  if (before > 0) params.set("before_timestamp", String(before));
   const body = await getJson(
-    `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${encodeURIComponent(pool)}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=240&currency=usd`,
+    `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${encodeURIComponent(pool)}/ohlcv/${spec.timeframe}?${params}`,
   );
   const list = body.data && !Array.isArray(body.data) ? body.data.attributes?.ohlcv_list : undefined;
   return parseList(list);
+}
+
+/** The pool's latest swaps (GeckoTerminal gives up to 300 from the last day) as seconds candles. */
+async function swapCandles(network: string, pool: string, token: string, spec: FrameSpec) {
+  const body = await getJson(`https://api.geckoterminal.com/api/v2/networks/${network}/pools/${encodeURIComponent(pool)}/trades`);
+  const list = Array.isArray(body.data) ? body.data : [];
+  return ticksToCandles(parseTicks({ data: list as TickBody["data"] }, token), spec);
 }
 
 async function poolByToken(network: string, address: string) {
@@ -94,51 +90,26 @@ async function poolByToken(network: string, address: string) {
   return typeof first === "string" ? first : "";
 }
 
-const NATIVE_SECONDS: Record<string, number> = {
-  "minute:1": 60,
-  "minute:5": 300,
-  "minute:15": 900,
-  "hour:1": 3600,
-  "hour:4": 14400,
-  "hour:12": 43200,
-  "day:1": 86400,
-};
-
-function rollup(rows: Candle[], seconds: number): Candle[] {
-  if (!rows.length || seconds <= 0) return rows;
-  const out: Candle[] = [];
-  for (const row of rows) {
-    const time = Math.floor(row.time / seconds) * seconds;
-    const last = out[out.length - 1];
-    if (!last || last.time !== time) {
-      out.push({ ...row, time });
-      continue;
-    }
-    last.high = Math.max(last.high, row.high);
-    last.low = Math.min(last.low, row.low);
-    last.close = row.close;
-    last.volume += row.volume;
-  }
-  return out;
-}
-
 export const loadCandles = createServerFn({ method: "POST" })
-  .validator((input: { chain?: string; pair?: string; address?: string; frame?: string }) => {
+  .validator((input: { chain?: string; pair?: string; address?: string; frame?: string; before?: number }) => {
     const chain = String(input?.chain ?? "").toLowerCase();
     const pair = String(input?.pair ?? "").trim().slice(0, 80);
     const address = String(input?.address ?? "").trim().slice(0, 80);
     const frame = String(input?.frame ?? "5m");
+    const before = Math.floor(Number(input?.before ?? 0));
     if (!NET[chain]) throw new Error("Unsupported chain");
-    if (!FRAMES.has(frame as FrameId)) throw new Error("Bad frame");
+    if (!isFrameId(frame)) throw new Error("Bad frame");
     if (!pair && !address) throw new Error("Missing pool");
     if ((pair && !SAFE_ID.test(pair)) || (address && !SAFE_ID.test(address))) throw new Error("Bad pool");
-    return { chain, pair, address, frame: frame as FrameId };
+    return { chain, pair, address, frame: frame as FrameId, before: Number.isFinite(before) && before > 0 ? before : 0 };
   })
   .handler(async ({ data }) => {
-    const spec = CHART_FRAMES.find((frame) => frame.id === data.frame) ?? CHART_FRAMES[1];
-    const key = `${data.chain}:${data.pair || data.address}:${spec.id}`;
+    const spec = frameSpec(data.frame);
+    // Seconds frames are built from the latest swaps; there's no older page to read.
+    if (spec.source === "trades" && data.before > 0) return { ok: true as const, candles: [] as Candle[], live: false };
+    const key = `${data.chain}:${data.pair || data.address}:${spec.id}:${data.before}`;
     const hit = cache.get(key);
-    const ttl = spec.timeframe === "minute" ? 20_000 : 60_000;
+    const ttl = data.before > 0 ? 10 * 60_000 : spec.source === "trades" ? 4_000 : spec.timeframe === "minute" ? 20_000 : 60_000;
     if (hit && Date.now() - hit.at < ttl) return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
     // Concurrent viewers of the same chart share one GeckoTerminal call.
     const running = inflight.get(key);
@@ -153,9 +124,15 @@ const inflight = new Map<string, Promise<{ ok: true; candles: Candle[]; live: bo
 /** When GeckoTerminal is busy or down, keep showing the last candles for up to this long. */
 const STALE_CANDLES_MS = 15 * 60_000;
 
+async function readPool(network: string, pool: string, token: string, spec: FrameSpec, before: number) {
+  if (spec.source === "trades") return swapCandles(network, pool, token, spec);
+  const rows = await ohlcv(network, pool, spec, before);
+  return needsRollup(spec) ? rollup(rows, spec) : rows;
+}
+
 async function fetchFrame(
-  data: { chain: string; pair: string; address: string },
-  spec: (typeof CHART_FRAMES)[number],
+  data: { chain: string; pair: string; address: string; before: number },
+  spec: FrameSpec,
   key: string,
   hit: { at: number; candles: Candle[] } | undefined,
 ): Promise<{ ok: true; candles: Candle[]; live: boolean }> {
@@ -163,22 +140,20 @@ async function fetchFrame(
   let candles: Candle[] = [];
   if (data.pair) {
     try {
-      candles = await ohlcv(network, data.pair, spec.timeframe, spec.aggregate);
+      candles = await readPool(network, data.pair, data.address, spec, data.before);
     } catch {
       candles = [];
     }
   }
-  if (!candles.length && data.address) {
+  if (!candles.length && data.address && !data.before) {
     try {
       const looked = await poolByToken(network, data.address);
-      if (looked && looked !== data.pair) candles = await ohlcv(network, looked, spec.timeframe, spec.aggregate);
+      if (looked && looked !== data.pair) candles = await readPool(network, looked, data.address, spec, data.before);
     } catch {
       candles = [];
     }
   }
   if (candles.length) {
-    const native = NATIVE_SECONDS[`${spec.timeframe}:${spec.aggregate}`] ?? spec.bucket;
-    if (spec.bucket !== native) candles = rollup(candles, spec.bucket);
     cacheSet(cache, key, { at: Date.now(), candles });
   } else if (hit && Date.now() - hit.at < STALE_CANDLES_MS) {
     return { ok: true as const, candles: hit.candles, live: hit.candles.length > 0 };
