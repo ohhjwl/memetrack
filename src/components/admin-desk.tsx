@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FeeAccountCard } from "@/components/fee-account-card";
 import { RevenueDesk } from "@/components/revenue-desk";
+import { SeasonAdminDesk } from "@/components/season-admin";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -141,7 +142,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"accounts" | "revenue">("accounts");
+  const [tab, setTab] = useState<"accounts" | "revenue" | "seasons">("accounts");
   const load = useServerFn(listAccounts);
   const mod = useServerFn(moderateAccount);
 
@@ -164,7 +165,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   const tabs = (
     <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
-      {(["accounts", "revenue"] as const).map((id) => (
+      {(["accounts", "revenue", "seasons"] as const).map((id) => (
         <button
           key={id}
           type="button"
@@ -173,7 +174,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           onClick={() => setTab(id)}
           className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
-          {id === "accounts" ? "Accounts" : "Revenue"}
+          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : "Seasons"}
         </button>
       ))}
     </div>
@@ -190,6 +191,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         </div>
         {error ? <p className="text-sm text-down">{error}</p> : null}
         {!error && tab === "revenue" ? <RevenueDesk /> : null}
+        {!error && tab === "seasons" ? <SeasonAdminDesk /> : null}
         {!error && tab === "accounts" ? (
           <>
             <div>

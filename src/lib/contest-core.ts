@@ -10,8 +10,26 @@ export const CONTEST_PRIZES = [14, 7, 3] as const;
 export const CONTEST_MIN_SELLS = 3;
 /** The account must be this old when the week ends to win a prize. Stops throwaway accounts. */
 export const CONTEST_MIN_ACCOUNT_DAYS = 3;
-/** Standings kept for each finished week (prize winners are always kept). */
-export const CONTEST_RESULTS_KEPT = 10;
+/**
+ * Standings kept for each finished week (prize winners are always kept). Big
+ * enough that nearly every entrant keeps a season record of their own.
+ */
+export const CONTEST_RESULTS_KEPT = 500;
+/** Most prize places a season can have. */
+export const MAX_PRIZE_PLACES = 5;
+
+/**
+ * One prize place for a season: plan days the server adds by itself, plus an
+ * optional reward the admin hands out by hand (for example "0.5 SOL").
+ */
+export type SeasonPrize = { place: number; planDays: number; reward: string };
+
+/** The standing prizes when the admin hasn't set any: 14 / 7 / 3 plan days. */
+export const DEFAULT_SEASON_PRIZES: SeasonPrize[] = CONTEST_PRIZES.map((planDays, index) => ({
+  place: index + 1,
+  planDays,
+  reward: "",
+}));
 /** Smallest contest buy. Matches the leaderboard ledger. */
 export const CONTEST_MIN_BUY = 5;
 
@@ -97,6 +115,10 @@ export type ContestRow = {
   me: boolean;
   /** Plan days this place would win if the week ended now (0 when it wouldn't). */
   prize: number;
+  /** Prize place (1-based) if the week ended now, 0 when none. */
+  place: number;
+  /** Hand-paid reward for that place, "" when none. */
+  reward: string;
 };
 
 export type Scored = {
@@ -147,18 +169,26 @@ export function prizeBlock(row: Scored, weekEnd: number, taken: Set<string>): In
 }
 
 /**
- * Prize days per user id. Places go to the best eligible traders in order, so
+ * Prize place per user id. Places go to the best eligible traders in order, so
  * a hidden or too-new account in 1st hands 1st place to the next one down.
  */
-export function awardPrizes(scored: Scored[], weekEnd: number): Map<string, number> {
+export function awardPlaces(scored: Scored[], weekEnd: number, places: number = CONTEST_PRIZES.length): Map<string, number> {
   const out = new Map<string, number>();
   const taken = new Set<string>();
+  const max = Math.max(0, Math.min(MAX_PRIZE_PLACES, Math.floor(places)));
   for (const row of scored) {
-    if (out.size >= CONTEST_PRIZES.length) break;
+    if (out.size >= max) break;
     if (prizeBlock(row, weekEnd, taken)) continue;
-    out.set(row.entry.userId, prizeFor(out.size + 1));
+    out.set(row.entry.userId, out.size + 1);
     if (row.entry.identity) taken.add(row.entry.identity);
   }
+  return out;
+}
+
+/** Prize plan days per user id with the standing 14 / 7 / 3 prizes. */
+export function awardPrizes(scored: Scored[], weekEnd: number): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [userId, place] of awardPlaces(scored, weekEnd)) out.set(userId, prizeFor(place));
   return out;
 }
 
@@ -179,8 +209,11 @@ export function rankContest(
   weekEnd: number,
   viewerId: string | null,
   limit = 50,
+  schedule: SeasonPrize[] = DEFAULT_SEASON_PRIZES,
 ): { rows: ContestRow[]; mine: ContestMine | null; entrants: number } {
-  const prizes = awardPrizes(scored, weekEnd);
+  const places = awardPlaces(scored, weekEnd, schedule.length);
+  const prizes = new Map<string, number>();
+  for (const [userId, place] of places) prizes.set(userId, schedule[place - 1]?.planDays ?? 0);
   const visible = scored.filter((row) => !row.entry.hidden);
   const rows: ContestRow[] = visible.slice(0, limit).map((row, index) => ({
     rank: index + 1,
@@ -192,6 +225,8 @@ export function rankContest(
     winRate: row.winRate,
     me: row.entry.userId === viewerId,
     prize: prizes.get(row.entry.userId) ?? 0,
+    place: places.get(row.entry.userId) ?? 0,
+    reward: schedule[(places.get(row.entry.userId) ?? 0) - 1]?.reward ?? "",
   }));
   let mine: ContestMine | null = null;
   if (viewerId) {
@@ -201,7 +236,7 @@ export function rankContest(
       const taken = new Set<string>();
       for (const row of scored) {
         if (row === own) break;
-        if (prizes.has(row.entry.userId) && row.entry.identity) taken.add(row.entry.identity);
+        if (places.has(row.entry.userId) && row.entry.identity) taken.add(row.entry.identity);
       }
       mine = {
         rank: at >= 0 ? at + 1 : null,
@@ -217,11 +252,19 @@ export function rankContest(
   return { rows, mine, entrants: scored.length };
 }
 
-/** Rows kept as history for a finished week: the top finishers and every prize winner. */
-export function resultsToKeep(scored: Scored[], prizes: Map<string, number>) {
+/**
+ * Rows kept as history for a finished week: the top finishers and every prize
+ * winner. `prizes` maps user id to plan days; `places` (optional) to prize place.
+ */
+export function resultsToKeep(scored: Scored[], prizes: Map<string, number>, places?: Map<string, number>) {
   return scored
-    .map((row, index) => ({ row, rank: index + 1, prize: prizes.get(row.entry.userId) ?? 0 }))
-    .filter((item) => item.rank <= CONTEST_RESULTS_KEPT || item.prize > 0);
+    .map((row, index) => ({
+      row,
+      rank: index + 1,
+      prize: prizes.get(row.entry.userId) ?? 0,
+      place: places?.get(row.entry.userId) ?? 0,
+    }))
+    .filter((item) => item.rank <= CONTEST_RESULTS_KEPT || item.prize > 0 || item.place > 0);
 }
 
 export function blockMessage(block: Ineligible | null, sells: number) {
@@ -243,13 +286,35 @@ export function blockMessage(block: Ineligible | null, sells: number) {
   }
 }
 
-export type ContestWinner = { place: number; id: string; name: string; pnl: number; returnPct: number; prize: number; me: boolean };
-export type ContestWeek = { week: string; entrants: number; winners: ContestWinner[] };
+export type ContestWinner = {
+  place: number;
+  id: string;
+  name: string;
+  pnl: number;
+  returnPct: number;
+  /** Plan days won. */
+  prize: number;
+  /** Hand-paid reward, "" when none. */
+  reward: string;
+  me: boolean;
+};
+export type ContestWeek = { week: string; season: number; entrants: number; winners: ContestWinner[] };
+
+/** One finished season from the viewer's side. */
+export type MySeason = { week: string; season: number; rank: number; entrants: number; pnl: number; returnPct: number; sells: number; place: number };
+
+/** Podium counts for one trader across every finished season. */
+export type Trophies = { gold: number; silver: number; bronze: number; podiums: number; seasons: number; bestRank: number | null };
+
+export type FameRow = { rank: number; id: string; name: string; gold: number; silver: number; bronze: number; podiums: number; totalPnl: number; me: boolean };
 
 export type Contest = {
   week: string;
+  /** Season number of this week (Season 1 = week of Nov 30, 2026). */
+  season: number;
   endsAt: number;
-  prizes: readonly number[];
+  /** This week's prize places. */
+  prizes: SeasonPrize[];
   minSells: number;
   rows: ContestRow[];
   mine: ContestMine | null;
@@ -257,7 +322,13 @@ export type Contest = {
   /** Finished weeks, newest first. */
   history: ContestWeek[];
   /** The viewer's prize from the last finished week, if they won one. */
-  myLastWin: { week: string; place: number; prize: number; appliedAs: string } | null;
+  myLastWin: { week: string; place: number; prize: number; reward: string; rewardStatus: string; appliedAs: string } | null;
+  /** The viewer's finished seasons, newest first. */
+  mySeasons: MySeason[];
+  /** The viewer's podium counts. */
+  trophies: Trophies | null;
+  /** Most podium finishes across all seasons. */
+  hallOfFame: FameRow[];
   updatedAt: number;
 };
 

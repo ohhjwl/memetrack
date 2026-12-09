@@ -16,12 +16,14 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RiskRouteImport } from './routes/risk'
+import { Route as SeasonsRouteImport } from './routes/seasons'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as SIdRouteImport } from './routes/s/$id'
+import { Route as SeasonsSeasonRouteImport } from './routes/seasons_.$season'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
@@ -70,6 +72,11 @@ const RiskRoute = RiskRouteImport.update({
   path: '/risk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SeasonsRoute = SeasonsRouteImport.update({
+  id: '/seasons',
+  path: '/seasons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StatusRoute = StatusRouteImport.update({
   id: '/status',
   path: '/status',
@@ -98,6 +105,11 @@ const RCodeRoute = RCodeRouteImport.update({
 const SIdRoute = SIdRouteImport.update({
   id: '/s/$id',
   path: '/s/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeasonsSeasonRoute = SeasonsSeasonRouteImport.update({
+  id: '/seasons_/$season',
+  path: '/seasons/$season',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAlertsRunRoute = ApiAlertsRunRouteImport.update({
@@ -170,12 +182,14 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/seasons': typeof SeasonsRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
+  '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
@@ -197,12 +211,14 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/seasons': typeof SeasonsRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
+  '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
@@ -225,12 +241,14 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/seasons': typeof SeasonsRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/s/$id': typeof SIdRoute
+  '/seasons_/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
@@ -254,12 +272,14 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/seasons'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
+    | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
@@ -281,12 +301,14 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/seasons'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
+    | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
@@ -308,12 +330,14 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/seasons'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
     | '/s/$id'
+    | '/seasons_/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
@@ -336,12 +360,14 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RiskRoute: typeof RiskRoute
+  SeasonsRoute: typeof SeasonsRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
   SIdRoute: typeof SIdRoute
+  SeasonsSeasonRoute: typeof SeasonsSeasonRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
@@ -407,6 +433,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RiskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/seasons': {
+      id: '/seasons'
+      path: '/seasons'
+      fullPath: '/seasons'
+      preLoaderRoute: typeof SeasonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/status': {
       id: '/status'
       path: '/status'
@@ -447,6 +480,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$id'
       fullPath: '/s/$id'
       preLoaderRoute: typeof SIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/seasons_/$season': {
+      id: '/seasons_/$season'
+      path: '/seasons/$season'
+      fullPath: '/seasons/$season'
+      preLoaderRoute: typeof SeasonsSeasonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/alerts/run': {
@@ -544,12 +584,14 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RiskRoute: RiskRoute,
+  SeasonsRoute: SeasonsRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
   ApiHealthRoute: ApiHealthRoute,
   EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,
   SIdRoute: SIdRoute,
+  SeasonsSeasonRoute: SeasonsSeasonRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
