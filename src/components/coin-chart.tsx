@@ -24,6 +24,7 @@ import { ChartStudio, type PlotApi } from "@/components/chart-draw";
 import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
+import { HoldersCard } from "@/components/holders-card";
 import { ChainChip } from "@/components/chain-chip";
 import { explorerName, explorerToken } from "@/lib/chains";
 import { hasSafety } from "@/lib/safety";
@@ -111,6 +112,7 @@ export function CoinChart({
   preferPaper,
   orderTicket,
   ordersPanel,
+  onOpenWallet,
 }: {
   token: Token;
   venue: VenueId;
@@ -159,6 +161,8 @@ export function CoinChart({
     onWallet: (input: WalletOrderInput) => Promise<boolean>;
   };
   ordersPanel?: ReactNode;
+  /** Opens a Solana wallet in the wallet tracker (top holders, dev wallet). */
+  onOpenWallet?: (address: string) => void;
 }) {
   const screenRef = useRef<HTMLDivElement>(null);
   useModal(screenRef, true, onClose);
@@ -763,6 +767,7 @@ export function CoinChart({
           {ordersPanel}
           <div className="min-h-0 flex-1 overflow-y-auto">
           <SafetyCard token={token} rug={rug} loading={rugLoading} />
+          <HoldersCard token={token} onOpenWallet={onOpenWallet} />
           <div className="grid grid-cols-3 gap-2 p-3 text-center">
             <Cell label="Mcap" value={money(token.marketCap)} />
             <Cell label="Liq" value={money(token.liquidity)} />

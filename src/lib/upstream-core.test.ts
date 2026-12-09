@@ -22,6 +22,10 @@ test("sourceOf maps hosts to sources", () => {
   assert.equal(sourceOf("https://lite-api.jup.ag/price/v3"), "jupiter");
   assert.equal(sourceOf("https://api.mainnet-beta.solana.com"), "solana-rpc");
   assert.equal(sourceOf("https://solana-rpc.publicnode.com"), "solana-rpc");
+  assert.equal(sourceOf("https://base-rpc.publicnode.com"), "evm-rpc");
+  assert.equal(sourceOf("https://bsc-rpc.publicnode.com"), "evm-rpc");
+  assert.equal(sourceOf("https://mainnet.base.org"), "evm-rpc");
+  assert.equal(sourceOf("https://bsc-dataseed.bnbchain.org"), "evm-rpc");
   assert.equal(sourceOf("https://mainnet.helius-rpc.com/?api-key=x"), "solana-rpc");
   assert.equal(sourceOf("https://data.solanatracker.io/v2/pnl"), "solanatracker");
   assert.equal(sourceOf("https://api.rugcheck.xyz/v1/tokens/x/report"), "rugcheck");

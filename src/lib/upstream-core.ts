@@ -21,6 +21,7 @@ export type SourceId =
   | "kraken"
   | "goplus"
   | "kyberswap"
+  | "evm-rpc"
   | "other";
 
 export type SourceSpec = {
@@ -51,6 +52,8 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
   goplus: { id: "goplus", name: "GoPlus", powers: "Safety scores on Base and BNB", perSecond: 0.5, burst: 4 },
   // KyberSwap's public aggregator allows 3 requests a second.
   kyberswap: { id: "kyberswap", name: "KyberSwap", powers: "Wallet swaps on Base and BNB", perSecond: 2, burst: 4 },
+  // Public Base / BNB RPCs (publicnode, mainnet.base.org, bsc-dataseed): top holder balances and dev transfers.
+  "evm-rpc": { id: "evm-rpc", name: "EVM RPC", powers: "Top holders and dev wallet on Base and BNB", perSecond: 5, burst: 12 },
   other: { id: "other", name: "Other", powers: "", perSecond: 5, burst: 10 },
 };
 
@@ -65,6 +68,7 @@ const HOSTS: [RegExp, SourceId][] = [
   [/(^|\.)kraken\.com$/, "kraken"],
   [/(^|\.)gopluslabs\.io$/, "goplus"],
   [/(^|\.)kyberswap\.com$/, "kyberswap"],
+  [/^(mainnet\.base\.org|bsc-dataseed[0-9]*\.[a-z.]+|(base|bsc|ethereum|arbitrum-one|avalanche-c-chain)-(rpc|evm)\.publicnode\.com)$/, "evm-rpc"],
   [/(solana|helius|triton|quiknode|quicknode|alchemy|publicnode|ankr|shyft|syndica|extrnode)/, "solana-rpc"],
 ];
 

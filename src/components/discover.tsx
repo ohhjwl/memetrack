@@ -3415,6 +3415,11 @@ export function Discover() {
             prefs: { slippage, priority, onSlippage: setSlippage, onPriority: setPriority },
           }}
           onInbox={() => setInboxOpen((open) => !open)}
+          onOpenWallet={(address) => {
+            setSelected(null);
+            setWalletOpen(address);
+            setView("wallets");
+          }}
           onLive={takeLive}
           trades={chartTrades}
           positions={chartPositions}
