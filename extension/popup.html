@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MemeTrack Safety</title>
+    <link rel="stylesheet" href="src/popup.css" />
+  </head>
+  <body>
+    <main id="app">
+      <div id="card" class="mt popup"></div>
+      <form id="lookup" class="lookup" autocomplete="off">
+        <label for="q">Check any coin</label>
+        <div class="row">
+          <input id="q" name="q" placeholder="Paste a coin address or link" spellcheck="false" />
+          <select id="chain" aria-label="Chain for 0x addresses">
+            <option value="base">Base</option>
+            <option value="bsc">BNB</option>
+          </select>
+          <button type="submit">Check</button>
+        </div>
+        <p id="qerr" class="err" role="status"></p>
+      </form>
+      <details class="prefs">
+        <summary>Settings</summary>
+        <label class="sw"><input type="checkbox" id="enabled" /> Show the panel on coin pages</label>
+        <label class="sw"><input type="checkbox" id="siteOn" /> Show it on&nbsp;<span id="siteName">this site</span></label>
+        <label class="sw"><input type="checkbox" id="collapsed" /> Start minimised</label>
+        <label class="sel">Corner
+          <select id="side"><option value="right">Bottom right</option><option value="left">Bottom left</option></select>
+        </label>
+        <p class="sites">Works on pump.fun, DexScreener, Birdeye, GMGN, Axiom, Photon, Solscan, Jupiter, BaseScan and BscScan.</p>
+      </details>
+    </main>
+    <script src="src/sites.js"></script>
+    <script src="src/render.js"></script>
+    <script src="src/popup.js"></script>
+  </body>
+</html>

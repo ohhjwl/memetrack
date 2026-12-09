@@ -248,6 +248,12 @@ function DevelopersPage() {
               example={`/api/v1/coins/${SAMPLE_COIN.replace(":", "/")}`}
             />
             <Endpoint
+              path="/api/v1/safety/{chain}/{address}"
+              params="chain: solana, base or bsc · address: token or pair"
+              about="The MemeTrack safety score (0–100) with its four parts, top holders, the dev wallet (holdings, sells, past coins), bundles and snipers, and live rug warnings. Counts as 3 requests."
+              example={`/api/v1/safety/${SAMPLE_COIN.replace(":", "/")}`}
+            />
+            <Endpoint
               path="/api/v1/leaderboard"
               params="window all or 7d · limit 1–50 (default 10)"
               about="Top MemeTrack paper traders. Display names only; traders who hid themselves are left out. Refreshed every minute."
