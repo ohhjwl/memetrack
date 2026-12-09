@@ -71,7 +71,9 @@ import { INSTAGRAM_URL } from "@/lib/instagram";
 import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
 import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
 import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
-import { mintPrices, readWalletStops, usePaperOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
+import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
+import { sellRaw, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
+import { WalletOrderPrompts } from "@/components/wallet-order-prompts";
 import { orderLabel, type PaperOrder } from "@/lib/orders-core";
 import { OrdersList, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
 import { downloadPnlCard } from "@/lib/pnl-card";
@@ -407,6 +409,8 @@ export function Discover() {
   const sniper = useSniper(stored && me != null, (buy) => applySnipeFill(buy));
   const [sniperOpen, setSniperOpen] = useState(false);
   const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
+  const walletOrders = useWalletOrders(stored && me != null);
+  const [orderBusy, setOrderBusy] = useState<string | null>(null);
   const signedInRef = useRef(false);
   signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -1335,6 +1339,57 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walletAddr, selected?.id]);
 
+  // Signed in: this device's old desk-watched stops move to the account, where they're watched around the clock.
+  const movedStops = useRef(false);
+  useEffect(() => {
+    if (!me || !walletOrders.ready || movedStops.current) return;
+    const armed = walletStops.filter((row) => row.state === "armed");
+    if (!armed.length) return;
+    movedStops.current = true;
+    const orders: Partial<NewWalletOrder>[] = armed.map((row) => ({
+      wallet: row.wallet,
+      mint: row.mint,
+      symbol: row.symbol,
+      side: "sell",
+      kind: row.above ? "limit" : "stop",
+      metric: "price",
+      target: row.triggerPrice,
+      seenPrice: tokensRef.current.find((item) => item.id === row.tokenId)?.price ?? 0,
+      seenMcap: 0,
+      trailPct: null,
+      sol: 0,
+      fraction: row.fraction,
+      stop: null,
+      expiresDays: 30,
+      source: "device",
+    }));
+    void walletOrders.place(orders).then((result) => {
+      if (!result.ok) return;
+      // Only drop the stops the account took (one already past its level is refused and stays here).
+      const taken = armed.filter((row) =>
+        result.orders.some((order) => order.source === "device" && order.status === "armed" && order.mint === row.mint && order.wallet === row.wallet && Math.abs(order.triggerPrice - row.triggerPrice) <= row.triggerPrice * 1e-9),
+      );
+      if (!taken.length) return;
+      const ids = new Set(taken.map((row) => row.id));
+      saveStops(walletStops.filter((row) => !ids.has(row.id)));
+      toast(`${taken.length === 1 ? "Your wallet stop" : `${taken.length} wallet stops`} now run on your account`, { description: "Watched around the clock. You'll get an alert to approve the sell." });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, walletOrders.ready, walletStops.length]);
+
+  // A stop loss that hits while this desk is open and on screen asks the wallet straight away (once per hit).
+  const autoAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!walletAddr || orderBusy || document.visibilityState !== "visible") return;
+    const next = walletOrders.awaiting.find(
+      (order) => order.side === "sell" && order.kind === "stop" && order.wallet === walletAddr && !autoAsked.current.has(`${order.id}:${order.hitAt}`),
+    );
+    if (!next) return;
+    autoAsked.current.add(`${next.id}:${next.hitAt}`);
+    void approveWalletOrder(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walletOrders.awaiting, walletAddr, orderBusy]);
+
   const stopsRef = useRef(walletStops);
   stopsRef.current = walletStops;
   const stopFiring = useRef(false);
@@ -1619,7 +1674,7 @@ export function Discover() {
         });
         if (stop > 0) made.push(make(stop, false));
         if (take > 0) made.push(make(take, true));
-        if (made.length) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+        if (made.length && !(await armWatchedExits(made, token, "copy"))) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
       }
       sentToast(`Copy ${trade.side}`, result.signature, () => void refreshWallet());
       await refreshWallet();
@@ -1696,7 +1751,7 @@ export function Discover() {
         const made: WalletStop[] = [];
         if (stop > 0) made.push(make(stop, false));
         if (take > 0) made.push(make(take, true));
-        if (made.length) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
+        if (made.length && !(await armWatchedExits(made, token, "snipe"))) saveStops([...made, ...walletStops.filter((row) => row.state === "armed" || Date.now() - row.createdAt < 7 * 86_400_000)]);
       }
       sentToast("Snipe buy", result.signature, () => void refreshWallet());
       await refreshWallet();
@@ -1735,6 +1790,37 @@ export function Discover() {
     }
     const sol = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
     const label = orderLabel(input);
+    if (input.mode === "watch" && me) {
+      const result = await walletOrders.place([
+        {
+          wallet: walletAddr,
+          mint: token.address,
+          symbol: token.symbol,
+          side: input.side,
+          kind: input.kind,
+          metric: input.metric,
+          target: input.target,
+          seenPrice: token.price,
+          seenMcap: token.marketCap,
+          trailPct: input.trailPct,
+          sol: input.sol,
+          fraction: input.fraction,
+          stop: input.stop ? { metric: input.stop.metric, target: input.stop.target } : null,
+          expiresDays: input.expiresDays,
+          source: "ticket",
+        },
+      ]);
+      if (!result.ok) {
+        toast(result.reason);
+        return false;
+      }
+      const name = input.trailPct ? `Trailing stop (${input.trailPct}%)` : label;
+      const where = input.trailPct ? price(input.triggerPrice) : input.metric === "mcap" ? `${money(input.target)} MC` : price(input.triggerPrice);
+      toast(`${name} set on ${token.symbol}`, {
+        description: `Watched around the clock from ${where}${input.stop ? " with a stop loss" : ""}. When it hits you'll get an alert to approve the ${input.side === "buy" ? "buy" : "sell"}.`,
+      });
+      return true;
+    }
     if (input.side === "sell" && input.kind === "stop") {
       const stop: WalletStop = {
         id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1756,7 +1842,7 @@ export function Discover() {
       return true;
     }
     if (input.kind !== "limit") {
-      toast("Breakout buys are paper only for now");
+      toast("Sign in to place a wallet breakout buy");
       return false;
     }
     if (!(sol > 0)) {
@@ -1813,6 +1899,91 @@ export function Discover() {
     }
   }
 
+  /**
+   * Copy / snipe exits as watched wallet orders on the account, so they keep
+   * working with the desk closed. A take profit and stop loss go in as one
+   * bracket (one cancels the other). False when signed out or the server said no,
+   * so the caller falls back to this device's stop list.
+   */
+  async function armWatchedExits(made: WalletStop[], token: Token, source: "copy" | "snipe"): Promise<boolean> {
+    if (!me || !made.length) return false;
+    const stop = made.find((row) => !row.above);
+    const take = made.find((row) => row.above);
+    const base = { wallet: made[0].wallet, mint: made[0].mint, symbol: made[0].symbol, metric: "price" as const, seenPrice: token.price, seenMcap: token.marketCap, sol: 0, fraction: 1, trailPct: null, expiresDays: 30, source };
+    const order: Partial<NewWalletOrder> = take
+      ? { ...base, side: "sell", kind: "limit", target: take.triggerPrice, stop: stop ? { metric: "price", target: stop.triggerPrice } : null }
+      : { ...base, side: "sell", kind: "stop", target: stop!.triggerPrice, stop: null };
+    const result = await walletOrders.place([order]).catch(() => ({ ok: false as const, reason: "" }));
+    return result.ok;
+  }
+
+  /**
+   * Approve a watched wallet order that hit: claim it (so no other device sells the
+   * same bag), then a normal Jupiter swap signed by the wallet, platform fee included.
+   */
+  async function approveWalletOrder(order: WalletOrder) {
+    if (!walletAddr) {
+      toast(`Connect ${shortAddr(order.wallet)} to approve`, { description: "Use the wallet button at the top." });
+      return;
+    }
+    if (walletAddr !== order.wallet) {
+      toast(`This order is for ${shortAddr(order.wallet)}`, { description: "Switch to that wallet in Wallets, then approve." });
+      return;
+    }
+    if (orderBusy) return;
+    setOrderBusy(order.id);
+    try {
+      const claimed = await walletOrders.claim(order.id).catch(() => false);
+      if (!claimed) {
+        toast("That order is being handled elsewhere or has closed");
+        walletOrders.refresh();
+        return;
+      }
+      const px = (await mintPrices([order.mint])).get(order.mint) ?? 0;
+      const known = tokensRef.current.find((item) => item.id === order.tokenId);
+      const base = known ?? asToken({ id: order.tokenId, symbol: order.symbol, name: order.symbol, address: order.mint, chain: "solana", price: px, liquidity: 0, marketCap: 0 });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const solUsd = solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+      let outcome: Awaited<ReturnType<typeof runSwap>> = null;
+      if (order.side === "sell") {
+        const held = await tokenHolding(walletAddr, order.mint).catch(() => null);
+        const raw = held ? sellRaw(held.raw, order.fraction) : "0";
+        if (!held || raw === "0") {
+          await walletOrders.answer(order.id, { answer: "dismissed" }).catch(() => undefined);
+          toast(`No ${order.symbol} left in this wallet`, { description: "The order was closed." });
+          return;
+        }
+        const share = order.fraction >= 0.995 ? 1 : order.fraction;
+        const owner = walletAddr;
+        outcome = await runSwap({
+          token,
+          side: "sell",
+          amount: `${Math.round(share * 100)}% ${order.symbol}`,
+          sizeUsd: held.ui * share * token.price,
+          send: (opts) => jupiterSell(order.mint, raw, owner, opts),
+        });
+      } else {
+        const owner = walletAddr;
+        outcome = await runSwap({
+          token,
+          side: "buy",
+          amount: `${order.sol} SOL`,
+          sizeUsd: order.sol * solUsd,
+          send: (opts) => jupiterBuySol(order.mint, order.sol, owner, opts),
+        });
+      }
+      if (outcome && (outcome.state === "confirmed" || outcome.state === "unknown")) {
+        await walletOrders.answer(order.id, { answer: "sent", signature: outcome.signature, price: token.price > 0 ? token.price : undefined }).catch(() => undefined);
+      } else {
+        await walletOrders
+          .answer(order.id, { answer: "failed", reason: outcome ? (outcome.state === "expired" ? "expired before it landed" : "failed on chain") : "not sent" })
+          .catch(() => undefined);
+      }
+    } finally {
+      setOrderBusy(null);
+    }
+  }
+
   async function refreshTriggerOrders(address = walletAddr) {
     if (!address) {
       setTriggerOrders([]);
@@ -1861,6 +2032,12 @@ export function Discover() {
     }
     for (const row of walletOrderRows(token)) {
       if (row.triggerPrice > 0) lines.push({ id: `w:${row.order.key}`, price: row.triggerPrice, kind: row.side === "buy" ? "limit-buy" : "take-profit", label: row.side === "buy" ? "Limit buy" : "Wallet TP" });
+    }
+    for (const order of walletOrders.orders) {
+      if (order.tokenId !== token.id || order.wallet !== walletAddr || !["armed", "triggered", "sending"].includes(order.status)) continue;
+      const kind = order.side === "buy" ? "limit-buy" : order.kind === "stop" ? "stop-loss" : "take-profit";
+      const label = order.side === "buy" ? (order.kind === "stop" ? "Breakout" : "Limit buy") : order.kind === "stop" ? (order.trailPct ? "Trail SL" : "Wallet SL") : "Wallet TP";
+      lines.push({ id: `wo:${order.id}`, price: order.triggerPrice, kind, label });
     }
     for (const stop of walletStops) {
       if (stop.tokenId === token.id && stop.state === "armed" && stop.wallet === walletAddr) {
@@ -2164,11 +2341,11 @@ export function Discover() {
     amount: string;
     sizeUsd: number;
     send: (opts: SwapOptions) => Promise<SwapResult | null>;
-  }, override: SwapOptions = {}) {
+  }, override: SwapOptions = {}): Promise<{ signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null> {
     const owner = walletAddr;
     if (!owner) {
       toast("Connect a wallet first");
-      return;
+      return null;
     }
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const verb = spec.side === "buy" ? "Buy" : "Sell";
@@ -2210,7 +2387,7 @@ export function Discover() {
       // The desk stopped it before sending (nothing to sell, no price): the toast already said why.
       toast.dismiss(toastId);
       setSwapRun((cur) => (cur && cur.id === id ? null : cur));
-      return;
+      return null;
     }
     if (!result.ok) {
       const failedAt = result.stage === "quote" || result.stage === "build" || result.stage === "wallet" ? "quote" : result.stage === "sign" ? "sign" : "send";
@@ -2218,7 +2395,7 @@ export function Discover() {
       if (result.error.fix === "none" && /cancelled/i.test(result.error.title)) toast(result.error.title, { id: toastId, description: result.error.detail });
       else if (result.reason === "no-wallet") toast.error("Connect a wallet first", { id: toastId });
       else toast.error(result.error.title, { id: toastId, description: result.error.detail });
-      return;
+      return null;
     }
     const sent = result;
     patch({ stage: "confirm", signature: sent.signature, slippageBps: sent.slippageBps, priority: sent.priority, feeTaken: sent.feeTaken });
@@ -2242,23 +2419,24 @@ export function Discover() {
       noteLiveFill(spec.token, spec.side, usd, sent.signature, { feeTaken: sent.feeTaken, networkFeeSol: fill?.networkFee, solUsd });
       patch({ stage: "done", got, endedAt: Date.now() });
       toast.success(`${verb} confirmed`, { id: toastId, description: got || shortAddr(sent.signature), action: solscan(sent.signature) });
-      return;
+      return { signature: sent.signature, state: "confirmed" };
     }
     if (outcome.state === "failed") {
       const error = explainSwapError("chain", outcome.err, { slippageBps: sent.slippageBps });
       patch({ stage: "failed", failedAt: "confirm", error, endedAt: Date.now() });
       toast.error(error.title, { id: toastId, description: error.detail, action: solscan(sent.signature) });
-      return;
+      return { signature: sent.signature, state: "failed" };
     }
     if (outcome.state === "expired") {
       patch({ stage: "expired", failedAt: "confirm", error: explainSwapError("send", "block height exceeded"), endedAt: Date.now() });
       toast.error(`${verb} expired before it landed`, { id: toastId, description: "Nothing was swapped. A faster priority fee helps when Solana is busy." });
-      return;
+      return { signature: sent.signature, state: "expired" };
     }
     // Still unknown: keep the fill on the chart in case it landed; the chain history fixes it later.
     noteLiveFill(spec.token, spec.side, spec.sizeUsd, sent.signature, { feeTaken: sent.feeTaken });
     patch({ stage: "unknown", failedAt: "confirm", endedAt: Date.now() });
     toast(`${verb} not confirmed yet`, { id: toastId, description: "It may still land. Check Solscan before trying again.", action: solscan(sent.signature) });
+    return { signature: sent.signature, state: "unknown" };
   }
 
   function retrySwap() {
@@ -3473,6 +3651,9 @@ export function Discover() {
               onCancelAllPaper={() => void paperOrders.cancelAll(selected.id).catch(() => toast("Couldn't cancel. Try again."))}
               onCancelWallet={(key) => void cancelWalletOrder(key)}
               onCancelStop={(id) => saveStops(walletStops.filter((stop) => stop.id !== id))}
+              watched={walletOrders.orders.filter((order) => order.tokenId === selected.id && (order.wallet === walletAddr || order.status === "triggered"))}
+              onCancelWatched={(id) => void walletOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
+              onApproveWatched={(order) => void approveWalletOrder(order)}
             />
           }
         >
@@ -3540,6 +3721,15 @@ export function Discover() {
         offset={Math.min(3, copyTrading.pending.length)}
         onApprove={(buy) => void approveSnipe(buy)}
         onSkip={(buy) => void sniper.answer(buy.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
+
+      <WalletOrderPrompts
+        awaiting={walletOrders.awaiting}
+        activeWallet={walletAddr}
+        busyId={orderBusy}
+        offset={Math.min(3, copyTrading.pending.length + sniper.pending.length)}
+        onApprove={(order) => void approveWalletOrder(order)}
+        onSkip={(order) => void walletOrders.answer(order.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
       />
 
       {sniperOpen ? (

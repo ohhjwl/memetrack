@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Scheduled alert check, plus weekly contest settlement, copy trading and the launch sniper. Call it every minute or two from a scheduler.
+ * Scheduled alert check, plus weekly contest settlement, copy trading, the launch sniper and watched wallet orders. Call it every minute or two from a scheduler.
  * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
  * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
  */
@@ -49,6 +49,19 @@ async function handle(request: Request) {
     } catch (err) {
       console.error("[sniper] run failed", err);
     }
+    // Watched wallet orders: alert owners whose stop loss / take profit / limit hit (they approve the swap).
+    let walletOrders: unknown = null;
+    try {
+      const { getSql } = await import("@/lib/db");
+      const { runWalletOrders } = await import("@/lib/wallet-orders.server");
+      const { notifyCopies } = await import("@/lib/copy-trade.server");
+      const sql = await getSql();
+      const result = await runWalletOrders(sql);
+      const sent = await notifyCopies(sql, result.notes);
+      walletOrders = { checked: result.checked, triggered: result.triggered, rearmed: result.rearmed, missed: result.missed, expired: result.expired, sent };
+    } catch (err) {
+      console.error("[wallet-orders] run failed", err);
+    }
     // Status page history: one probe round per run (cached 30 s), saved as a 5-minute sample.
     let status: unknown = null;
     try {
@@ -59,7 +72,7 @@ async function handle(request: Request) {
     }
     // One line per run, so Vercel logs show the scheduler is calling us.
     console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-    return Response.json({ ok: true, ...report, contests, copy, sniper, status });
+    return Response.json({ ok: true, ...report, contests, copy, sniper, walletOrders, status });
   } catch (err) {
     console.error("[alerts] run failed", err);
     return Response.json({ ok: false, error: "run failed" }, { status: 500 });
