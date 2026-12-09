@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { cancelOrder, placeOrder, syncOrders } from "@/lib/orders";
 import type { NewOrder, OrderMetric, PaperOrder } from "@/lib/orders-core";
+import { answerWalletOrder, cancelWalletOrder, claimWalletOrder, placeWalletOrders, syncWalletOrders } from "@/lib/wallet-orders";
+import { awaitingApproval, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
 
 const APPLIED = "mt-orders-applied";
 const POLL_MS = 5_000;
@@ -190,3 +192,103 @@ export async function mintPrices(mints: string[]): Promise<Map<string, number>> 
   }
   return out;
 }
+
+// ---------------------------------------------------------------- watched wallet orders (server)
+
+/**
+ * Wallet orders the server watches for the signed-in trader (see
+ * wallet-orders-core.ts). The desk polls every few seconds while open, which
+ * also runs the user's own checks. `awaiting` are the orders that hit and wait
+ * for the owner to approve the swap in their wallet.
+ */
+export function useWalletOrders(enabled: boolean) {
+  const sync = useServerFn(syncWalletOrders);
+  const place = useServerFn(placeWalletOrders);
+  const cancel = useServerFn(cancelWalletOrder);
+  const claim = useServerFn(claimWalletOrder);
+  const answer = useServerFn(answerWalletOrder);
+  const [orders, setOrders] = useState<WalletOrder[]>([]);
+  const [ready, setReady] = useState(false);
+  const busy = useRef(false);
+
+  const refresh = useCallback(() => {
+    if (!enabled || busy.current) return;
+    busy.current = true;
+    void sync()
+      .then((result) => {
+        setOrders(result.orders);
+        setReady(true);
+      })
+      .catch(() => {
+        /* offline or signed out: next tick */
+      })
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [enabled, sync]);
+
+  const live = orders.some((order) => order.status === "armed" || order.status === "triggered" || order.status === "sending");
+  useEffect(() => {
+    if (!enabled) {
+      setOrders([]);
+      setReady(false);
+      return;
+    }
+    refresh();
+  }, [enabled, refresh]);
+
+  useEffect(() => {
+    if (!enabled || !live) return;
+    let timer = 0;
+    const tick = () => {
+      refresh();
+      timer = window.setTimeout(tick, document.visibilityState === "visible" ? POLL_MS : HIDDEN_POLL_MS);
+    };
+    timer = window.setTimeout(tick, POLL_MS);
+    const wake = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [enabled, live, refresh]);
+
+  const now = Date.now();
+  return {
+    orders,
+    ready,
+    refresh,
+    awaiting: orders.filter((order) => awaitingApproval(order, now)),
+    place: async (input: Partial<NewWalletOrder>[]): Promise<{ ok: true; orders: WalletOrder[] } | { ok: false; reason: string }> => {
+      try {
+        const result = await place({ data: { orders: input } });
+        if (!result.ok) return result;
+        setOrders(result.orders);
+        return { ok: true, orders: result.orders };
+      } catch {
+        return { ok: false, reason: "Couldn't reach the server. Check you're signed in and try again." };
+      }
+    },
+    cancel: async (id: string) => {
+      const result = await cancel({ data: { id } });
+      setOrders(result.orders);
+    },
+    cancelAll: async (tokenId?: string) => {
+      const result = await cancel({ data: { all: true, tokenId } });
+      setOrders(result.orders);
+    },
+    claim: async (id: string) => {
+      const result = await claim({ data: { id } });
+      if (result.order) setOrders((current) => current.map((row) => (row.id === id ? result.order! : row)));
+      return result.ok;
+    },
+    answer: async (id: string, data: { answer: "sent" | "failed" | "dismissed"; signature?: string; price?: number; reason?: string }) => {
+      const result = await answer({ data: { id, ...data } });
+      setOrders(result.orders);
+    },
+  };
+}
+
+export type WalletOrdersApi = ReturnType<typeof useWalletOrders>;
