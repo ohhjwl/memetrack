@@ -7,6 +7,7 @@ import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareCardButton, ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import { PortfolioAnalytics } from "@/components/portfolio-analytics";
+import { TaxReport } from "@/components/tax-report";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
 import { CombinedWallets, type CombinedCoinPick } from "@/components/combined-wallets";
@@ -122,6 +123,7 @@ export function PaperDesk({
         <WalletHistoryCard history={walletHistory} wallets={walletNames} fills={liveFills ?? []} />
         <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <PortfolioAnalytics fills={book.fills} liveFills={liveFills} />
+        <TaxReport fills={book.fills} liveFills={liveFills} wallets={walletNames} />
         <section className="rounded-2xl border border-line bg-panel">
           <div className="flex items-center justify-between px-3 py-2">
             <h3 className="text-sm font-semibold tracking-tight">Positions</h3>

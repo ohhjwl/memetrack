@@ -75,6 +75,7 @@ export const DEVICE_SETTING_KEYS = [
   "mt-dnd",
   "mt-chart-axis",
   "mt-combined-wallets",
+  "mt-tax-report",
   "mt-launch-filters",
   "mt-launch-buy",
   "mt-callouts-paused",
