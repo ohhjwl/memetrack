@@ -123,6 +123,8 @@ export type TraderCard = {
   following?: number;
   /** Dollars bought plus dollars sold, all time. */
   volume?: number;
+  /** Weekly season podiums; absent when they never finished a season. */
+  trophies?: { gold: number; silver: number; bronze: number; podiums: number; seasons: number; bestRank: number | null };
   stats?: ProfileStats;
   coins?: CoinRecord[];
   /** True when there are older trades than `recent` holds. */

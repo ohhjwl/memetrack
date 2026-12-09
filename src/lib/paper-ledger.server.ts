@@ -725,9 +725,19 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
   } catch {
     // Rank is a nice-to-have; the card still loads without it.
   }
+  // Season podiums (weekly contests). Also a nice-to-have.
+  let trophies: TraderCard["trophies"];
+  try {
+    const { loadTrophies } = await import("@/lib/contest.server");
+    const found = await loadTrophies(sql, profile.user_id);
+    if (found.seasons > 0) trophies = found;
+  } catch {
+    trophies = undefined;
+  }
 
   return {
     found: true,
+    trophies,
     id,
     name: publicName(profile.display_name, id),
     avatar: profile.avatar || "",
