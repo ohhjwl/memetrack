@@ -42,6 +42,11 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "off",
     },
   },
+  // Browser extension (plain scripts, Chrome extension APIs).
+  {
+    files: ["extension/**/*.js"],
+    languageOptions: { globals: { ...globals.browser, chrome: "readonly" } },
+  },
   // Disable rules that conflict with Prettier formatting.
   prettier,
 );
