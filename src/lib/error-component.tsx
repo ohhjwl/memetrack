@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { reportError } from "@/lib/client-errors";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 
@@ -10,6 +12,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function AppErrorComponent({ error }: ErrorComponentProps) {
+  useEffect(() => reportError(error, "boundary"), [error]);
   return (
     <main
       className={

@@ -55,6 +55,8 @@ function pgliteBootstrapPlugin(): Plugin {
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
 export default defineConfig(({ command, isPreview }) => ({
+  // Short build id for crash reports (Admin desk > Errors): which deploy an error came from.
+  define: { __RELEASE__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7)) },
   server: {
     host: "0.0.0.0",
     port: 8080,
