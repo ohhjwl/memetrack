@@ -145,7 +145,7 @@ export function readBook(raw: string | null): Book {
       cash: num(parsed.cash, START_CASH),
       // No cap on open positions here: paperBuy allows any number, and a cap silently deleted
       // positions (and their cost) on the next reload.
-      lots: Array.isArray(parsed.lots) ? parsed.lots.filter(isLot).map(normalizeLot) : [],
+      lots: Array.isArray(parsed.lots) ? mergeLots(parsed.lots.filter(isLot).map(normalizeLot)) : [],
       fills: Array.isArray(parsed.fills) ? parsed.fills.filter(isFill).slice(0, 200) : [],
       wallets: Array.isArray(parsed.wallets) ? parsed.wallets.filter(isWallet).map(normalizeWallet).slice(0, 25) : [],
       copySize: Math.min(5000, Math.max(5, num(parsed.copySize, 100))),
@@ -179,6 +179,19 @@ function normalizeLot(row: Lot): Lot {
     tpPct: optionalPct(row.tpPct),
     slPct: optionalPct(row.slPct),
   };
+}
+
+/**
+ * One lot per coin. Two lots for the same coin (an old save, or two tabs writing at once) used to
+ * leave the second one unsellable: sells only ever found the first.
+ */
+function mergeLots(lots: Lot[]): Lot[] {
+  const byId = new Map<string, Lot>();
+  for (const lot of lots) {
+    const prev = byId.get(lot.tokenId);
+    byId.set(lot.tokenId, prev ? { ...prev, qty: prev.qty + lot.qty, cost: prev.cost + lot.cost } : lot);
+  }
+  return [...byId.values()];
 }
 
 function isFill(value: unknown): value is Fill {
@@ -311,6 +324,8 @@ export function paperSell(
   const lot = book.lots.find((item) => item.tokenId === tokenId);
   if (!lot) return { book, error: "You don't hold that coin" };
   if (!(mark > 0)) return { book, error: "No price to sell at" };
+  // A zero, negative or NaN share would log an empty fill or, worse, grow the position.
+  if (!(fraction > 0)) return { book, error: "Pick how much to sell" };
   const part = fraction >= 0.999 ? 1 : fraction;
   const qty = lot.qty * part;
   const cost = lot.cost * part;
