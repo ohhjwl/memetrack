@@ -2693,11 +2693,14 @@ export function Discover() {
                         <Mark token={token} className="size-8" />
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
+                            <span className="min-w-[2.25rem] truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
                             {hot ? (
-                              <span className="shrink-0 rounded-full bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide text-hot">Hot</span>
+                              // A lime dot on phones so the ticker keeps its room; the full pill from sm up.
+                              <span className="size-1.5 shrink-0 rounded-full bg-hot sm:size-auto sm:bg-hot/15 sm:px-1.5 sm:py-px sm:text-[0.625rem] sm:font-semibold sm:uppercase sm:tracking-wide sm:text-hot">
+                                <span className="sr-only sm:not-sr-only">Hot</span>
+                              </span>
                             ) : null}
-                            <SafetyBadge token={token} />
+                            <SafetyBadge token={token} compact="phone" />
                           </span>
                           <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
                             <ChainChip chain={token.chain} />

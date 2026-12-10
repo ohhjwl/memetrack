@@ -353,13 +353,13 @@ function Snippet({ title, note, code }: { title: string; note: string; code: str
 
 function Endpoint({ path, params, about, example, exampleLabel = "Try it" }: { path: string; params: string; about: string; example: string; exampleLabel?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-panel p-4">
-      <p className="font-mono text-[0.8125rem] font-semibold text-fg">
+    <div className="min-w-0 rounded-2xl border border-line bg-panel p-4">
+      <p className="font-mono text-[0.8125rem] font-semibold text-fg [overflow-wrap:anywhere]">
         <span className="mr-2 rounded bg-hot/15 px-1.5 py-0.5 text-[0.6875rem] font-bold text-hot">GET</span>
         {path}
       </p>
       <p className="mt-2 text-sm leading-relaxed text-muted">{about}</p>
-      <p className="mt-2 text-xs text-faint">{params}</p>
+      <p className="mt-2 text-xs text-faint [overflow-wrap:anywhere]">{params}</p>
       <a href={example} target="_blank" rel="noopener" className="mt-3 inline-flex min-h-9 items-center text-xs font-semibold text-hot hover:underline">
         {exampleLabel} →
       </a>
