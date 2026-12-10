@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { walletPauseMessage } from "@/lib/site-controls";
 import { toast } from "sonner";
 import type { Token } from "@/lib/market";
 import { CHAINS, explorerTx } from "@/lib/chains";
@@ -166,6 +167,8 @@ export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy"
   }
 
   async function go(nextAmountIn = amountIn) {
+    const paused = walletPauseMessage();
+    if (paused) return void toast(paused);
     if (!account) return void connect();
     if (!(nextAmountIn > 0n)) return;
     if (side === "buy" && nextAmountIn > native) return void toast(`Not enough ${meta.native} in this wallet`);
