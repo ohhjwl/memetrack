@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
+import { bioProblem, nameProblem } from "@/lib/identity-guard-core";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { FREE_LEARN_MS, effectivePlan, isPlanId, isTermId, learnOpen, type PlanId } from "@/lib/pricing";
 import { tierAllows } from "@/lib/learn";
@@ -49,7 +50,9 @@ function stamp(value: unknown) {
 }
 
 function slug(name: string, id: string) {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "trader";
+  const clean = name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16);
+  // A sign-up name like "MemeTrack Support" must not become the public handle.
+  const base = clean && !nameProblem(clean) && !nameProblem(name) ? clean : "trader";
   return `${base}${id.slice(0, 4)}`;
 }
 
@@ -177,6 +180,12 @@ export const saveProfile = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     if (!data.handle) return { ok: false as const, reason: "Pick a handle (letters, numbers, _)" };
+    const roles = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
+    if (roles[0]?.role !== "admin") {
+      // Staff look-alikes are how scams start: the team's own account is the only exception.
+      const problem = nameProblem(data.handle) || nameProblem(data.displayName) || bioProblem(data.bio);
+      if (problem) return { ok: false as const, reason: problem };
+    }
     // Handles are how people find and follow each other, so two accounts can't share one.
     const taken = await sql<{ n: number }>`
       select count(*)::int as n from profiles
