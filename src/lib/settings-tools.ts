@@ -9,6 +9,7 @@ export type SettingsEntry = { tab: SettingsTabId; label: string; terms: string }
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "account", label: "Your profile", terms: "display name handle avatar bio username" },
+  { tab: "account", label: "Password", terms: "password change reset login security sign out devices" },
   { tab: "account", label: "Plan", terms: "billing subscription pricing upgrade pro" },
   { tab: "account", label: "Invite friends", terms: "referral invite link code reward" },
   { tab: "wallets", label: "Your wallets", terms: "connect phantom solflare backpack address paste remove rename switch" },
