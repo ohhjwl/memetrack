@@ -177,6 +177,42 @@ export function isMemeCandidate(chain: string, address: string, symbol = ""): bo
   return !STABLE_SYMBOLS.has(symbol.toUpperCase());
 }
 
+/**
+ * Words in a coin's name that mark a project or tokenized asset rather than a memecoin:
+ * tokenized stocks ("NVIDIA Corporation"), governance and protocol tokens, wrapped or staked assets.
+ */
+const NOT_MEME_NAME = /\b(corporation|corp|inc|incorporated|holdings|ltd|plc|class [ab]|etf|tokenized|xstock|governance|protocol|network|finance|staked|wrapped|bridged|liquid staking)\b/i;
+
+/** Tokenized stock tickers: an upper-case ticker with a lower-case issuer suffix (NVDAc, TSLAx, AAPLon). */
+const STOCK_TICKER = /^[A-Z]{1,5}(c|x|on|b)$/;
+
+/** Established Base / BNB memes that are allowed past the size rule below. Upper-case symbols. */
+export const KNOWN_EVM_MEMES = new Set(["BRETT", "TOSHI", "DEGEN", "KEYCAT", "SKI", "BENJI", "MIGGLES", "DOGINME", "MFER", "BABYDOGE", "FLOKI", "CAT", "TST", "BROCCOLI", "MUBARAK", "4"]);
+
+const DAY_MS = 86_400_000;
+
+/**
+ * True when a Base or BNB coin reads like a memecoin, for the trending lists. Leaves out tokenized
+ * stocks, governance / protocol / network tokens, and big established tokens (market cap $100M+
+ * and pool older than 60 days, or $500M+ with no pool age) unless they are known memes.
+ * Solana coins always pass. `created` is the pool's creation time in ms.
+ */
+export function looksLikeMeme(
+  coin: { chain: string; name?: string; symbol?: string; marketCap?: number; created?: number | null },
+  now = Date.now(),
+): boolean {
+  if (!isEvmChain(coin.chain)) return true;
+  const name = coin.name ?? "";
+  const symbol = (coin.symbol ?? "").trim();
+  if (NOT_MEME_NAME.test(name)) return false;
+  if (STOCK_TICKER.test(symbol)) return false;
+  if (KNOWN_EVM_MEMES.has(symbol.toUpperCase())) return true;
+  const mc = coin.marketCap ?? 0;
+  const ageDays = coin.created ? (now - coin.created) / DAY_MS : null;
+  if (ageDays === null) return mc < 500_000_000;
+  return !(mc >= 100_000_000 && ageDays > 60);
+}
+
 /** "base_0xabc…" (GeckoTerminal relationship id) → "0xabc…" when it belongs to that network. */
 export function geckoTokenAddress(id: string | undefined, network: string): string | null {
   if (!id) return null;
