@@ -3,6 +3,7 @@ import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { FREE_LEARN_MS, effectivePlan, isPlanId, isTermId, learnOpen, type PlanId } from "@/lib/pricing";
 import { tierAllows } from "@/lib/learn";
+import { PAGE_SIZE, accountWhere, parseAccountQuery } from "@/lib/account-search-core";
 
 export type Me = {
   userId: string;
@@ -271,13 +272,7 @@ export const toggleFollow = createServerFn({ method: "POST" })
     return { ok: true as const, following: true };
   });
 
-export const listAccounts = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<AccountRow[]> => {
-    const sql = await getSql();
-    const me = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
-    if (me[0]?.role !== "admin") throw new Error("Forbidden");
-    const rows = await sql<{
+type AccountDbRow = {
       id: string;
       name: string;
       email: string;
@@ -293,16 +288,9 @@ export const listAccounts = createServerFn({ method: "GET" })
       plan_expires_at: unknown;
       plan_source: string | null;
       created_at: unknown;
-    }>`
-      select u.id, u.name, u.email, p.handle, p.bio, p.role, p.banned, p.learn_grant,
-        case when p.plan_expires_at is not null and p.plan_expires_at <= now() then 'free' else p.plan end as plan,
-        p.learn_used_ms, p.requested_plan, p.requested_term, p.plan_expires_at, p.plan_source, u."createdAt" as created_at
-      from "user" u
-      left join profiles p on p.user_id = u.id
-      order by u."createdAt" desc
-      limit 200
-    `;
-    return rows.map((row) => ({
+    };
+
+const toAccountRow = (row: AccountDbRow): AccountRow => ({
       userId: row.id,
       name: row.name,
       email: row.email,
@@ -317,7 +305,47 @@ export const listAccounts = createServerFn({ method: "GET" })
       planSource: row.plan_source ?? "",
       learnUsedMs: Math.max(0, Number(row.learn_used_ms) || 0),
       createdAt: stamp(row.created_at) ?? "",
-    }));
+    });
+
+const ACCOUNT_COLUMNS = `u.id, u.name, u.email, p.handle, p.bio, p.role, p.banned, p.learn_grant,
+  case when p.plan_expires_at is not null and p.plan_expires_at <= now() then 'free' else p.plan end as plan,
+  p.learn_used_ms, p.requested_plan, p.requested_term, p.plan_expires_at, p.plan_source, u."createdAt" as created_at`;
+
+export const listAccounts = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<AccountRow[]> => {
+    const sql = await getSql();
+    const me = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
+    if (me[0]?.role !== "admin") throw new Error("Forbidden");
+    const rows = await sql<AccountDbRow>`
+      select u.id, u.name, u.email, p.handle, p.bio, p.role, p.banned, p.learn_grant,
+        case when p.plan_expires_at is not null and p.plan_expires_at <= now() then 'free' else p.plan end as plan,
+        p.learn_used_ms, p.requested_plan, p.requested_term, p.plan_expires_at, p.plan_source, u."createdAt" as created_at
+      from "user" u
+      left join profiles p on p.user_id = u.id
+      order by u."createdAt" desc
+      limit 200
+    `;
+    return rows.map(toAccountRow);
+  });
+
+
+/** Admin: search accounts by email, name, handle or id, with filters and paging (see account-search-core.ts). */
+export const searchAccounts = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input?: { q?: string; filter?: string; offset?: number }) => parseAccountQuery(input))
+  .handler(async ({ data, context }): Promise<{ rows: AccountRow[]; total: number; offset: number }> => {
+    const sql = await getSql();
+    const me = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
+    if (me[0]?.role !== "admin") throw new Error("Forbidden");
+    const where = accountWhere(data);
+    const from = `from "user" u left join profiles p on p.user_id = u.id ${where.sql}`;
+    const n = where.params.length;
+    const [rows, count] = await Promise.all([
+      sql.query<AccountDbRow>(`select ${ACCOUNT_COLUMNS} ${from} order by u."createdAt" desc limit $${n + 1} offset $${n + 2}`, [...where.params, PAGE_SIZE, data.offset]),
+      sql.query<{ n: number | string }>(`select count(*) as n ${from}`, where.params),
+    ]);
+    return { rows: rows.map(toAccountRow), total: Number(count[0]?.n ?? 0), offset: data.offset };
   });
 
 export const moderateAccount = createServerFn({ method: "POST" })
@@ -333,6 +361,13 @@ export const moderateAccount = createServerFn({ method: "POST" })
     const sql = await getSql();
     const me = await sql<{ role: string }>`select role from profiles where user_id = ${context.userId}`;
     if (me[0]?.role !== "admin") throw new Error("Forbidden");
+    // Accounts that never opened the desk have no profile row yet, so a ban or plan would silently do nothing.
+    const target = await sql<{ id: string; name: string }>`select id, name from "user" where id = ${data.userId}`;
+    if (!target[0]) throw new Error("No such account");
+    await sql`
+      insert into profiles (user_id, handle, role) values (${target[0].id}, ${slug(target[0].name, target[0].id)}, 'member')
+      on conflict (user_id) do nothing
+    `;
     if (data.banned !== undefined) {
       await sql`update profiles set banned = ${data.banned} where user_id = ${data.userId} and role <> 'admin'`;
     }
