@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FeeAccountCard } from "@/components/fee-account-card";
 import { RevenueDesk } from "@/components/revenue-desk";
+import { NewsCard } from "@/components/news-card";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -197,6 +198,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
               <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
             </div>
         {rows.length > 0 ? <FeeAccountCard /> : null}
+        {rows.length > 0 ? <NewsCard /> : null}
         {rows.map((row) => (
           <article key={row.userId} className="rounded-2xl border border-line bg-panel p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
