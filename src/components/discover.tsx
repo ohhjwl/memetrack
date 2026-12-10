@@ -21,19 +21,18 @@ import {
 } from "@/lib/market";
 import { cachedTrending, loadTrendingFast } from "@/lib/trending";
 import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
-import { CoinChart, type ChartOrderLine, type ChartPosition, type ChartTrade } from "@/components/coin-chart";
+import type { ChartOrderLine, ChartPosition, ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
 import { SafetyBadge } from "@/components/safety-badge";
 import { requestRug, safetyKey } from "@/lib/safety";
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk } from "@/components/admin-desk";
+import { AdminDesk, CoinChart, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
 import { getMe, type Me } from "@/lib/accounts";
-import { PaperDesk } from "@/components/paper-desk";
 import { PulseBoard } from "@/components/pulse-board";
 import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
@@ -42,14 +41,13 @@ import { NarrativesPanel } from "@/components/narratives-panel";
 import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
-import { WalletDesk, type WalletCoin } from "@/components/wallet-desk";
+import type { WalletCoin } from "@/components/wallet-desk";
 import { WalletBar, type WalletActions } from "@/components/wallet-bar";
-import { SettingsPage } from "@/components/settings-page";
 import { useModal } from "@/lib/a11y";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { useWalletHistory } from "@/lib/use-wallet-history";
 import { mergeWalletFills } from "@/lib/wallet-history-core";
-import { TraderPanel, type ProfileCoin } from "@/components/trader-panel";
+import type { ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
 import { PlatformPanel } from "@/components/platform-board";
@@ -298,6 +296,8 @@ export function Discover() {
   const [filter, setFilter] = useState<FilterId>("trending");
   const [sort, setSort] = useState<SortId>("mcap");
   const [chain, setChain] = useState("all");
+  // Coin chart and trader card load on demand; fetch them once the desk is idle.
+  useEffect(() => preloadViews(), []);
   // The chain menu is remembered on this device (mt-chain).
   useEffect(() => {
     try {
