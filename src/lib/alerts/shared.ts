@@ -54,6 +54,8 @@ export type AlertPrefs = {
   narrThemes: string[];
   /** Rug warnings on starred and held coins: dev sells, drained liquidity, bundle dumps. */
   rugOn: boolean;
+  /** Rare MemeTrack news sent by the team (launches, big features). */
+  newsOn: boolean;
 };
 
 export type AlertSetup = {

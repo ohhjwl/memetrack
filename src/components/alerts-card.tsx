@@ -361,6 +361,16 @@ export function AlertsCard() {
       </div>
 
       <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">MemeTrack news</p>
+            <p className="text-xs text-faint">Rare notes from the team about big new features. At most one a day.</p>
+          </div>
+          <Toggle label="MemeTrack news" on={prefs.newsOn} onClick={() => void save({ newsOn: !prefs.newsOn })} />
+        </div>
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
         <p className="text-sm font-semibold">Followed wallet buys</p>
         <p className="text-xs text-faint">Follow a wallet in the Wallets view and keep "Alert me when it buys" on. Sent here when it buys.</p>
       </div>
