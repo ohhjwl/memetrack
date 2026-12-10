@@ -24,7 +24,7 @@ function form(data: Record<string, string | number | undefined>) {
   return body;
 }
 
-export async function stripe(method: "GET" | "POST", path: string, data?: Record<string, string | number | undefined>): Promise<Json> {
+export async function stripe(method: "GET" | "POST" | "DELETE", path: string, data?: Record<string, string | number | undefined>): Promise<Json> {
   const key = env("STRIPE_SECRET_KEY");
   if (!key) throw new Error("Card payments are not set up yet.");
   // STRIPE_API_BASE is only for local tests against a mock; leave it unset in Vercel.

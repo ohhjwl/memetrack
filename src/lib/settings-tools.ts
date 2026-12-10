@@ -37,6 +37,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "display", label: "Keyboard", terms: "shortcuts hotkeys keys" },
   { tab: "privacy", label: "Trader leaderboard", terms: "hide private board ranking" },
   { tab: "privacy", label: "Your data", terms: "privacy policy terms keys funds" },
+  { tab: "privacy", label: "Download or delete", terms: "download my data export gdpr copy delete account close remove erase" },
   { tab: "privacy", label: "Backup and reset", terms: "export import download file restore reset clear device settings" },
 ];
 
