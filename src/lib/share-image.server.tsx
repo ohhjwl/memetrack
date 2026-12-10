@@ -314,6 +314,86 @@ function PrivateTree() {
   );
 }
 
+function InviteTree({ name }: { name: string }) {
+  const who = printable(name, 28);
+  const chips = ["$10,000 paper book", "Rug check on every coin", "Solana, Base & BNB"];
+  return (
+    <div
+      style={{
+        width: SHARE_IMAGE_WIDTH,
+        height: SHARE_IMAGE_HEIGHT,
+        display: "flex",
+        background: T.bg,
+        fontFamily: "Inter",
+        color: T.fg,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", width: SHARE_IMAGE_WIDTH - 144, height: SHARE_IMAGE_HEIGHT - 120 }}>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <img src={LOGO} width={60} height={60} style={{ borderRadius: 14 }} />
+        <div style={{ fontSize: 32, fontWeight: 700, marginLeft: 18, letterSpacing: -0.5 }}>MemeTrack</div>
+        <div
+          style={{
+            marginLeft: "auto",
+            display: "flex",
+            fontSize: 22,
+            fontWeight: 600,
+            color: T.bg,
+            background: T.hot,
+            borderRadius: 999,
+            padding: "10px 22px",
+          }}
+        >
+          You're invited
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 64 }}>
+        <div style={{ fontFamily: "Bricolage Grotesque", fontSize: who ? 76 : 84, fontWeight: 700, letterSpacing: -2.6, lineHeight: 1.02, display: "flex", flexWrap: "wrap" }}>
+          {who ? (
+            <>
+              <span style={{ color: T.hot }}>{who}</span>
+              <span style={{ marginLeft: 22 }}>invited you</span>
+            </>
+          ) : (
+            <span>Trade memecoins smarter.</span>
+          )}
+        </div>
+        <div style={{ fontSize: 32, fontWeight: 500, color: T.muted, marginTop: 22, lineHeight: 1.35, maxWidth: 940 }}>
+          Join MemeTrack: live charts, rug checks and free paper trading. Practise first, then trade from your own wallet.
+        </div>
+      </div>
+      <div style={{ display: "flex", marginTop: "auto", alignItems: "center" }}>
+        {chips.map((chip) => (
+          <div
+            key={chip}
+            style={{
+              display: "flex",
+              fontSize: 22,
+              fontWeight: 600,
+              border: `2px solid ${T.line}`,
+              background: T.panel,
+              borderRadius: 999,
+              padding: "10px 20px",
+              marginRight: 12,
+            }}
+          >
+            {chip}
+          </div>
+        ))}
+        <div style={{ marginLeft: "auto", fontSize: 24, fontWeight: 700, color: T.muted, display: "flex" }}>memetrack.lol</div>
+      </div>
+      </div>
+    </div>
+  );
+}
+
+/** PNG for an invite link preview. An empty name draws a general MemeTrack invite. */
+export async function renderInviteImage(name: string): Promise<Uint8Array> {
+  return toPng(<InviteTree name={name} />);
+}
+
 /** PNG bytes. `stats` null or not found draws a neutral MemeTrack card that reveals nothing. */
 export async function renderShareImage(stats: ShareStats | null): Promise<Uint8Array> {
   const tree = stats?.found ? <CardTree stats={stats} /> : <PrivateTree />;
