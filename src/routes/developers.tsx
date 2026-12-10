@@ -73,7 +73,7 @@ function DevelopersPage() {
   );
 
   return (
-    <div className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -115,6 +115,7 @@ function DevelopersPage() {
             {kind === "coin" ? (
               <Field label="Coin" hint="chain:address, or a Solana mint on its own">
                 <input
+                  aria-label="Coin address"
                   value={coinText}
                   onChange={(event) => setCoinText(event.target.value)}
                   spellCheck={false}
@@ -277,7 +278,7 @@ function DevelopersPage() {
             </Note>
           </div>
 
-          <pre className="mt-6 overflow-x-auto rounded-2xl border border-line bg-panel p-4 text-[0.75rem] leading-relaxed text-muted">
+          <pre tabIndex={0} className="mt-6 overflow-x-auto rounded-2xl border border-line bg-panel p-4 text-[0.75rem] leading-relaxed text-muted">
             <code>{`curl ${origin}/api/v1/coins/${SAMPLE_COIN.replace(":", "/")}
 
 {
@@ -298,7 +299,7 @@ function DevelopersPage() {
           <p className="mt-3 text-xs text-faint">© 2026 MemeTrack. Non-custodial. Not financial advice.</p>
         </footer>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -340,7 +341,7 @@ function Snippet({ title, note, code }: { title: string; note: string; code: str
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl border border-line bg-raise p-3 font-mono text-[0.75rem] leading-relaxed text-muted">
+      <pre tabIndex={0} className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl border border-line bg-raise p-3 font-mono text-[0.75rem] leading-relaxed text-muted">
         {code || "Enter a coin address first."}
       </pre>
       <p className="mt-1.5 text-xs text-faint">{note}</p>

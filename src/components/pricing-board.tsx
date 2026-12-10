@@ -112,7 +112,7 @@ export function PricingBoard({
               >
                 {plan.limit}
               </p>
-              <h3 className="mt-1 text-xl font-semibold">{plan.name}</h3>
+              <h2 className="mt-1 text-xl font-semibold">{plan.name}</h2>
               <p className="mt-3 text-4xl font-semibold tabular-nums">{moneyExact(total)}</p>
               <p className={cn("text-xs", dark ? "text-white/55" : "text-faint")}>
                 {term.months === 1
