@@ -11,6 +11,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "account", label: "Your profile", terms: "display name handle avatar bio username" },
   { tab: "account", label: "Plan", terms: "billing subscription pricing upgrade pro" },
   { tab: "account", label: "Invite friends", terms: "referral invite link code reward" },
+  { tab: "account", label: "Send feedback", terms: "feedback bug report problem idea suggestion support contact help" },
   { tab: "wallets", label: "Your wallets", terms: "connect phantom solflare backpack address paste remove rename switch" },
   { tab: "wallets", label: "Wallet tracker", terms: "follow copy wallets whales" },
   { tab: "trading", label: "Getting started", terms: "guide tutorial onboarding first trade help learn how to walkthrough tour" },
