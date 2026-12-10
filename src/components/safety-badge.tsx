@@ -102,8 +102,8 @@ export function SafetyBadge({
 }: {
   token: Pick<Token, "address" | "chain" | "symbol">;
   className?: string;
-  /** Icon only, for tight tiles. The number shows in the breakdown. */
-  compact?: boolean;
+  /** Icon only, for tight tiles. The number shows in the breakdown. "phone" = icon only below `sm`. */
+  compact?: boolean | "phone";
   /** Also run the on-chain launch check (bundles, snipers, dev history) once on screen. Off for long
    * lists, which still use a check this device already has. */
   deep?: boolean;
@@ -208,14 +208,14 @@ export function SafetyBadge({
         }}
         className={cn(
           "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
-          compact ? "w-[18px] justify-center" : "px-1.5",
+          compact === "phone" ? "w-[18px] justify-center sm:w-auto sm:px-1.5" : compact ? "w-[18px] justify-center" : "px-1.5",
           TONE_PILL[tone],
           !graded && "opacity-60",
           className,
         )}
       >
         <ShieldCheck className="size-3" strokeWidth={2.4} />
-        {compact ? null : label}
+        {compact === "phone" ? <span className="hidden sm:inline">{label}</span> : compact ? null : label}
         {liveAlarm ? <span aria-hidden className="live-dot -mr-0.5 ml-0.5 size-1.5 rounded-full bg-down" /> : null}
       </span>
       {open && spot && typeof document !== "undefined"
