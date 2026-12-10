@@ -25,6 +25,7 @@ import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 import { ChainChip } from "@/components/chain-chip";
+import { ShareCoinButton } from "@/components/share-coin";
 import { explorerName, explorerToken } from "@/lib/chains";
 import { hasSafety } from "@/lib/safety";
 
@@ -607,6 +608,7 @@ export function CoinChart({
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <ShareCoinButton chain={token.chain} address={token.address} symbol={token.symbol} />
           <div className="text-right" aria-live="off">
             <div className="text-lg font-semibold tracking-tight tabular-nums">{money(token.marketCap)} <span className="text-xs font-medium text-faint">MC</span></div>
             <div className="flex items-center justify-end gap-1.5 text-xs tabular-nums">
