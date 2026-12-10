@@ -26,6 +26,7 @@ const TONES = new Set<NoticeTone>(["info", "warn", "good"]);
 export function cleanLine(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
   return value
+    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\u0000-\u001f\u007f<>]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
