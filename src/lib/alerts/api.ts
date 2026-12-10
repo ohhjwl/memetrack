@@ -270,6 +270,9 @@ export const startTelegramLink = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const bot = await telegramBot();
     if (!bot) return { ok: false as const, url: "" };
+    // Set the webhook now so the /start reply (and every command after it) comes back at once.
+    const { ensureTelegramWebhook } = await import("./telegram-bot.server");
+    await ensureTelegramWebhook().catch(() => undefined);
     const sql = await getSql();
     await ensureRow(context.userId);
     const code = crypto.randomUUID().replace(/-/g, "").slice(0, 16);

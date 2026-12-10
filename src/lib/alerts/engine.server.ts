@@ -27,7 +27,7 @@ import {
   readHeatState,
 } from "@/lib/narrative-alerts-core";
 import { GRAD_MC_SOL, WINDOW_MS, type MoveWindow, isMoveWindow } from "./shared";
-import { BOT_HELP, isGoneChatError, parseBotCommand } from "./telegram-core";
+import { isGoneChatError } from "./telegram-core";
 import { upstreamFetch } from "@/lib/upstream";
 
 type Pair = {
@@ -212,22 +212,8 @@ function ensureVapid() {
   }
 }
 
-export function telegramConfigured() {
-  return Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
-}
-
-export async function telegram(method: string, payload: Record<string, unknown>) {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) throw new Error("Telegram is not set up");
-  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: unknown; description?: string };
-  if (!data.ok) throw new Error(data.description || `Telegram ${method} failed`);
-  return data.result;
-}
+export { telegram, telegramConfigured } from "./telegram-bot.server";
+import { telegram, telegramConfigured } from "./telegram-bot.server";
 
 /** Send one message to every channel the user turned on. Returns how many deliveries succeeded. */
 export async function deliver(
@@ -297,57 +283,14 @@ async function claim(userId: string, key: string) {
 // ---------------------------------------------------------------- telegram linking
 
 /**
- * Read pending bot updates and link any chat that sent `/start <code>`.
- * Uses getUpdates (no webhook to register), with the offset kept in alert_state.
+ * Telegram bot updates: make sure the webhook is set (instant replies), else poll getUpdates.
+ * Commands themselves live in telegram-bot.server.ts.
  */
 export async function syncTelegramLinks(): Promise<void> {
   if (!telegramConfigured()) return;
-  const sql = await getSql();
-  const state = await sql<{ value: string }>`select value from alert_state where key = 'tg_offset'`;
-  const offset = num(state[0]?.value);
-  const updates = (await telegram("getUpdates", { offset: offset || undefined, timeout: 0, allowed_updates: ["message"] })) as {
-    update_id: number;
-    message?: { text?: string; chat?: { id: number } };
-  }[];
-  if (!Array.isArray(updates) || updates.length === 0) return;
-  let last = offset;
-  for (const update of updates) {
-    last = Math.max(last, update.update_id + 1);
-    const chat = update.message?.chat?.id;
-    const command = parseBotCommand(update.message?.text);
-    if (!command || !chat) continue;
-    const chatId = String(chat);
-    let reply = "";
-    if (command.kind === "link") {
-      const rows = await sql<{ user_id: string }>`
-        update alert_prefs set tg_chat_id = ${chatId}, tg_on = true, tg_code = null, updated_at = now()
-        where tg_code = ${command.code} returning user_id
-      `;
-      reply = rows.length
-        ? "Linked to MemeTrack. Your alerts will arrive here.\nSend /stop to pause them, /resume to turn them back on."
-        : "That link code has expired. Open MemeTrack settings and tap Link Telegram again.";
-    } else if (command.kind === "help") {
-      reply = BOT_HELP;
-    } else {
-      const linked = await sql<{ tg_on: boolean }>`select tg_on from alert_prefs where tg_chat_id = ${chatId}`;
-      if (linked.length === 0) {
-        reply = "This chat isn't linked yet. Open MemeTrack > Settings > Alerts and tap Link Telegram.";
-      } else if (command.kind === "stop") {
-        await sql`update alert_prefs set tg_on = false, updated_at = now() where tg_chat_id = ${chatId}`;
-        reply = "Alerts paused. Send /resume to turn them back on.";
-      } else if (command.kind === "resume") {
-        await sql`update alert_prefs set tg_on = true, updated_at = now() where tg_chat_id = ${chatId}`;
-        reply = "Alerts are on. Send /stop to pause them.";
-      } else {
-        reply = linked[0].tg_on ? "Alerts are on for this chat. Send /stop to pause them." : "Alerts are paused. Send /resume to turn them back on.";
-      }
-    }
-    await telegram("sendMessage", { chat_id: chat, text: reply }).catch(() => undefined);
-  }
-  await sql`
-    insert into alert_state (key, value) values ('tg_offset', ${String(last)})
-    on conflict (key) do update set value = excluded.value
-  `;
+  const { ensureTelegramWebhook, pollTelegramUpdates } = await import("./telegram-bot.server");
+  if ((await ensureTelegramWebhook()) === "webhook") return;
+  await pollTelegramUpdates();
 }
 
 // ---------------------------------------------------------------- the run

@@ -184,10 +184,10 @@ export function AlertsCard() {
           !setup.telegramReady
             ? "Telegram isn't set up on the server yet."
             : prefs.tgLinked
-              ? "Linked. Alerts arrive in your chat with the MemeTrack bot. Send /stop there to pause."
+              ? "Linked. Alerts arrive in your chat with the MemeTrack bot. It also answers /price, /trending, /portfolio and paper /buy and /sell. Send /stop to pause alerts."
               : tgPending
                 ? "Press Start in the Telegram chat that just opened, then tap Done."
-                : "Get the same alerts in a Telegram chat."
+                : "Get the same alerts in a Telegram chat, plus prices and paper trades from the bot."
         }
       >
         {!setup.telegramReady ? null : prefs.tgLinked ? (
