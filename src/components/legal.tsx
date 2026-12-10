@@ -417,6 +417,9 @@ export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark";
       <Link to="/status" className={link}>
         Status
       </Link>
+      <Link to="/changelog" className={link}>
+        What's new
+      </Link>
       <Link to="/developers" className={link}>
         API &amp; widgets
       </Link>
