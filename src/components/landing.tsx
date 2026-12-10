@@ -1,11 +1,14 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, KeyRound, LineChart, ShieldCheck, Wallet, Zap } from "lucide-react";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
 import { LogoMark } from "@/components/logo";
 import { LegalLinks } from "@/components/legal";
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
+import { loadLandingPreview } from "@/lib/landing-live";
+import type { PreviewRow } from "@/lib/landing-live-core";
 
-/* Illustration rows for the hero preview. Made-up tickers, not market data. */
+/* Illustration rows for the hero preview until live coins load (or if they can't). Made-up tickers, not market data. */
 const PREVIEW = [
   { sym: "NOODLE", name: "Noodle Cat · $4.2M", ch: 38.4, pts: [6, 8, 7, 11, 10, 14, 13, 18, 17, 22] },
   { sym: "ZAP", name: "Zapdog · $812K", ch: 12.1, pts: [9, 8, 10, 9, 12, 11, 13, 12, 15, 16] },
@@ -64,9 +67,28 @@ function OpenDesk() {
   );
 }
 
+/** Real trending coins for the preview, fetched after the page shows so the landing never waits on market data. */
+function useLiveRows(): PreviewRow[] | null {
+  const [rows, setRows] = useState<PreviewRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadLandingPreview()
+      .then((next) => {
+        if (live && next.length >= 3) setRows(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return rows;
+}
+
 function DeskPreview() {
+  const live = useLiveRows();
+  const rows: (Omit<PreviewRow, "coin"> & { coin?: string })[] = live ?? PREVIEW;
   return (
-    <div className="landing-card relative overflow-hidden p-0 text-left" aria-label="Illustration of the MemeTrack desk">
+    <div className="landing-card relative overflow-hidden p-0 text-left" aria-label={live ? "Trending coins right now" : "Illustration of the MemeTrack desk"}>
       <div className="flex items-center gap-2 border-b border-[var(--land-line)] px-4 py-3">
         <span className="size-2.5 rounded-full bg-white/10" />
         <span className="size-2.5 rounded-full bg-white/10" />
@@ -74,15 +96,28 @@ function DeskPreview() {
         <span className="ml-3 h-7 min-w-0 flex-1 truncate rounded-full border border-[var(--land-line)] bg-white/[0.03] px-3 text-xs leading-7 text-[var(--land-faint)]">
           Search tokens, perps or traders…
         </span>
-        <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--land-faint)]">Preview</span>
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#3ee08f]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#3ee08f]">
+            <span className="size-1.5 animate-pulse rounded-full bg-[#3ee08f]" aria-hidden />
+            Live · 24h
+          </span>
+        ) : (
+          <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--land-faint)]">Preview</span>
+        )}
       </div>
       <div className="grid sm:grid-cols-[minmax(0,1fr)_9.5rem]">
         <ul className="divide-y divide-[var(--land-line)]">
-          {PREVIEW.map((row) => (
-            <li key={row.sym} className="flex items-center gap-3 px-4 py-2.5">
+          {rows.map((row) => (
+            <li key={row.sym} className="relative flex items-center gap-3 px-4 py-2.5">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-xs font-bold">{row.sym[0]}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{row.sym}</span>
+                {row.coin ? (
+                  <a href={`/app?coin=${encodeURIComponent(row.coin)}`} className="block truncate text-sm font-semibold after:absolute after:inset-0 hover:text-[#c8f169]">
+                    {row.sym}
+                  </a>
+                ) : (
+                  <span className="block truncate text-sm font-semibold">{row.sym}</span>
+                )}
                 <span className="block truncate text-xs text-[var(--land-faint)]">{row.name}</span>
               </span>
               <Spark pts={row.pts} up={row.ch >= 0} />
@@ -108,7 +143,7 @@ function DeskPreview() {
               </span>
             ))}
           </div>
-          <span className="mt-auto rounded-lg bg-[#c8f169] py-2 text-center text-xs font-bold text-[#0b1203]">Buy NOODLE</span>
+          <span className="mt-auto truncate rounded-lg bg-[#c8f169] px-1 py-2 text-center text-xs font-bold text-[#0b1203]">Buy {rows[0]?.sym ?? "NOODLE"}</span>
           <span className="text-center text-[10px] text-[var(--land-faint)]">You sign in your wallet</span>
         </div>
       </div>
