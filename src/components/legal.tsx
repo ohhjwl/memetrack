@@ -427,7 +427,7 @@ export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark";
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const meta = LEGAL_DOCS.find((item) => item.id === doc) ?? LEGAL_DOCS[0];
   return (
-    <div className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -464,6 +464,6 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           <p className="mt-3 text-xs text-faint">© 2026 MemeTrack. Non-custodial. Not financial advice.</p>
         </footer>
       </div>
-    </div>
+    </main>
   );
 }
