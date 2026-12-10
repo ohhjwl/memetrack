@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FeeAccountCard } from "@/components/fee-account-card";
 import { RevenueDesk } from "@/components/revenue-desk";
+import { GrowthDesk } from "@/components/growth-desk";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -141,7 +142,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"accounts" | "revenue">("accounts");
+  const [tab, setTab] = useState<"accounts" | "growth" | "revenue">("accounts");
   const load = useServerFn(listAccounts);
   const mod = useServerFn(moderateAccount);
 
@@ -164,7 +165,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   const tabs = (
     <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
-      {(["accounts", "revenue"] as const).map((id) => (
+      {(["accounts", "growth", "revenue"] as const).map((id) => (
         <button
           key={id}
           type="button"
@@ -173,7 +174,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           onClick={() => setTab(id)}
           className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
-          {id === "accounts" ? "Accounts" : "Revenue"}
+          {id === "accounts" ? "Accounts" : id === "growth" ? "Growth" : "Revenue"}
         </button>
       ))}
     </div>
@@ -181,7 +182,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-      <div className={cn("mx-auto flex flex-col gap-3", tab === "revenue" ? "max-w-5xl" : "max-w-3xl")}>
+      <div className={cn("mx-auto flex flex-col gap-3", tab === "accounts" ? "max-w-3xl" : "max-w-5xl")}>
         <div className="flex items-center justify-between gap-2">
           {error ? <span /> : tabs}
           <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
@@ -190,6 +191,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         </div>
         {error ? <p className="text-sm text-down">{error}</p> : null}
         {!error && tab === "revenue" ? <RevenueDesk /> : null}
+        {!error && tab === "growth" ? <GrowthDesk /> : null}
         {!error && tab === "accounts" ? (
           <>
             <div>
