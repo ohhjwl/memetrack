@@ -6,6 +6,7 @@ import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
 import { LeaderboardPrivacyCard } from "@/components/leaderboard";
 import { ReferralCard } from "@/components/referral-card";
+import { AccountDataCard } from "@/components/account-data-card";
 import { InstallAppCard } from "@/components/install-app";
 import type { LegalDoc } from "@/components/legal";
 import { INSTAGRAM_URL } from "@/lib/instagram";
@@ -742,6 +743,7 @@ function PrivacySection({ me }: SettingsProps) {
     <>
       {me ? <LeaderboardPrivacyCard nameKey={`${me.displayName}|${me.handle}`} /> : null}
       <BackupCard />
+      {me ? <AccountDataCard isAdmin={me.role === "admin"} /> : null}
       <Card title="Your data">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted">
           <li>MemeTrack never holds your funds or private keys. Every wallet swap is signed in your own wallet.</li>
