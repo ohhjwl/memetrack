@@ -133,7 +133,7 @@ export function Landing() {
           </a>
         </div>
         <SignedOut>
-          <Link to="/login" className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
+          <Link to="/login" search={{ mode: "login" }} className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
             Log in
           </Link>
           <Link to="/login" className="hidden h-9 items-center gap-1.5 rounded-full bg-[#c8f169] px-4 text-sm font-bold text-[#0b1203] hover:bg-[#d6f88a] sm:inline-flex">
