@@ -21,6 +21,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
+import { Route as ResetTokenRouteImport } from './routes/reset.$token'
 import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -93,6 +94,11 @@ const EmbedKindRoute = EmbedKindRouteImport.update({
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetTokenRoute = ResetTokenRouteImport.update({
+  id: '/reset/$token',
+  path: '/reset/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SIdRoute = SIdRouteImport.update({
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -202,6 +209,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -230,6 +238,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -259,6 +268,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
     | '/api/alerts/run'
     | '/api/auth/$'
@@ -341,6 +353,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
+  ResetTokenRoute: typeof ResetTokenRoute
   SIdRoute: typeof SIdRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -440,6 +453,13 @@ declare module '@tanstack/react-router' {
       path: '/r/$code'
       fullPath: '/r/$code'
       preLoaderRoute: typeof RCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset/$token': {
+      id: '/reset/$token'
+      path: '/reset/$token'
+      fullPath: '/reset/$token'
+      preLoaderRoute: typeof ResetTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$id': {
@@ -549,6 +569,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,
+  ResetTokenRoute: ResetTokenRoute,
   SIdRoute: SIdRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
