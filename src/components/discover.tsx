@@ -29,6 +29,7 @@ import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
 import { AdminDesk } from "@/components/admin-desk";
+import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
 import { signOut } from "@/lib/auth/client";
@@ -339,6 +340,7 @@ export function Discover() {
   const [walletOpen, setWalletOpen] = useState<string | undefined>(undefined);
   const [stored, setStored] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
+  useSchedulerNudge(Boolean(me));
   const [meReady, setMeReady] = useState(false);
   const deskLayout = useDeskLayout(me?.userId ?? null, meReady);
   const [layoutOpen, setLayoutOpen] = useState(false);
