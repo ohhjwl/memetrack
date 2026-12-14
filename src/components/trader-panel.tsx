@@ -3,6 +3,8 @@ import { useModal } from "@/lib/a11y";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Link2, Search } from "lucide-react";
+import { InviteBadgeChip } from "@/components/invite-badge";
+import { limeName } from "@/lib/referrals-core";
 import { followTrader, getTraderCard, getTraderTrades, type CardTrade, type CoinRecord, type TraderCard } from "@/lib/leaderboard";
 import { cumulative, groupByDay } from "@/lib/leaderboard-core";
 import { sharePath } from "@/lib/share-card-core";
@@ -273,8 +275,9 @@ export function TraderPanel({
                       </span>
                     )}
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <h1 className="truncate font-display text-2xl font-bold tracking-tight">{name}</h1>
+                      <h1 className={cn("truncate font-display text-2xl font-bold tracking-tight", limeName(card.badge) && "text-hot")}>{name}</h1>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <InviteBadgeChip id={card.badge} />
                         {card.rank ? (
                           <span className="rounded-full bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
                             #{card.rank}
