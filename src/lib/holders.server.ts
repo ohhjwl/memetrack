@@ -45,9 +45,12 @@ const MAX_RUNNING = 4;
 export const EVM_RPCS: Record<string, string[]> = {
   base: ["https://base-rpc.publicnode.com", "https://mainnet.base.org"],
   bsc: ["https://bsc-rpc.publicnode.com", "https://bsc-dataseed.bnbchain.org"],
+  ethereum: ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"],
+  arbitrum: ["https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"],
+  avalanche: ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc"],
 };
 /** Seconds per block, to turn a log's block number into a time without another call. */
-const BLOCK_SECONDS: Record<string, number> = { base: 2, bsc: 0.75 };
+const BLOCK_SECONDS: Record<string, number> = { base: 2, bsc: 0.75, ethereum: 12, arbitrum: 0.25, avalanche: 2 };
 /** Most blocks one getLogs call may ask for (public RPCs refuse wide ranges). */
 const MAX_LOG_BLOCKS = 5_000;
 

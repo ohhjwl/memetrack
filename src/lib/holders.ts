@@ -20,7 +20,7 @@ export const loadHolders = createServerFn({ method: "POST" })
 
 /** Chains with a holder board. */
 export function hasHolders(chain: string) {
-  return chain === "solana" || chain === "base" || chain === "bsc";
+  return chain === "solana" || chain === "base" || chain === "bsc" || chain === "ethereum" || chain === "arbitrum" || chain === "avalanche";
 }
 
 /* ---------- in-memory cache (live data; not kept on the device) ---------- */

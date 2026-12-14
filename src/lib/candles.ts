@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 import { upstreamFetch } from "@/lib/upstream";
+import { CHAINS, DESK_CHAINS } from "@/lib/chains";
 
 import {
   CHART_FRAMES,
@@ -18,12 +19,8 @@ import {
 
 export { CHART_FRAMES, type Candle, type FrameId };
 
-const NET: Record<string, string> = {
-  solana: "solana",
-  ethereum: "eth",
-  bsc: "bsc",
-  base: "base",
-};
+/** DexScreener chain id → GeckoTerminal network, from the chain catalog. */
+const NET: Record<string, string> = Object.fromEntries(DESK_CHAINS.map((chain) => [chain, CHAINS[chain].gecko]));
 
 const cache = new Map<string, { at: number; candles: Candle[] }>();
 

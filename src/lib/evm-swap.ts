@@ -1,4 +1,4 @@
-import { CHAINS, type ChainId } from "@/lib/chains";
+import { CHAINS, isEvmChain, type EvmChainId } from "@/lib/chains";
 import {
   MAX_UINT256,
   buildUrl,
@@ -21,8 +21,8 @@ import { SWAP_FEE_BPS } from "@/lib/swap-fee";
 import { upstreamFetch } from "@/lib/upstream";
 
 /**
- * Wallet swaps on Base and BNB Chain, in the browser. The user's own EVM wallet (MetaMask,
- * Rabby, Coinbase Wallet, Phantom…) signs every transaction; no keys are stored. Routes come
+ * Wallet swaps on the EVM chains (Ethereum, Base, BNB Chain, Arbitrum, Avalanche), in the
+ * browser. The user's own EVM wallet (MetaMask, Rabby, Coinbase Wallet, Phantom…) signs every transaction; no keys are stored. Routes come
  * from the KyberSwap aggregator, which pays the platform fee to VITE_EVM_FEE_WALLET in the same
  * transaction. Without that wallet set (and with a fee above 0), EVM swaps stay off so a swap is
  * never sent without the fee.
@@ -45,28 +45,17 @@ export const EVM_FEE: FeePlan = feePlan(SWAP_FEE_BPS, EVM_FEE_WALLET);
 /** EVM swaps run when the fee wallet is set, or when the fee is deliberately 0. */
 export const EVM_SWAPS_ON = EVM_FEE != null || SWAP_FEE_BPS <= 0;
 
-/** Public RPCs for reads before the wallet is on the right network. */
-const PUBLIC_RPC: Record<"base" | "bsc", string> = {
-  base: "https://mainnet.base.org",
-  bsc: "https://bsc-dataseed.bnbchain.org",
-};
-
-const ADD_CHAIN: Record<"base" | "bsc", Record<string, unknown>> = {
-  base: {
-    chainId: toHex(8453),
-    chainName: "Base",
-    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-    rpcUrls: [PUBLIC_RPC.base],
-    blockExplorerUrls: ["https://basescan.org"],
-  },
-  bsc: {
-    chainId: toHex(56),
-    chainName: "BNB Smart Chain",
-    nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
-    rpcUrls: [PUBLIC_RPC.bsc],
-    blockExplorerUrls: ["https://bscscan.com"],
-  },
-};
+/** What a wallet needs to add a network it doesn't know yet. */
+function addChainParams(chain: EvmChainId): Record<string, unknown> {
+  const meta = CHAINS[chain];
+  return {
+    chainId: toHex(meta.evmId as number),
+    chainName: meta.label === "BNB Chain" ? "BNB Smart Chain" : meta.id === "avalanche" ? "Avalanche C-Chain" : meta.label,
+    nativeCurrency: { name: meta.nativeName, symbol: meta.native, decimals: 18 },
+    rpcUrls: [meta.rpc],
+    blockExplorerUrls: [new URL(meta.explorer.token("0x0")).origin],
+  };
+}
 
 /** The injected EVM wallet, preferring a real one over a shim. Null when none is installed. */
 export function evmProvider(): Eip1193 | null {
@@ -142,8 +131,8 @@ async function walletChainId(provider: Eip1193): Promise<number> {
   }
 }
 
-/** Puts the wallet on Base or BNB Chain, adding the network if the wallet doesn't know it. */
-export async function ensureChain(chain: "base" | "bsc") {
+/** Puts the wallet on the coin's chain, adding the network if the wallet doesn't know it. */
+export async function ensureChain(chain: EvmChainId) {
   const provider = evmProvider();
   if (!provider) throw new Error("No EVM wallet found");
   const want = CHAINS[chain].evmId as number;
@@ -154,7 +143,7 @@ export async function ensureChain(chain: "base" | "bsc") {
     const code = (error as { code?: number })?.code;
     const nested = (error as { data?: { originalError?: { code?: number } } })?.data?.originalError?.code;
     if (code !== 4902 && nested !== 4902) throw error;
-    await provider.request({ method: "wallet_addEthereumChain", params: [ADD_CHAIN[chain]] });
+    await provider.request({ method: "wallet_addEthereumChain", params: [addChainParams(chain)] });
   }
   if ((await walletChainId(provider)) !== want) throw new Error(`Switch your wallet to ${CHAINS[chain].label} and try again`);
 }
@@ -162,12 +151,12 @@ export async function ensureChain(chain: "base" | "bsc") {
 let rpcId = 0;
 
 /** A read on the chain: the wallet when it is on that network, else the public RPC. */
-async function rpc(chain: "base" | "bsc", method: string, params: unknown[]): Promise<unknown> {
+async function rpc(chain: EvmChainId, method: string, params: unknown[]): Promise<unknown> {
   const provider = evmProvider();
   if (provider && (await walletChainId(provider)) === CHAINS[chain].evmId) {
     return provider.request({ method, params });
   }
-  const res = await fetch(PUBLIC_RPC[chain], {
+  const res = await fetch(CHAINS[chain].rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
@@ -178,17 +167,17 @@ async function rpc(chain: "base" | "bsc", method: string, params: unknown[]): Pr
   return body.result;
 }
 
-export async function nativeBalance(chain: "base" | "bsc", owner: string): Promise<bigint> {
+export async function nativeBalance(chain: EvmChainId, owner: string): Promise<bigint> {
   return readUint(await rpc(chain, "eth_getBalance", [owner, "latest"]));
 }
 
-export async function tokenBalance(chain: "base" | "bsc", token: string, owner: string): Promise<bigint> {
+export async function tokenBalance(chain: EvmChainId, token: string, owner: string): Promise<bigint> {
   return readUint(await rpc(chain, "eth_call", [{ to: token, data: erc20.balanceOf(owner) }, "latest"]));
 }
 
 const decimalsCache = new Map<string, number>();
 
-export async function tokenDecimals(chain: "base" | "bsc", token: string): Promise<number> {
+export async function tokenDecimals(chain: EvmChainId, token: string): Promise<number> {
   const key = `${chain}:${token.toLowerCase()}`;
   const hit = decimalsCache.get(key);
   if (hit != null) return hit;
@@ -215,7 +204,7 @@ export type EvmQuote = { ok: true; summary: RouteSummary; router: string; view: 
 
 /** A route for `amountIn` raw units (wei for buys, token units for sells). */
 export async function quoteEvm(input: {
-  chain: "base" | "bsc";
+  chain: EvmChainId;
   side: "buy" | "sell";
   token: string;
   amountIn: bigint;
@@ -240,12 +229,12 @@ export async function quoteEvm(input: {
 
 export type EvmStage = "approve" | "sign" | "confirm";
 
-async function waitReceipt(chain: "base" | "bsc", hash: string, timeoutMs = 120_000): Promise<{ ok: boolean }> {
+async function waitReceipt(chain: EvmChainId, hash: string, timeoutMs = Math.max(120_000, CHAINS[chain].blockMs * 60)): Promise<{ ok: boolean }> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const receipt = (await rpc(chain, "eth_getTransactionReceipt", [hash]).catch(() => null)) as { status?: string } | null;
     if (receipt && receipt.status) return { ok: receipt.status === "0x1" };
-    await new Promise((resolve) => setTimeout(resolve, chain === "base" ? 1500 : 2500));
+    await new Promise((resolve) => setTimeout(resolve, Math.max(1000, CHAINS[chain].blockMs)));
   }
   throw new Error("Not confirmed yet. Check the explorer before trying again.");
 }
@@ -255,7 +244,7 @@ async function waitReceipt(chain: "base" | "bsc", hash: string, timeoutMs = 120_
  * sign and waits for the receipt. Refuses a route that dropped the platform fee.
  */
 export async function sendEvmSwap(input: {
-  chain: "base" | "bsc";
+  chain: EvmChainId;
   side: "buy" | "sell";
   token: string;
   account: string;
@@ -308,6 +297,6 @@ export async function sendEvmSwap(input: {
   return { hash };
 }
 
-export function isEvmSwapChain(chain: string): chain is "base" | "bsc" {
-  return (chain as ChainId) === "base" || (chain as ChainId) === "bsc";
+export function isEvmSwapChain(chain: string): chain is EvmChainId {
+  return isEvmChain(chain) && CHAINS[chain].kyber != null;
 }
