@@ -16,17 +16,23 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RiskRouteImport } from './routes/risk'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SeasonsRouteImport } from './routes/seasons'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
+import { Route as ResetTokenRouteImport } from './routes/reset.$token'
 import { Route as SIdRouteImport } from './routes/s/$id'
+import { Route as SeasonsSeasonRouteImport } from './routes/seasons_.$season'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1IndexRouteImport } from './routes/api/v1/index'
 import { Route as ApiV1LeaderboardRouteImport } from './routes/api/v1/leaderboard'
 import { Route as ApiV1TrendingRouteImport } from './routes/api/v1/trending'
@@ -36,6 +42,7 @@ import { Route as ApiV1TradersIdRouteImport } from './routes/api/v1/traders/$id'
 import { Route as ApiShareImageCoinChainAddressRouteImport } from './routes/api/share-image/coin/$chain.$address'
 import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
 import { Route as ApiV1CoinsChainAddressRouteImport } from './routes/api/v1/coins/$chain.$address'
+import { Route as ApiV1SafetyChainAddressRouteImport } from './routes/api/v1/safety/$chain.$address'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -72,6 +79,21 @@ const RiskRoute = RiskRouteImport.update({
   path: '/risk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeasonsRoute = SeasonsRouteImport.update({
+  id: '/seasons',
+  path: '/seasons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StatusRoute = StatusRouteImport.update({
   id: '/status',
   path: '/status',
@@ -97,9 +119,19 @@ const RCodeRoute = RCodeRouteImport.update({
   path: '/r/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetTokenRoute = ResetTokenRouteImport.update({
+  id: '/reset/$token',
+  path: '/reset/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SIdRoute = SIdRouteImport.update({
   id: '/s/$id',
   path: '/s/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeasonsSeasonRoute = SeasonsSeasonRouteImport.update({
+  id: '/seasons_/$season',
+  path: '/seasons/$season',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAlertsRunRoute = ApiAlertsRunRouteImport.update({
@@ -125,6 +157,11 @@ const ApiShareImageIdRoute = ApiShareImageIdRouteImport.update({
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1IndexRoute = ApiV1IndexRouteImport.update({
@@ -174,6 +211,11 @@ const ApiV1CoinsChainAddressRoute = ApiV1CoinsChainAddressRouteImport.update({
   path: '/api/v1/coins/$chain/$address',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SafetyChainAddressRoute = ApiV1SafetyChainAddressRouteImport.update({
+  id: '/api/v1/safety/$chain/$address',
+  path: '/api/v1/safety/$chain/$address',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -183,17 +225,23 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
+  '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/c/$chain/$address': typeof CChainAddressRoute
@@ -203,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -212,17 +261,23 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
+  '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/c/$chain/$address': typeof CChainAddressRoute
@@ -232,6 +287,7 @@ export interface FileRoutesByTo {
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -242,17 +298,23 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
+  '/reset/$token': typeof ResetTokenRoute
   '/s/$id': typeof SIdRoute
+  '/seasons_/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/c/$chain/$address': typeof CChainAddressRoute
@@ -262,6 +324,7 @@ export interface FileRoutesById {
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -273,17 +336,23 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
+    | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
+    | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/c/$chain/$address'
@@ -293,6 +362,7 @@ export interface FileRouteTypes {
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -302,17 +372,23 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
+    | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
+    | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/c/$chain/$address'
@@ -322,6 +398,7 @@ export interface FileRouteTypes {
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   id:
     | '__root__'
     | '/'
@@ -331,17 +408,23 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
+    | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
     | '/embed/$kind'
     | '/r/$code'
+    | '/reset/$token'
     | '/s/$id'
+    | '/seasons_/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/c/$chain/$address'
@@ -351,6 +434,7 @@ export interface FileRouteTypes {
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -361,17 +445,23 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RiskRoute: typeof RiskRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SeasonsRoute: typeof SeasonsRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
+  ResetTokenRoute: typeof ResetTokenRoute
   SIdRoute: typeof SIdRoute
+  SeasonsSeasonRoute: typeof SeasonsSeasonRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1LeaderboardRoute: typeof ApiV1LeaderboardRoute
   ApiV1TrendingRoute: typeof ApiV1TrendingRoute
   CChainAddressRoute: typeof CChainAddressRoute
@@ -381,6 +471,7 @@ export interface RootRouteChildren {
   ApiShareImageCoinChainAddressRoute: typeof ApiShareImageCoinChainAddressRoute
   ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
   ApiV1CoinsChainAddressRoute: typeof ApiV1CoinsChainAddressRoute
+  ApiV1SafetyChainAddressRoute: typeof ApiV1SafetyChainAddressRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -434,6 +525,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RiskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/seasons': {
+      id: '/seasons'
+      path: '/seasons'
+      fullPath: '/seasons'
+      preLoaderRoute: typeof SeasonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/status': {
       id: '/status'
       path: '/status'
@@ -469,11 +581,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset/$token': {
+      id: '/reset/$token'
+      path: '/reset/$token'
+      fullPath: '/reset/$token'
+      preLoaderRoute: typeof ResetTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/s/$id': {
       id: '/s/$id'
       path: '/s/$id'
       fullPath: '/s/$id'
       preLoaderRoute: typeof SIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/seasons_/$season': {
+      id: '/seasons_/$season'
+      path: '/seasons/$season'
+      fullPath: '/seasons/$season'
+      preLoaderRoute: typeof SeasonsSeasonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/alerts/run': {
@@ -509,6 +635,13 @@ declare module '@tanstack/react-router' {
       path: '/api/stripe/webhook'
       fullPath: '/api/stripe/webhook'
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/': {
@@ -574,6 +707,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1CoinsChainAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/safety/$chain/$address': {
+      id: '/api/v1/safety/$chain/$address'
+      path: '/api/v1/safety/$chain/$address'
+      fullPath: '/api/v1/safety/$chain/$address'
+      preLoaderRoute: typeof ApiV1SafetyChainAddressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -585,17 +725,23 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RiskRoute: RiskRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SeasonsRoute: SeasonsRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
   ApiHealthRoute: ApiHealthRoute,
   EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,
+  ResetTokenRoute: ResetTokenRoute,
   SIdRoute: SIdRoute,
+  SeasonsSeasonRoute: SeasonsSeasonRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1LeaderboardRoute: ApiV1LeaderboardRoute,
   ApiV1TrendingRoute: ApiV1TrendingRoute,
   CChainAddressRoute: CChainAddressRoute,
@@ -605,16 +751,18 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShareImageCoinChainAddressRoute: ApiShareImageCoinChainAddressRoute,
   ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
   ApiV1CoinsChainAddressRoute: ApiV1CoinsChainAddressRoute,
+  ApiV1SafetyChainAddressRoute: ApiV1SafetyChainAddressRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

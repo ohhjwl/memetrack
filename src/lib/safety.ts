@@ -230,7 +230,7 @@ export function scoreRug(rug: RugReport | null | undefined, check: LaunchCheck |
 
 /**
  * Cache key for a coin's safety report. Solana keys stay the bare mint (RugCheck, and older
- * device caches); Base and BNB keys carry the chain ("base:0x…"), read from GoPlus.
+ * device caches); EVM keys carry the chain ("base:0x…"), read from GoPlus.
  * Null for chains with no safety source.
  */
 export function safetyKey(token: { chain: string; address: string }): string | null {
