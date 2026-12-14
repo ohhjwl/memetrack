@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import {
+  isApiChain as isApiChainForChains,
   RateLimiter,
   apiCoin,
   apiLeader,
@@ -237,4 +238,9 @@ test("embed.js api paths", () => {
   assert.equal(r.apiPath({ kind: "coin", coin: "solana:bad" }), "");
   assert.equal(r.apiPath({ kind: "leaderboard", window: "7d", rows: 5 }), "/api/v1/leaderboard?window=7d&limit=5");
   assert.equal(r.apiPath({ kind: "trending", rows: 3 }), "/api/v1/trending?limit=3");
+});
+
+test("the API takes every desk chain", () => {
+  for (const chain of ["solana", "ethereum", "base", "bsc", "arbitrum", "avalanche"]) assert.ok(isApiChainForChains(chain), chain);
+  assert.ok(!isApiChainForChains("polygon"));
 });

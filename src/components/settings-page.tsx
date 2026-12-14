@@ -7,6 +7,7 @@ import { AlertsCard } from "@/components/alerts-card";
 import { LeaderboardPrivacyCard } from "@/components/leaderboard";
 import { ReferralCard } from "@/components/referral-card";
 import { AccountDataCard } from "@/components/account-data-card";
+import { SecurityCard } from "@/components/security-card";
 import { InstallAppCard } from "@/components/install-app";
 import type { LegalDoc } from "@/components/legal";
 import { INSTAGRAM_URL } from "@/lib/instagram";
@@ -26,7 +27,7 @@ import type { PrioritySetting } from "@/lib/swap-core";
 export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "layout" | "display" | "privacy";
 
 const TABS: { id: SettingsTab; label: string; blurb: string; icon: LucideIcon }[] = [
-  { id: "account", label: "Account", blurb: "Profile, plan and invites", icon: User },
+  { id: "account", label: "Account", blurb: "Profile, security, plan and invites", icon: User },
   { id: "wallets", label: "Wallets", blurb: "Add, switch and remove", icon: Wallet },
   { id: "trading", label: "Trading", blurb: "Paper, slippage, fees", icon: ArrowLeftRight },
   { id: "alerts", label: "Alerts", blurb: "In-app, phone, Telegram", icon: Bell },
@@ -386,6 +387,7 @@ function AccountSection({ me, onMe }: SettingsProps) {
   return (
     <>
       <ProfileCard me={me} onSaved={onMe} />
+      <SecurityCard />
       <Card
         title="Plan"
         note={me.plan === "free" ? "You're on the free desk. Paper trading, charts and alerts stay free." : `You're on ${plan}.`}
