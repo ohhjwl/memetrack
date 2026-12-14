@@ -24,6 +24,7 @@ import { cn, money, pct, pnl, price, shortAddr } from "@/lib/utils";
 import type { ChartOrderLine, ChartPosition, ChartTrade } from "@/components/coin-chart";
 import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill } from "@/lib/live-fills";
 import { SafetyBadge } from "@/components/safety-badge";
+import { useWhatsNewToast } from "@/lib/use-whats-new";
 import { requestRug, safetyKey } from "@/lib/safety";
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
@@ -349,6 +350,7 @@ export function Discover() {
   const [stored, setStored] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   useSchedulerNudge(Boolean(me));
+  useWhatsNewToast();
   const [meReady, setMeReady] = useState(false);
   const deskLayout = useDeskLayout(me?.userId ?? null, meReady);
   const [layoutOpen, setLayoutOpen] = useState(false);

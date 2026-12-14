@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as LoginRouteImport } from './routes/login'
@@ -55,6 +56,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogRoute = ChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevelopersRoute = DevelopersRouteImport.update({
@@ -238,6 +244,7 @@ const ApiV1SafetyChainAddressRoute = ApiV1SafetyChainAddressRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/changelog': typeof ChangelogRoute
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/changelog': typeof ChangelogRoute
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/changelog': typeof ChangelogRoute
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
@@ -358,6 +367,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/changelog'
     | '/developers'
     | '/help'
     | '/login'
@@ -397,6 +407,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/app'
+    | '/changelog'
     | '/developers'
     | '/help'
     | '/login'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/changelog'
     | '/developers'
     | '/help'
     | '/login'
@@ -476,6 +488,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRoute
+  ChangelogRoute: typeof ChangelogRoute
   DevelopersRoute: typeof DevelopersRoute
   HelpRoute: typeof HelpRoute
   LoginRoute: typeof LoginRoute
@@ -527,6 +540,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelog': {
+      id: '/changelog'
+      path: '/changelog'
+      fullPath: '/changelog'
+      preLoaderRoute: typeof ChangelogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/developers': {
@@ -780,6 +800,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRoute,
+  ChangelogRoute: ChangelogRoute,
   DevelopersRoute: DevelopersRoute,
   HelpRoute: HelpRoute,
   LoginRoute: LoginRoute,
