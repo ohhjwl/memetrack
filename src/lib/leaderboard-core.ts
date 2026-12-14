@@ -4,6 +4,8 @@
  * to this file and both the browser and the server can share it.
  */
 
+import type { InviteBadgeId } from "./referrals-core";
+
 export const BOARD_START_CASH = 10_000;
 /** A fill older than this when it reaches the server is dropped, not re-priced. */
 export const MAX_FILL_AGE_MS = 15 * 60_000;
@@ -36,6 +38,8 @@ export type LeaderRow = {
   trades: number;
   winRate: number | null;
   me: boolean;
+  /** Invite badge (cosmetic), from friends they brought in. */
+  badge?: InviteBadgeId | null;
 };
 
 export type Board = {
@@ -123,10 +127,14 @@ export type TraderCard = {
   following?: number;
   /** Dollars bought plus dollars sold, all time. */
   volume?: number;
+  /** Weekly season podiums; absent when they never finished a season. */
+  trophies?: { gold: number; silver: number; bronze: number; podiums: number; seasons: number; bestRank: number | null };
   stats?: ProfileStats;
   coins?: CoinRecord[];
   /** True when there are older trades than `recent` holds. */
   moreTrades?: boolean;
+  /** Invite badge (cosmetic), from friends they brought in. */
+  badge?: InviteBadgeId | null;
 };
 
 type BookLike = {
