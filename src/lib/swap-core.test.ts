@@ -200,3 +200,11 @@ test("fill read from a landed buy and sell", () => {
   assert.deepEqual(sell, { token: -2500, sol: 0.2, networkFee: 0.000005 });
   assert.equal(fillFromTx(null, owner, mint, SOL), null);
 });
+
+test("a swap refused before signing says so and offers no retry", () => {
+  const err = explainSwapError("build", "MemeTrack stopped this transaction before signing: The transaction sends SOL somewhere other than your own wrapped SOL account.");
+  assert.equal(err.title, "MemeTrack stopped this swap");
+  assert.equal(err.fix, "none");
+  assert.match(err.detail, /sends SOL somewhere other/);
+  assert.match(err.detail, /Nothing was swapped/);
+});
