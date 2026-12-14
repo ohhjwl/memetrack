@@ -379,8 +379,8 @@ export function PrivacyBody() {
       <Block title="Your rights">
         <p>
           You can see and edit your profile in Settings, hide yourself from the trader board, turn alerts off, and clear
-          this site's local data in your browser. You can ask us for a copy of your data, to correct it, or to delete
-          your account by contacting us. Depending on where you live (for example the EU, UK or California) you may
+          this site's local data in your browser. You can download a copy of your data or delete your account yourself
+          in Settings &gt; Privacy &amp; data, or ask us to do it, or to correct your data, by contacting us. Depending on where you live (for example the EU, UK or California) you may
           have more rights, including to object or to complain to a data protection authority.
         </p>
       </Block>
