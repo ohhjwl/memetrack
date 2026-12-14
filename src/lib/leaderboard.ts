@@ -33,7 +33,10 @@ export const getLeaderboard = createServerFn({ method: "GET" })
   .handler(async ({ context, data }): Promise<Board> => {
     const sql = await getSql();
     const { buildBoard } = await import("@/lib/paper-ledger.server");
-    return buildBoard(sql, data, context.userId);
+    const board = await buildBoard(sql, data, context.userId);
+    const { badgesForIds } = await import("@/lib/invites.server");
+    const badges = await badgesForIds(board.rows.map((row) => row.id));
+    return badges.size ? { ...board, rows: board.rows.map((row) => ({ ...row, badge: badges.get(row.id) ?? null })) } : board;
   });
 
 export const getTraderCard = createServerFn({ method: "GET" })

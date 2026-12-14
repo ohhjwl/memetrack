@@ -1,7 +1,7 @@
 import { chainLabel, chainMeta, chainShort } from "@/lib/chains";
 import { cn } from "@/lib/utils";
 
-/** Small chain tag for coin rows and headers: SOL / BASE / BNB in each chain's own colour. */
+/** Small chain tag for coin rows and headers: SOL / ETH / BASE / BNB / ARB / AVAX in each chain's own colour. */
 export function ChainChip({ chain, className }: { chain: string; className?: string }) {
   const meta = chainMeta(chain);
   return (

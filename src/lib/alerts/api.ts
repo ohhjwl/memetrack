@@ -1,3 +1,4 @@
+import { isPushEndpoint } from "@/lib/security-core";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -211,7 +212,8 @@ export const savePushSub = createServerFn({ method: "POST" })
     auth: String(input?.auth ?? "").slice(0, 100),
   }))
   .handler(async ({ context, data }) => {
-    if (!/^https:\/\//.test(data.endpoint) || !data.p256dh || !data.auth) return { ok: false as const };
+    // The server POSTs alerts to this URL, so only real browser push services are accepted.
+    if (!isPushEndpoint(data.endpoint) || !data.p256dh || !data.auth) return { ok: false as const };
     const sql = await getSql();
     await ensureRow(context.userId);
     await sql`
@@ -270,6 +272,9 @@ export const startTelegramLink = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const bot = await telegramBot();
     if (!bot) return { ok: false as const, url: "" };
+    // Set the webhook now so the /start reply (and every command after it) comes back at once.
+    const { ensureTelegramWebhook } = await import("./telegram-bot.server");
+    await ensureTelegramWebhook().catch(() => undefined);
     const sql = await getSql();
     await ensureRow(context.userId);
     const code = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
