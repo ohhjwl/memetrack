@@ -1,6 +1,6 @@
 import { upstreamFetch } from "@/lib/upstream";
 import { fromGoPlus, pickGoPlus, type GoPlusResponse } from "@/lib/evm-safety-core";
-import { balanceByChain, FLOOR_CHAINS, TRENDING_FLOORS, KNOWN_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate, type EvmChainId } from "@/lib/chains";
+import { balanceByChain, FLOOR_CHAINS, TRENDING_FLOORS, KNOWN_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate, looksLikeMeme, type EvmChainId } from "@/lib/chains";
 
 export type WindowKey = "m5" | "h1" | "h6" | "h24";
 
@@ -16,6 +16,8 @@ export type Token = {
   price: number;
   change: Record<WindowKey, number>;
   volume: number;
+  /** USD traded per window, when the source gives it (DexScreener pairs do). */
+  volumes?: Record<WindowKey, number>;
   liquidity: number;
   marketCap: number;
   url: string;
@@ -117,6 +119,7 @@ function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
       h24: num(pair.priceChange?.h24),
     },
     volume: num(pair.volume?.h24),
+    volumes: { m5: num(pair.volume?.m5), h1: num(pair.volume?.h1), h6: num(pair.volume?.h6), h24: num(pair.volume?.h24) },
     liquidity: num(pair.liquidity?.usd),
     marketCap: num(pair.marketCap) || num(pair.fdv),
     url: pair.url,
@@ -222,7 +225,7 @@ export async function loadTrending(): Promise<Token[]> {
 
   const tokens = bestByToken(batches.flat())
     .map((pair) => toToken(pair, meta.get(`${pair.chainId}:${pair.baseToken.address}`)))
-    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol));
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol) && looksLikeMeme(token));
 
   // Top 48 by volume, plus a floor of each busy EVM chain (12 Ethereum, 14 Base, 14 BNB) so those
   // chains always have a list.
@@ -254,7 +257,7 @@ export async function loadChainTrending(chain: EvmChainId): Promise<Token[]> {
   );
   return bestByToken(batches.flat().filter((pair) => pair.chainId === chain))
     .map((pair) => toToken(pair))
-    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol))
+    .filter((token): token is Token => token !== null && isMemeCandidate(token.chain, token.address, token.symbol) && looksLikeMeme(token))
     .sort((a, b) => b.volume - a.volume)
     .slice(0, 40);
 }
@@ -540,4 +543,33 @@ export async function refreshTokens(tokens: Token[]): Promise<Token[]> {
       description: old.description,
     };
   });
+}
+
+/**
+ * Look up coins by "chain:address" id (DexScreener tokens endpoint, 30 per call,
+ * best-liquidity pair per coin). For starred coins that aren't in the trending
+ * list. Ids that come back empty are left out. Never throws.
+ */
+export async function loadTokensByIds(ids: string[]): Promise<Token[]> {
+  const byChain = new Map<string, string[]>();
+  for (const id of new Set(ids)) {
+    const [chain, address] = id.split(":");
+    if (!chain || !address) continue;
+    const list = byChain.get(chain) ?? [];
+    list.push(address);
+    byChain.set(chain, list);
+  }
+  const calls: Promise<DexPair[]>[] = [];
+  for (const [chain, addresses] of byChain) {
+    for (let i = 0; i < addresses.length; i += 30) {
+      const chunk = addresses.slice(i, i + 30).map(encodeURIComponent).join(",");
+      calls.push(getJson<DexPair[]>(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${chunk}`).catch(() => []));
+    }
+  }
+  const out: Token[] = [];
+  for (const pair of bestByToken((await Promise.all(calls)).flat())) {
+    const token = toToken(pair);
+    if (token) out.push(token);
+  }
+  return out;
 }

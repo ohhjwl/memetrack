@@ -48,7 +48,7 @@ export type UpstreamInit = RequestInit & {
 type Lane = string;
 type Store = { states: Map<Lane, SourceState>; buckets: Map<Lane, Bucket> };
 
-const PER_HOST: SourceId[] = ["solana-rpc", "jupiter"];
+const PER_HOST: SourceId[] = ["solana-rpc", "jupiter", "evm-rpc"];
 
 function laneOf(url: string, source: SourceId): Lane {
   if (!PER_HOST.includes(source)) return source;

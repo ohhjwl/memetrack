@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { Switch } from "@/components/controls";
 import { cn, money, price } from "@/lib/utils";
 import { MOVE_WINDOWS, type AlertPrefs, type AlertSetup } from "@/lib/alerts/shared";
+import { getWatchAlerts, removeWatchAlert } from "@/lib/watch-alerts";
+import { describeWatchRule, type WatchAlertRule } from "@/lib/watch-alerts-core";
 import { checkTelegramLink, getAlertSetup, removeAlertTarget, saveAlertPrefs, sendTestAlert, startTelegramLink, unlinkTelegram } from "@/lib/alerts/api";
 import { LAUNCH_ALERT_CAPS, LAUNCH_ALERT_FRESH_MIN, LIQ_STEPS, SCORE_STEPS, liqLabel } from "@/lib/launches-core";
 import { NARRATIVES } from "@/lib/narratives-core";
@@ -224,6 +226,7 @@ export function AlertsCard() {
             <Chips label="Time window" options={MOVE_WINDOWS.map((item) => ({ id: item.id, label: `in ${item.label}` }))} value={prefs.moveWindow} onPick={(moveWindow) => void save({ moveWindow })} />
           </>
         ) : null}
+        <CoinRules />
       </div>
 
       <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
@@ -448,6 +451,50 @@ function Chips<T extends string | number>({ options, value, onPick, label }: { o
           {option.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Coins with their own rule (set from the Watchlist bell or the coin header).
+ * Those coins skip the account-wide move setting above.
+ */
+function CoinRules() {
+  const [rules, setRules] = useState<WatchAlertRule[] | null>(null);
+  useEffect(() => {
+    getWatchAlerts()
+      .then((res) => setRules(res.rules))
+      .catch(() => setRules([]));
+  }, []);
+  if (!rules) return null;
+  return (
+    <div className="mt-3 border-t border-line/60 pt-3" data-find="Per-coin alerts">
+      <p className="text-xs font-semibold">Per-coin alerts</p>
+      {rules.length === 0 ? (
+        <p className="mt-0.5 text-xs text-faint">
+          Tap the bell on a coin in your Watchlist to give it its own move size or a volume spike alert.
+        </p>
+      ) : (
+        <ul className="mt-1.5 space-y-1">
+          {rules.map((rule) => (
+            <li key={rule.tokenId} className="flex items-center gap-2 text-xs">
+              <span className="w-16 shrink-0 truncate font-semibold">{rule.symbol}</span>
+              <span className="min-w-0 flex-1 truncate text-faint">{describeWatchRule(rule)}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRules((current) => (current ?? []).filter((item) => item.tokenId !== rule.tokenId));
+                  removeWatchAlert({ data: { tokenId: rule.tokenId } }).catch(() => setRules((current) => [...(current ?? []), rule]));
+                }}
+                className="tap h-7 shrink-0 rounded-full border border-line px-2.5 text-[0.6875rem] font-medium text-muted hover:text-fg"
+                aria-label={`Remove ${rule.symbol}'s own alert`}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

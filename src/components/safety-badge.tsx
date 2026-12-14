@@ -8,6 +8,7 @@ import { hasSafety, safetyKey, scoreRug, toneOf, useRugReport, type Safety } fro
 import { useLaunchCheck } from "@/lib/launch-check";
 import { LIVE_MS, ROW_MS, useRugWatch } from "@/lib/rug-watch";
 import { ago, liquidityDrain, readFunding, readWatch, type DevMove, type GroupNow, type RugWatch } from "@/lib/rug-watch-core";
+import { useHolders } from "@/lib/holders";
 import { cn } from "@/lib/utils";
 
 /** Flags from the live rug watch, shown in red with a pulse wherever they appear. */
@@ -488,11 +489,20 @@ const TICKET_FLAGS = ["Liquidity drained", "Dev selling", "Dev moving coins", "B
  */
 export function RugWarning({ token, side, className }: { token: Pick<Token, "address" | "chain">; side: "buy" | "sell"; className?: string }) {
   const { watch } = useRugWatch(token.chain === "solana" ? token.address : null, 0);
-  if (side !== "buy" || !watch) return null;
-  const read = readWatch(watch);
-  const flags = read.flags.filter((flag) => TICKET_FLAGS.includes(flag));
+  // Base / BNB: the holders card on the coin page follows the creator wallet.
+  const { board } = useHolders(token.chain, token.chain === "solana" ? null : token.address, 0);
+  if (side !== "buy") return null;
+  let flags: string[] = [];
+  let note: string | undefined;
+  if (watch) {
+    const read = readWatch(watch);
+    flags = read.flags.filter((flag) => TICKET_FLAGS.includes(flag));
+    note = read.notes.find((line) => /^(Liquidity fell|Dev sold|Dev sent|Bundle sold|\d+ early wallets? (was|were) funded)/.test(line));
+  } else if (board && (board.dev.state === "selling" || board.dev.state === "moved")) {
+    flags = [board.dev.state === "selling" ? "Dev selling" : "Dev moving coins"];
+    note = board.dev.headline;
+  }
   if (flags.length === 0) return null;
-  const note = read.notes.find((line) => /^(Liquidity fell|Dev sold|Dev sent|Bundle sold|\d+ early wallets? (was|were) funded)/.test(line));
   return (
     <div role="note" className={cn("mt-3 rounded-xl bg-down/10 px-3 py-2 text-xs ring-1 ring-inset ring-down/30", className)}>
       <p className="flex items-center gap-1.5 font-semibold text-down">

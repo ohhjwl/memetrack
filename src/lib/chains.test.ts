@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balanceByChain, chainByEvmId, chainLabel, chainShort, CHAINS, DESK_CHAINS, EVM_CHAINS, explorerToken, explorerTx, FLOOR_CHAINS, geckoTokenAddress, isDeskChain, isEvmAddress, isEvmChain, isMemeCandidate, KNOWN_CHAINS, NOT_MEMES, TRENDING_FLOORS } from "./chains.ts";
+import { balanceByChain, chainByEvmId, chainLabel, chainShort, CHAINS, DESK_CHAINS, EVM_CHAINS, explorerToken, explorerTx, FLOOR_CHAINS, geckoTokenAddress, isDeskChain, isEvmAddress, isEvmChain, isMemeCandidate, KNOWN_CHAINS, looksLikeMeme, NOT_MEMES, TRENDING_FLOORS } from "./chains.ts";
 
 test("chain names and chips", () => {
   assert.equal(chainLabel("bsc"), "BNB Chain");
@@ -107,4 +107,26 @@ test("balanceByChain takes a floor per chain", () => {
   assert.equal(out.filter((row) => row.chain === "ethereum").length, 3);
   assert.equal(out.filter((row) => row.chain === "base").length, 1);
   assert.equal(out.filter((row) => row.chain === "solana").length, 3);
+});
+
+test("trending keeps big non-meme Base and BNB tokens out", () => {
+  const now = Date.parse("2026-12-07T14:00:00Z");
+  const day = 86_400_000;
+  // Tokenized stocks, governance and network tokens.
+  assert.equal(looksLikeMeme({ chain: "base", name: "NVIDIA Corporation", symbol: "NVDAc", marketCap: 10_000_000 }, now), false);
+  assert.equal(looksLikeMeme({ chain: "base", name: "Tesla xStock", symbol: "TSLAx", marketCap: 5_000_000 }, now), false);
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "Alaya Governance Token", symbol: "AGT", marketCap: 100_000_000 }, now), false);
+  assert.equal(looksLikeMeme({ chain: "base", name: "Impossible Cloud Network Token", symbol: "ICNT", marketCap: 69_000_000 }, now), false);
+  // Big and old: out unless a known meme.
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "ARK", symbol: "ARK", marketCap: 178_000_000, created: now - 400 * day }, now), false);
+  assert.equal(looksLikeMeme({ chain: "base", name: "Venice Token", symbol: "VVV", marketCap: 1_100_000_000, created: now - 300 * day }, now), false);
+  assert.equal(looksLikeMeme({ chain: "base", name: "Brett", symbol: "BRETT", marketCap: 400_000_000, created: now - 600 * day }, now), true);
+  // No pool age: only the very biggest are dropped.
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "Big", symbol: "BIG", marketCap: 900_000_000 }, now), false);
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "Mid", symbol: "MID", marketCap: 150_000_000 }, now), true);
+  // New coins pump past $100M and still count; small coins always count.
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "Super Inu", symbol: "SI", marketCap: 165_000_000, created: now - 1 * day }, now), true);
+  assert.equal(looksLikeMeme({ chain: "bsc", name: "Banana For Scale", symbol: "BANANAS31", marketCap: 40_000_000, created: now - 700 * day }, now), true);
+  // Solana is untouched.
+  assert.equal(looksLikeMeme({ chain: "solana", name: "Some Corporation", symbol: "ABCc", marketCap: 2_000_000_000 }, now), true);
 });
