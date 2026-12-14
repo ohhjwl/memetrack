@@ -12,6 +12,7 @@ import { LaunchReadiness } from "@/components/launch-readiness";
 import { SeasonAdminDesk } from "@/components/season-admin";
 import { SiteControlsCard } from "@/components/site-controls-card";
 import { ErrorsDesk } from "@/components/errors-desk";
+import { GrowthDesk } from "@/components/growth-desk";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -148,7 +149,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"accounts" | "revenue" | "launch" | "seasons" | "errors">("accounts");
+  const [tab, setTab] = useState<"accounts" | "revenue" | "launch" | "seasons" | "errors" | "growth">("accounts");
   const load = useServerFn(searchAccounts);
   const mod = useServerFn(moderateAccount);
   const [query, setQuery] = useState("");
@@ -192,7 +193,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   const tabs = (
     <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
-      {(["accounts", "revenue", "launch", "seasons", "errors"] as const).map((id) => (
+      {(["accounts", "growth", "revenue", "launch", "seasons", "errors"] as const).map((id) => (
         <button
           key={id}
           type="button"
@@ -201,7 +202,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           onClick={() => setTab(id)}
           className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
-          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : id === "launch" ? "Launch" : id === "seasons" ? "Seasons" : "Errors"}
+          {id === "accounts" ? "Accounts" : id === "growth" ? "Growth" : id === "revenue" ? "Revenue" : id === "launch" ? "Launch" : id === "seasons" ? "Seasons" : "Errors"}
         </button>
       ))}
     </div>
@@ -209,7 +210,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-      <div className={cn("mx-auto flex flex-col gap-3", tab === "revenue" ? "max-w-5xl" : "max-w-3xl")}>
+      <div className={cn("mx-auto flex flex-col gap-3", tab === "accounts" ? "max-w-3xl" : "max-w-5xl")}>
         <div className="flex items-center justify-between gap-2">
           {error ? <span /> : tabs}
           <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
@@ -221,6 +222,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         {!error && tab === "launch" ? <LaunchReadiness /> : null}
         {!error && tab === "seasons" ? <SeasonAdminDesk /> : null}
         {!error && tab === "errors" ? <ErrorsDesk /> : null}
+        {!error && tab === "growth" ? <GrowthDesk /> : null}
         {!error && tab === "accounts" ? (
           <>
             <div>
