@@ -2,6 +2,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { AuthProvider } from "@/lib/auth/provider";
 import { Toaster } from "sonner";
 import { useEffect } from "react";
+import { startErrorReporting } from "@/lib/client-errors";
 import { startPwa } from "@/lib/pwa";
 import { APPLE_SPLASH } from "@/lib/pwa-splash";
 import appCss from "../styles.css?url";
@@ -69,5 +70,6 @@ export const Route = createRootRoute({
 /** Registers the service worker and listens for the browser's install prompt. */
 function PwaBoot() {
   useEffect(() => startPwa(), []);
+  useEffect(() => startErrorReporting(), []);
   return null;
 }

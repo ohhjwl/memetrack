@@ -9,8 +9,9 @@ export type SettingsEntry = { tab: SettingsTabId; label: string; terms: string }
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "account", label: "Your profile", terms: "display name handle avatar bio username" },
+  { tab: "account", label: "Security", terms: "two-step two factor 2fa authenticator totp backup codes password change reset login security sign out devices sessions" },
   { tab: "account", label: "Plan", terms: "billing subscription pricing upgrade pro" },
-  { tab: "account", label: "Invite friends", terms: "referral invite link code reward" },
+  { tab: "account", label: "Invite friends", terms: "referral invite link code reward badge inviters perks visits" },
   { tab: "account", label: "Send feedback", terms: "feedback bug report problem idea suggestion support contact help" },
   { tab: "wallets", label: "Your wallets", terms: "connect phantom solflare backpack address paste remove rename switch" },
   { tab: "wallets", label: "Wallet tracker", terms: "follow copy wallets whales" },
@@ -25,6 +26,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "alerts", label: "Do not disturb", terms: "mute quiet silence" },
   { tab: "alerts", label: "Phone and Telegram alerts", terms: "push notifications telegram bot phone" },
   { tab: "alerts", label: "Narrative heat", terms: "narratives themes trends heating hot dogs ai politics alert" },
+  { tab: "alerts", label: "Per-coin alerts", terms: "watchlist coin bell volume spike move mute starred" },
   { tab: "layout", label: "Presets", terms: "layout classic focus scanner social" },
   { tab: "layout", label: "Left column", terms: "panels show hide resize width sidebar move narratives themes trends hot" },
   { tab: "layout", label: "Right column", terms: "panels show hide resize width sidebar tape callouts positions" },
@@ -38,6 +40,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "display", label: "Keyboard", terms: "shortcuts hotkeys keys" },
   { tab: "privacy", label: "Trader leaderboard", terms: "hide private board ranking" },
   { tab: "privacy", label: "Your data", terms: "privacy policy terms keys funds" },
+  { tab: "privacy", label: "Download or delete", terms: "download my data export gdpr copy delete account close remove erase" },
   { tab: "privacy", label: "Backup and reset", terms: "export import download file restore reset clear device settings" },
 ];
 
@@ -75,6 +78,10 @@ export const DEVICE_SETTING_KEYS = [
   "mt-alerts",
   "mt-dnd",
   "mt-chart-axis",
+  "mt-chart-frame",
+  "mt-chart-frames",
+  "mt-chart-ind",
+  "mt-chart-trades",
   "mt-combined-wallets",
   "mt-tax-report",
   "mt-launch-filters",
