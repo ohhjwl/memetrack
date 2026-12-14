@@ -8,11 +8,12 @@ import { Check } from "lucide-react";
 import { LegalLinks } from "@/components/legal";
 import { PENDING_REF_KEY, lookupInvite } from "@/lib/referrals";
 import { cleanRefCode } from "@/lib/referrals-core";
+import { INSTAGRAM_URL } from "@/lib/instagram";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { ref?: string } => {
+  validateSearch: (search: Record<string, unknown>): { ref?: string; mode?: "login" } => {
     const ref = cleanRefCode(search.ref);
-    return ref ? { ref } : {};
+    return { ...(ref ? { ref } : {}), ...(search.mode === "login" ? { mode: "login" as const } : {}) };
   },
   component: Login,
 });
@@ -49,18 +50,34 @@ function Login() {
   const navigate = useNavigate();
   const search = Route.useSearch();
   const inviter = useInvite(search.ref);
-  const [mode, setMode] = useState<"create" | "enter">(() =>
-    typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "enter" : "create",
-  );
+  // Server-safe first render (no storage reads), then the browser's own state below,
+  // so the server HTML and the first client render match (no hydration error).
+  const [mode, setMode] = useState<"create" | "enter">(search.mode === "login" ? "enter" : "create");
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [note, setNote] = useState(() =>
-    typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "Account created. Log in to open the desk." : "",
-  );
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [igOpen, setIgOpen] = useState(() => !seenInstagram());
+  // Second step for accounts with two-factor sign-in on.
+  const [twoStep, setTwoStep] = useState(false);
+  const [code, setCode] = useState("");
+  const [useBackup, setUseBackup] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [igOpen, setIgOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("mt-just-created") === "1") {
+        setMode("enter");
+        setNote("Account created. Log in to open the desk.");
+      }
+    } catch {
+      // Storage blocked: keep the defaults.
+    }
+    setIgOpen(!seenInstagram());
+  }, []);
   const creating = mode === "create";
 
   function dismissIg() {
@@ -88,6 +105,12 @@ function Login() {
       } else {
         const result = await authClient.signIn.email({ email, password });
         if (result.error) throw new Error(result.error.message || "Could not sign in");
+        if ((result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+          setTwoStep(true);
+          setCode("");
+          setPassword("");
+          return;
+        }
       }
       await navigate({ to: "/app" });
     } catch (err) {
@@ -99,6 +122,26 @@ function Login() {
       } else {
         setError(message);
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const clean = useBackup ? code.trim() : code.replace(/\s+/g, "");
+      const result = useBackup
+        ? await authClient.twoFactor.verifyBackupCode({ code: clean, trustDevice })
+        : await authClient.twoFactor.verifyTotp({ code: clean, trustDevice });
+      if (result.error) throw new Error(result.error.message || "That code didn't work");
+      await navigate({ to: "/app" });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "That code didn't work";
+      setError(/cookie|unauthorized/i.test(message) ? "That sign-in timed out. Enter your email and password again." : message);
+      if (/cookie|unauthorized/i.test(message)) setTwoStep(false);
     } finally {
       setBusy(false);
     }
@@ -138,6 +181,63 @@ function Login() {
           <Wordmark />
         </Link>
         <div className="landing-card mt-8 p-6 sm:p-8 lg:mt-0">
+        {twoStep ? (
+          <>
+            <h1 className="font-display text-[2.25rem] font-bold leading-tight tracking-[-0.035em]">Two-step check</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
+              {useBackup ? "Enter one of your backup codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}
+            </p>
+            <form onSubmit={submitCode} className="mt-7 space-y-2.5">
+              <label htmlFor="mt-2fa-code" className="sr-only">
+                {useBackup ? "Backup code" : "Authenticator code"}
+              </label>
+              <input
+                id="mt-2fa-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                required
+                autoFocus
+                inputMode={useBackup ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                pattern={useBackup ? undefined : "[0-9 ]{6,7}"}
+                maxLength={useBackup ? 32 : 7}
+                placeholder={useBackup ? "Backup code" : "123 456"}
+                className="landing-input text-center font-mono tracking-[0.3em]"
+              />
+              <label className="flex items-center gap-2 px-1 py-1 text-sm text-[var(--land-muted)]">
+                <input type="checkbox" checked={trustDevice} onChange={(event) => setTrustDevice(event.target.checked)} className="size-4 accent-[#c8f169]" />
+                Trust this device for 30 days
+              </label>
+              {error ? <p className="rounded-xl bg-[#ff5470]/10 px-3 py-2 text-sm text-[#ffa3b2]">{error}</p> : null}
+              <button type="submit" disabled={busy} className="landing-cta !mt-4 w-full disabled:opacity-40">
+                {busy ? "Checking…" : "Verify and log in"}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => {
+                setUseBackup(!useBackup);
+                setCode("");
+                setError("");
+              }}
+              className="mt-4 w-full text-center text-sm text-[var(--land-muted)] hover:text-white"
+            >
+              {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTwoStep(false);
+                setCode("");
+                setError("");
+              }}
+              className="mt-2 w-full text-center text-sm text-[var(--land-faint)] hover:text-white"
+            >
+              Back
+            </button>
+          </>
+        ) : (
+        <>
         <h1 className="font-display text-[2.25rem] font-bold leading-tight tracking-[-0.035em]">{creating ? "Create an account" : "Welcome back"}</h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
           Paper, the rug check, and the tape are waiting.
@@ -151,6 +251,22 @@ function Login() {
           {inviter && creating && !note ? (
             <p className="rounded-xl bg-[#c8f169]/10 px-3 py-2 text-sm text-white/85">
               Invited by <span className="font-semibold text-white">{inviter}</span>. Make your account to join them.
+            </p>
+          ) : null}
+          {!creating ? (
+            <div className="text-right">
+              <button type="button" onClick={() => setForgotOpen((open) => !open)} aria-expanded={forgotOpen} className="text-xs text-[var(--land-muted)] underline-offset-2 hover:text-white hover:underline">
+                Forgot password?
+              </button>
+            </div>
+          ) : null}
+          {!creating && forgotOpen ? (
+            <p className="rounded-xl bg-white/5 px-3 py-2 text-sm leading-relaxed text-white/80">
+              Message MemeTrack on{" "}
+              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                Instagram
+              </a>{" "}
+              with your account email. We'll check it's you and send a one-time link to set a new password.
             </p>
           ) : null}
           {note ? <p className="rounded-xl bg-[#3ee08f]/10 px-3 py-2 text-sm text-[#9cf0c4]">{note}</p> : null}
@@ -186,6 +302,8 @@ function Login() {
         >
           {creating ? "Already have an account? Log in" : "Need an account? Create one"}
         </button>
+        </>
+        )}
         </div>
         <p className="mt-6 text-center text-xs text-[var(--land-faint)] lg:hidden">Non-custodial. MemeTrack never holds your keys.</p>
         <LegalLinks tone="dark" className="mt-3 justify-center" />
