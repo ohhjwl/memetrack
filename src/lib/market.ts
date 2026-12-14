@@ -16,6 +16,8 @@ export type Token = {
   price: number;
   change: Record<WindowKey, number>;
   volume: number;
+  /** USD traded per window, when the source gives it (DexScreener pairs do). */
+  volumes?: Record<WindowKey, number>;
   liquidity: number;
   marketCap: number;
   url: string;
@@ -117,6 +119,7 @@ function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
       h24: num(pair.priceChange?.h24),
     },
     volume: num(pair.volume?.h24),
+    volumes: { m5: num(pair.volume?.m5), h1: num(pair.volume?.h1), h6: num(pair.volume?.h6), h24: num(pair.volume?.h24) },
     liquidity: num(pair.liquidity?.usd),
     marketCap: num(pair.marketCap) || num(pair.fdv),
     url: pair.url,
@@ -539,4 +542,33 @@ export async function refreshTokens(tokens: Token[]): Promise<Token[]> {
       description: old.description,
     };
   });
+}
+
+/**
+ * Look up coins by "chain:address" id (DexScreener tokens endpoint, 30 per call,
+ * best-liquidity pair per coin). For starred coins that aren't in the trending
+ * list. Ids that come back empty are left out. Never throws.
+ */
+export async function loadTokensByIds(ids: string[]): Promise<Token[]> {
+  const byChain = new Map<string, string[]>();
+  for (const id of new Set(ids)) {
+    const [chain, address] = id.split(":");
+    if (!chain || !address) continue;
+    const list = byChain.get(chain) ?? [];
+    list.push(address);
+    byChain.set(chain, list);
+  }
+  const calls: Promise<DexPair[]>[] = [];
+  for (const [chain, addresses] of byChain) {
+    for (let i = 0; i < addresses.length; i += 30) {
+      const chunk = addresses.slice(i, i + 30).map(encodeURIComponent).join(",");
+      calls.push(getJson<DexPair[]>(`https://api.dexscreener.com/tokens/v1/${encodeURIComponent(chain)}/${chunk}`).catch(() => []));
+    }
+  }
+  const out: Token[] = [];
+  for (const pair of bestByToken((await Promise.all(calls)).flat())) {
+    const token = toToken(pair);
+    if (token) out.push(token);
+  }
+  return out;
 }

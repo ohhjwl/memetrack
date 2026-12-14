@@ -5,6 +5,8 @@
  * user who turned on push or Telegram, fetches fresh DexScreener data for the
  * coins they care about, and sends:
  *   - move   : a starred coin moved past the user's % in the chosen window
+ *              (or past that coin's own %, from watch_alerts)
+ *   - vol    : a starred coin's volume spiked past its own rule (watch_alerts)
  *   - target : an armed price / market-cap target was crossed (fires once)
  *   - grad   : a pump.fun coin is close to finishing its bonding curve
  *   - launch : a brand-new pool that passes the user's safety / liquidity / venue rule
@@ -29,6 +31,7 @@ import {
 import { GRAD_MC_SOL, WINDOW_MS, type MoveWindow, isMoveWindow } from "./shared";
 import { BOT_HELP, isGoneChatError, parseBotCommand } from "./telegram-core";
 import { upstreamFetch } from "@/lib/upstream";
+import { cleanWatchRule, volumeAlertText, watchHits, type WatchAlertRule, type WatchQuote } from "@/lib/watch-alerts-core";
 
 type Pair = {
   chainId: string;
@@ -39,6 +42,7 @@ type Pair = {
   fdv?: number;
   liquidity?: { usd?: number };
   priceChange?: Partial<Record<MoveWindow, number>>;
+  volume?: { m5?: number; h1?: number; h24?: number };
 };
 
 export type Quote = {
@@ -48,6 +52,8 @@ export type Quote = {
   price: number;
   marketCap: number;
   change: Record<MoveWindow, number>;
+  /** USD traded in the last 5 min, 1 h and 24 h. Missing on quotes built from the trending list. */
+  volume?: { m5: number; h1: number; h24: number };
 };
 
 type PrefRow = {
@@ -160,6 +166,7 @@ export async function fetchQuotes(ids: string[]): Promise<Map<string, Quote>> {
         h6: num(pair.priceChange?.h6),
         h24: num(pair.priceChange?.h24),
       },
+      volume: { m5: num(pair.volume?.m5), h1: num(pair.volume?.h1), h24: num(pair.volume?.h24) },
     });
   }
   return out;
@@ -410,6 +417,21 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
     where t.fired_at is null and (p.push_on = true or (p.tg_on = true and p.tg_chat_id is not null))
   `;
 
+  // Per-coin rules (watch_alerts) of the people above. Missing table = older database: no rules.
+  const ruleRows = await sql<Record<string, unknown>>`
+    select r.* from watch_alerts r
+    where r.user_id = any(${prefs.map((pref) => pref.user_id)})
+  `.catch(() => [] as Record<string, unknown>[]);
+  const rulesByUser = new Map<string, Map<string, WatchAlertRule>>();
+  for (const row of ruleRows) {
+    const rule = cleanWatchRule(row);
+    if (!rule) continue;
+    const userId = String(row.user_id);
+    const map = rulesByUser.get(userId) ?? new Map<string, WatchAlertRule>();
+    map.set(rule.tokenId, rule);
+    rulesByUser.set(userId, map);
+  }
+
   const ids = new Set<string>();
   for (const pref of prefs) watchIds(pref.watch).forEach((id) => ids.add(id));
   for (const target of targets) ids.add(target.token_id);
@@ -437,12 +459,35 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
 
   for (const pref of prefs) {
     const watched = watchIds(pref.watch);
+    const rules = rulesByUser.get(pref.user_id);
+
+    // Coins with their own rule: that rule decides, the account-wide move is skipped for them.
+    if (rules) {
+      for (const id of watched) {
+        const rule = rules.get(id);
+        const quote = quotes.get(id);
+        if (!rule || !quote) continue;
+        const watchQuote: WatchQuote = { ...quote, volume: quote.volume ?? { m5: 0, h1: 0, h24: 0 } };
+        for (const hit of watchHits(rule, watchQuote, now)) {
+          if (hit.kind === "move") {
+            await send(pref, hit.key, {
+              title: `${quote.symbol} ${hit.up ? "up" : "down"} ${Math.abs(hit.change).toFixed(0)}% in ${windowLabel(hit.window)}`,
+              body: `Now ${priceText(quote.price)} · MC ${money(quote.marketCap)}`,
+              tokenId: id,
+            });
+          } else {
+            await send(pref, hit.key, { ...volumeAlertText(quote.symbol, hit, quote), tokenId: id });
+          }
+        }
+      }
+    }
 
     if (pref.move_on) {
       const window = isMoveWindow(pref.move_window) ? pref.move_window : "h1";
       const limit = Math.max(1, num(pref.move_pct));
       const bucket = Math.floor(now / WINDOW_MS[window]);
       for (const id of watched) {
+        if (rules?.has(id)) continue;
         const quote = quotes.get(id);
         if (!quote) continue;
         const change = quote.change[window];
@@ -548,7 +593,7 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
 
   // Keep the log small: move and narrative keys only matter for a cooldown, the rest for a month.
   await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
-  await sql`delete from alert_log where (key like 'move:%' or key like 'narr:%') and sent_at < now() - interval '2 days'`;
+  await sql`delete from alert_log where (key like 'move:%' or key like 'vol:%' or key like 'narr:%') and sent_at < now() - interval '2 days'`;
 
   return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches, narratives, rugs };
 }
