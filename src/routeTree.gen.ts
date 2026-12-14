@@ -37,6 +37,7 @@ import { Route as SIdTradeRouteImport } from './routes/s/$id_.$trade'
 import { Route as ApiV1TradersIdRouteImport } from './routes/api/v1/traders/$id'
 import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
 import { Route as ApiV1CoinsChainAddressRouteImport } from './routes/api/v1/coins/$chain.$address'
+import { Route as ApiV1SafetyChainAddressRouteImport } from './routes/api/v1/safety/$chain.$address'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -179,6 +180,11 @@ const ApiV1CoinsChainAddressRoute = ApiV1CoinsChainAddressRouteImport.update({
   path: '/api/v1/coins/$chain/$address',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SafetyChainAddressRoute = ApiV1SafetyChainAddressRouteImport.update({
+  id: '/api/v1/safety/$chain/$address',
+  path: '/api/v1/safety/$chain/$address',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -239,6 +246,7 @@ export interface FileRoutesByTo {
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -270,6 +278,7 @@ export interface FileRoutesById {
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
+  '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -302,6 +311,7 @@ export interface FileRouteTypes {
     | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -332,6 +342,7 @@ export interface FileRouteTypes {
     | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   id:
     | '__root__'
     | '/'
@@ -362,6 +373,7 @@ export interface FileRouteTypes {
     | '/api/v1/traders/$id'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
+    | '/api/v1/safety/$chain/$address'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -393,6 +405,7 @@ export interface RootRouteChildren {
   ApiV1TradersIdRoute: typeof ApiV1TradersIdRoute
   ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
   ApiV1CoinsChainAddressRoute: typeof ApiV1CoinsChainAddressRoute
+  ApiV1SafetyChainAddressRoute: typeof ApiV1SafetyChainAddressRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1CoinsChainAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/safety/$chain/$address': {
+      id: '/api/v1/safety/$chain/$address'
+      path: '/api/v1/safety/$chain/$address'
+      fullPath: '/api/v1/safety/$chain/$address'
+      preLoaderRoute: typeof ApiV1SafetyChainAddressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -625,6 +645,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1TradersIdRoute: ApiV1TradersIdRoute,
   ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
   ApiV1CoinsChainAddressRoute: ApiV1CoinsChainAddressRoute,
+  ApiV1SafetyChainAddressRoute: ApiV1SafetyChainAddressRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
