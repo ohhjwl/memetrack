@@ -37,7 +37,7 @@ export const DESK_PANELS: PanelDef[] = [
   { id: "narratives", title: "Narratives", blurb: "Themes heating up: dogs, AI, politics and more", column: "left", size: 1.3, pane: "hot" },
   { id: "traders", title: "Traders", blurb: "Leaderboard and weekly contest", column: "left", size: 1.5, pane: "traders" },
   { id: "tokens", title: "Coins", blurb: "Token list, filters and launches", column: "center", size: 1, pane: "tokens" },
-  { id: "positions", title: "Your positions", blurb: "Starred coins pinned", column: "right", size: 0.55, pane: "feed", phoneFit: true },
+  { id: "positions", title: "Watchlist", blurb: "Starred coins with their own price and volume alerts", column: "right", size: 1.1, pane: "feed", phoneFit: true },
   { id: "tape", title: "Trade tape", blurb: "Live buys and sells", column: "right", size: 1.1, pane: "feed" },
   { id: "callouts", title: "Callouts", blurb: "Top 1h movers feed", column: "right", size: 1.2, pane: "feed" },
   { id: "platforms", title: "Platform traders", blurb: "pump.fun, Axiom and Fomo top traders", column: "left", size: 1.2, pane: "traders", startHidden: true },

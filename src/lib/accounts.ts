@@ -1,3 +1,4 @@
+import { isSafeAvatar } from "@/lib/security-core";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -172,7 +173,8 @@ export const saveProfile = createServerFn({ method: "POST" })
     bio: String(input?.bio ?? "").trim().slice(0, 280),
     location: String(input?.location ?? "").trim().slice(0, 48),
     displayName: String(input?.displayName ?? "").trim().slice(0, 40),
-    avatar: String(input?.avatar ?? "").startsWith("data:image/") ? String(input?.avatar ?? "").slice(0, 120_000) : "",
+    // Raster data URLs only (no SVG, no remote URLs); anything else clears the avatar.
+    avatar: isSafeAvatar(input?.avatar) ? input.avatar : "",
   }))
   .handler(async ({ context, data }) => {
     const sql = await getSql();
