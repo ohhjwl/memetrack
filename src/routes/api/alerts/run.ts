@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Scheduled alert check, plus weekly contest settlement, copy trading and the launch sniper. Call it every minute or two from a scheduler.
+ * Scheduled alert check, plus weekly contest settlement, copy trading, the launch sniper and watched wallet orders. Call it every minute or two from a scheduler.
  * Protected by CRON_SECRET, sent as `Authorization: Bearer <secret>` (what
  * Vercel Cron sends) or as `?key=<secret>` for schedulers that only take a URL.
  */

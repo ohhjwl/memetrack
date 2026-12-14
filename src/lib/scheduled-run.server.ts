@@ -40,6 +40,19 @@ export async function runScheduledJobs() {
   } catch (err) {
     console.error("[sniper] run failed", err);
   }
+  // Watched wallet orders: alert owners whose stop loss / take profit / limit hit (they approve the swap).
+  let walletOrders: unknown = null;
+  try {
+    const { getSql } = await import("@/lib/db");
+    const { runWalletOrders } = await import("@/lib/wallet-orders.server");
+    const { notifyCopies } = await import("@/lib/copy-trade.server");
+    const sql = await getSql();
+    const result = await runWalletOrders(sql);
+    const sent = await notifyCopies(sql, result.notes);
+    walletOrders = { checked: result.checked, triggered: result.triggered, rearmed: result.rearmed, missed: result.missed, expired: result.expired, sent };
+  } catch (err) {
+    console.error("[wallet-orders] run failed", err);
+  }
   // Status page history: one probe round per run (cached 30 s), saved as a 5-minute sample.
   let status: unknown = null;
   try {
@@ -50,5 +63,5 @@ export async function runScheduledJobs() {
   }
   // One line per run, so Vercel logs show the scheduler is calling us.
   console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-  return { ok: true, ...report, contests, copy, sniper, status };
+  return { ok: true, ...report, contests, copy, sniper, walletOrders, status };
 }
