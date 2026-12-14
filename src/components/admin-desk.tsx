@@ -14,6 +14,7 @@ import { SiteControlsCard } from "@/components/site-controls-card";
 import { ErrorsDesk } from "@/components/errors-desk";
 import { GrowthDesk } from "@/components/growth-desk";
 import { FeedbackDesk } from "@/components/feedback";
+import { NewsCard } from "@/components/news-card";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -233,6 +234,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
             </div>
         {rows.length > 0 || q || filter !== "all" ? <SiteControlsCard /> : null}
         {rows.length > 0 || q || filter !== "all" ? <FeeAccountCard /> : null}
+        {rows.length > 0 || q || filter !== "all" ? <NewsCard /> : null}
         <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-bg/95 px-1 py-2 backdrop-blur">
           <input
             type="search"
