@@ -3066,7 +3066,7 @@ export function Discover() {
         </div>
       ) : null}
 
-      <div className={cn("border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
+      <div role="search" aria-label="Search coins and traders" className={cn("border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
         <SearchBox
           inputRef={searchRef}
           query={query}
