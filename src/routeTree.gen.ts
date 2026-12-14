@@ -39,6 +39,7 @@ import { Route as ApiV1LeaderboardRouteImport } from './routes/api/v1/leaderboar
 import { Route as ApiV1TrendingRouteImport } from './routes/api/v1/trending'
 import { Route as CChainAddressRouteImport } from './routes/c/$chain.$address'
 import { Route as SIdTradeRouteImport } from './routes/s/$id_.$trade'
+import { Route as ApiShareImageInviteCodeRouteImport } from './routes/api/share-image/invite/$code'
 import { Route as ApiV1TradersIdRouteImport } from './routes/api/v1/traders/$id'
 import { Route as ApiShareImageCoinChainAddressRouteImport } from './routes/api/share-image/coin/$chain.$address'
 import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
@@ -195,6 +196,11 @@ const SIdTradeRoute = SIdTradeRouteImport.update({
   path: '/s/$id/$trade',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShareImageInviteCodeRoute = ApiShareImageInviteCodeRouteImport.update({
+  id: '/api/share-image/invite/$code',
+  path: '/api/share-image/invite/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1TradersIdRoute = ApiV1TradersIdRouteImport.update({
   id: '/api/v1/traders/$id',
   path: '/api/v1/traders/$id',
@@ -254,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/c/$chain/$address': typeof CChainAddressRoute
   '/s/$id/$trade': typeof SIdTradeRoute
   '/api/v1/': typeof ApiV1IndexRoute
+  '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
@@ -291,6 +298,7 @@ export interface FileRoutesByTo {
   '/c/$chain/$address': typeof CChainAddressRoute
   '/s/$id/$trade': typeof SIdTradeRoute
   '/api/v1': typeof ApiV1IndexRoute
+  '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
@@ -329,6 +337,7 @@ export interface FileRoutesById {
   '/c/$chain/$address': typeof CChainAddressRoute
   '/s/$id_/$trade': typeof SIdTradeRoute
   '/api/v1/': typeof ApiV1IndexRoute
+  '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
@@ -368,6 +377,7 @@ export interface FileRouteTypes {
     | '/c/$chain/$address'
     | '/s/$id/$trade'
     | '/api/v1/'
+    | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
@@ -405,6 +415,7 @@ export interface FileRouteTypes {
     | '/c/$chain/$address'
     | '/s/$id/$trade'
     | '/api/v1'
+    | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
@@ -442,6 +453,7 @@ export interface FileRouteTypes {
     | '/c/$chain/$address'
     | '/s/$id_/$trade'
     | '/api/v1/'
+    | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
     | '/api/share-image/trade/$id/$trade'
@@ -480,6 +492,7 @@ export interface RootRouteChildren {
   CChainAddressRoute: typeof CChainAddressRoute
   SIdTradeRoute: typeof SIdTradeRoute
   ApiV1IndexRoute: typeof ApiV1IndexRoute
+  ApiShareImageInviteCodeRoute: typeof ApiShareImageInviteCodeRoute
   ApiV1TradersIdRoute: typeof ApiV1TradersIdRoute
   ApiShareImageCoinChainAddressRoute: typeof ApiShareImageCoinChainAddressRoute
   ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
@@ -699,6 +712,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SIdTradeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/share-image/invite/$code': {
+      id: '/api/share-image/invite/$code'
+      path: '/api/share-image/invite/$code'
+      fullPath: '/api/share-image/invite/$code'
+      preLoaderRoute: typeof ApiShareImageInviteCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/traders/$id': {
       id: '/api/v1/traders/$id'
       path: '/api/v1/traders/$id'
@@ -768,6 +788,7 @@ const rootRouteChildren: RootRouteChildren = {
   CChainAddressRoute: CChainAddressRoute,
   SIdTradeRoute: SIdTradeRoute,
   ApiV1IndexRoute: ApiV1IndexRoute,
+  ApiShareImageInviteCodeRoute: ApiShareImageInviteCodeRoute,
   ApiV1TradersIdRoute: ApiV1TradersIdRoute,
   ApiShareImageCoinChainAddressRoute: ApiShareImageCoinChainAddressRoute,
   ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
