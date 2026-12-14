@@ -32,6 +32,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiV1IndexRouteImport } from './routes/api/v1/index'
 import { Route as ApiV1LeaderboardRouteImport } from './routes/api/v1/leaderboard'
 import { Route as ApiV1TrendingRouteImport } from './routes/api/v1/trending'
@@ -156,6 +157,11 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1IndexRoute = ApiV1IndexRouteImport.update({
   id: '/api/v1/',
   path: '/api/v1/',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id/$trade': typeof SIdTradeRoute
@@ -255,6 +262,7 @@ export interface FileRoutesByTo {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id/$trade': typeof SIdTradeRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/v1/leaderboard': typeof ApiV1LeaderboardRoute
   '/api/v1/trending': typeof ApiV1TrendingRoute
   '/s/$id_/$trade': typeof SIdTradeRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/s/$id/$trade'
@@ -357,6 +367,7 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/s/$id/$trade'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
+    | '/api/telegram/webhook'
     | '/api/v1/leaderboard'
     | '/api/v1/trending'
     | '/s/$id_/$trade'
@@ -424,6 +436,7 @@ export interface RootRouteChildren {
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiV1LeaderboardRoute: typeof ApiV1LeaderboardRoute
   ApiV1TrendingRoute: typeof ApiV1TrendingRoute
   SIdTradeRoute: typeof SIdTradeRoute
@@ -597,6 +610,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/': {
       id: '/api/v1/'
       path: '/api/v1'
@@ -680,6 +700,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiV1LeaderboardRoute: ApiV1LeaderboardRoute,
   ApiV1TrendingRoute: ApiV1TrendingRoute,
   SIdTradeRoute: SIdTradeRoute,
