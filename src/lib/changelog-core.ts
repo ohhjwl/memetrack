@@ -1,0 +1,101 @@
+/**
+ * "What's new": the product changelog behind /changelog and the one-time desk
+ * toast. Pure (tests import it directly). Add an entry at the TOP when a
+ * user-facing feature merges; ids must be unique and never reused.
+ */
+
+export type ChangelogEntry = {
+  id: string;
+  /** YYYY-MM-DD (the day it went live). */
+  date: string;
+  title: string;
+  points: string[];
+  /** Where "Try it" goes on the desk. */
+  path?: string;
+};
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: "2026-12-09-tax",
+    date: "2026-12-09",
+    title: "Tax report and trade export",
+    points: [
+      "Portfolio has a tax report for your wallet trades: FIFO, HIFO or average cost, short and long term.",
+      "Download every trade, a gains file laid out like Form 8949, a summary, or a printable PDF.",
+    ],
+    path: "/app?tab=portfolio",
+  },
+  {
+    id: "2026-12-04-chains",
+    date: "2026-12-04",
+    title: "Base, BNB Chain and a live rug watch",
+    points: [
+      "Base and BNB Chain coins sit beside Solana, with safety checks and wallet swaps.",
+      "Live rug watch follows the dev, bundle and sniper wallets of a coin and warns when they sell or liquidity is pulled.",
+      "Portfolio adds trading analytics and one view of all your wallets.",
+    ],
+    path: "/app",
+  },
+  {
+    id: "2026-12-03-share",
+    date: "2026-12-03",
+    title: "Share cards, launch sniper and narratives",
+    points: [
+      "Share your results or a single trade as an image with its own public page.",
+      "Launch sniper rules buy new launches that pass your safety and liquidity filters, on paper or with your approval.",
+      "The Narratives panel shows which themes (dogs, AI, politics…) are heating up.",
+      "A public status page shows the health of every data source.",
+    ],
+    path: "/app",
+  },
+  {
+    id: "2026-12-02-alerts",
+    date: "2026-12-02",
+    title: "Phone alerts, copy trading and the new look",
+    points: [
+      "Alerts by push and Telegram for starred coins, price targets, launches and followed wallets.",
+      "Copy a wallet or a MemeTrack trader on paper, or approve each copy from your wallet.",
+      "Full on-chain wallet history, a P&L calendar, resizable desk panels and the Ink & Lime look.",
+    ],
+    path: "/app",
+  },
+];
+
+export const SEEN_KEY = "mt-changelog-seen";
+
+/**
+ * What the desk should announce. A device with no record is a first visit: it
+ * is marked up to date and shown nothing (new people get the welcome sheet).
+ * Otherwise the newest entry after the one last seen, with how many are new.
+ */
+export function whatsNew(entries: ChangelogEntry[], seen: string | null): { show: ChangelogEntry | null; count: number; latest: string | null } {
+  const latest = entries[0]?.id ?? null;
+  if (!latest || seen === null) return { show: null, count: 0, latest };
+  const at = entries.findIndex((entry) => entry.id === seen);
+  // An id we no longer know (entry removed): treat as up to date rather than replaying history.
+  if (at === -1 || at === 0) return { show: null, count: 0, latest };
+  return { show: entries[0], count: at, latest };
+}
+
+export function formatDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+/** Problems with the list itself (used by the tests so a bad edit fails CI). */
+export function changelogProblems(entries: ChangelogEntry[]): string[] {
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  let prev = "9999-12-31";
+  for (const entry of entries) {
+    if (ids.has(entry.id)) problems.push(`duplicate id ${entry.id}`);
+    ids.add(entry.id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) problems.push(`bad date ${entry.id}`);
+    if (entry.date > prev) problems.push(`not newest first: ${entry.id}`);
+    prev = entry.date;
+    if (!entry.title.trim() || entry.points.length === 0) problems.push(`empty entry ${entry.id}`);
+    if (entry.path && (!entry.path.startsWith("/") || entry.path.startsWith("//"))) problems.push(`bad path ${entry.id}`);
+  }
+  return problems;
+}

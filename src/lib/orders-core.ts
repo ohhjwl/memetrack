@@ -9,6 +9,8 @@
  *   sell + stop  : sell when the price falls to the trigger (stop-loss)
  */
 
+import { KNOWN_CHAINS } from "./chains.ts";
+
 export type OrderSide = "buy" | "sell";
 export type OrderKind = "limit" | "stop";
 export type OrderMetric = "price" | "mcap";
@@ -68,7 +70,7 @@ export const MIN_ORDER_USD = 5;
 export const DEFAULT_EXPIRY_DAYS = 30;
 export const EXPIRY_CHOICES = [1, 7, 30, 90] as const;
 
-const CHAINS = new Set(["solana", "bsc", "base", "ethereum"]);
+const CHAINS = new Set<string>(KNOWN_CHAINS);
 
 function num(value: unknown) {
   const n = typeof value === "number" ? value : Number(value);
