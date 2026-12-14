@@ -50,24 +50,34 @@ function Login() {
   const navigate = useNavigate();
   const search = Route.useSearch();
   const inviter = useInvite(search.ref);
-  const [mode, setMode] = useState<"create" | "enter">(() =>
-    search.mode === "login" || (typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1") ? "enter" : "create",
-  );
+  // Server-safe first render (no storage reads), then the browser's own state below,
+  // so the server HTML and the first client render match (no hydration error).
+  const [mode, setMode] = useState<"create" | "enter">(search.mode === "login" ? "enter" : "create");
   const [forgotOpen, setForgotOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [note, setNote] = useState(() =>
-    typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "Account created. Log in to open the desk." : "",
-  );
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   // Second step for accounts with two-factor sign-in on.
   const [twoStep, setTwoStep] = useState(false);
   const [code, setCode] = useState("");
   const [useBackup, setUseBackup] = useState(false);
   const [trustDevice, setTrustDevice] = useState(false);
-  const [igOpen, setIgOpen] = useState(() => !seenInstagram());
+  const [igOpen, setIgOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("mt-just-created") === "1") {
+        setMode("enter");
+        setNote("Account created. Log in to open the desk.");
+      }
+    } catch {
+      // Storage blocked: keep the defaults.
+    }
+    setIgOpen(!seenInstagram());
+  }, []);
   const creating = mode === "create";
 
   function dismissIg() {
