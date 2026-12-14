@@ -16,7 +16,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RiskRouteImport } from './routes/risk'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SeasonsRouteImport } from './routes/seasons'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -74,9 +76,19 @@ const RiskRoute = RiskRouteImport.update({
   path: '/risk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SeasonsRoute = SeasonsRouteImport.update({
   id: '/seasons',
   path: '/seasons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatusRoute = StatusRouteImport.update({
@@ -194,7 +206,9 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
@@ -225,7 +239,9 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
@@ -257,7 +273,9 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
+  '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
   '/api/health': typeof ApiHealthRoute
@@ -290,7 +308,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
     | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
@@ -321,7 +341,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
     | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
@@ -352,7 +374,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/risk'
+    | '/robots.txt'
     | '/seasons'
+    | '/sitemap.xml'
     | '/status'
     | '/terms'
     | '/api/health'
@@ -384,7 +408,9 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RiskRoute: typeof RiskRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
   SeasonsRoute: typeof SeasonsRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -459,11 +485,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RiskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/seasons': {
       id: '/seasons'
       path: '/seasons'
       fullPath: '/seasons'
       preLoaderRoute: typeof SeasonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/status': {
@@ -624,7 +664,9 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RiskRoute: RiskRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
   SeasonsRoute: SeasonsRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
   ApiHealthRoute: ApiHealthRoute,
