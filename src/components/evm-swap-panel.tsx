@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { Token } from "@/lib/market";
-import { CHAINS, explorerTx } from "@/lib/chains";
+import { CHAINS, explorerTx, type EvmChainId } from "@/lib/chains";
 import { compactAmount, impactLevel } from "@/lib/swap-core";
-import { evmAutoSlippageBps, explainEvmError, fromUnits, shareOf, toUnits, type EvmQuoteView } from "@/lib/evm-swap-core";
+import { evmAutoSlippageBps, explainEvmError, fromUnits, gasWarningPct, shareOf, toUnits, type EvmQuoteView } from "@/lib/evm-swap-core";
 import {
   connectEvm,
   EVM_FEE,
@@ -23,11 +23,6 @@ import {
 import { SWAP_FEE_LABEL } from "@/lib/swap-fee";
 import { cn, shortAddr } from "@/lib/utils";
 
-/** Native-coin presets per chain (ETH on Base, BNB on BNB Chain). */
-const BUY_PRESETS: Record<"base" | "bsc", number[]> = {
-  base: [0.005, 0.01, 0.05, 0.1],
-  bsc: [0.02, 0.05, 0.1, 0.5],
-};
 const SELL_PRESETS = [25, 50, 75, 100];
 const SLIPPAGES = [0, 100, 300, 500, 1000]; // 0 = Auto
 
@@ -42,12 +37,13 @@ function trim(value: number) {
 }
 
 /**
- * Wallet buy / sell for a Base or BNB coin, inside the trade ticket. Self-contained: connects
+ * Wallet buy / sell for a coin on an EVM chain (Ethereum, Base, BNB, Arbitrum, Avalanche), inside
+ * the trade ticket. Self-contained: connects
  * an EVM wallet, reads balances, shows a live KyberSwap quote and sends the swap. The platform
  * fee is taken in the native coin by the router.
  */
 export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy" | "sell"; quick: boolean }) {
-  const chain = token.chain as "base" | "bsc";
+  const chain = token.chain as EvmChainId;
   const meta = CHAINS[chain];
   const [account, setAccount] = useState("");
   const [native, setNative] = useState<bigint>(0n);
@@ -154,6 +150,7 @@ export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy"
   const shown = quote && quote.key === quoteKey ? quote.result : null;
   const view: EvmQuoteView | null = shown?.ok ? shown.view : null;
   const level = impactLevel(view?.impactPct ?? 0);
+  const gasWarn = view ? gasWarningPct(view.gasUsd, Math.max(view.inUsd, view.outUsd)) : null;
   const needsImpactOk = level === "high" && impactOk !== quoteKey;
 
   async function connect() {
@@ -239,7 +236,7 @@ export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy"
   }
 
   const busy = stage != null;
-  const presets = side === "buy" ? BUY_PRESETS[chain] : SELL_PRESETS;
+  const presets = side === "buy" ? meta.buyPresets : SELL_PRESETS;
   const action = !account
     ? `Connect ${evmWalletName()}`
     : busy
@@ -304,7 +301,10 @@ export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy"
               {view.gasUsd > 0 ? (
                 <div className="mt-1 flex justify-between gap-2">
                   <span className="text-faint">Network fee</span>
-                  <span className="text-muted">≈ ${view.gasUsd < 0.01 ? "<0.01" : view.gasUsd.toFixed(2)}</span>
+                  <span className={cn(gasWarn != null ? "font-semibold text-down" : "text-muted")}>
+                    ≈ ${view.gasUsd < 0.01 ? "<0.01" : view.gasUsd.toFixed(2)}
+                    {gasWarn != null ? ` · ${gasWarn >= 100 ? "more than the trade" : `${gasWarn.toFixed(0)}% of the trade`}` : ""}
+                  </span>
                 </div>
               ) : null}
               {view.venues.length ? (
