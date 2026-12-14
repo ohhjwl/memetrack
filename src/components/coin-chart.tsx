@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useModal } from "@/lib/a11y";
-import { Bell } from "lucide-react";
+import { Bell, ChevronDown, Pin } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import type {
   CandlestickData,
@@ -10,11 +10,41 @@ import type {
   ISeriesApi,
   ISeriesMarkersPluginApi,
   LineData,
+  LogicalRange,
   SeriesMarker,
   Time,
   UTCTimestamp,
+  WhitespaceData,
 } from "lightweight-charts";
-import { CHART_FRAMES, estimateCandles, loadCandles, type Candle, type FrameId } from "@/lib/candles";
+import { estimateCandles, loadCandles } from "@/lib/candles";
+import {
+  CHART_FRAMES,
+  DEFAULT_FRAME,
+  DEFAULT_INDICATORS,
+  DEFAULT_PINNED,
+  FRAME_GROUPS,
+  INDICATOR_INFO,
+  candleIndexAt,
+  computeIndicators,
+  filterFills,
+  frameSpec,
+  groupFills,
+  isFrameId,
+  lowerPanes,
+  mergeLive,
+  mergeOlder,
+  mergeRefresh,
+  readIndicators,
+  summarizeFills,
+  type Candle,
+  type CandleFills,
+  type FrameId,
+  type IndicatorConfig,
+  type IndicatorId,
+  type Series,
+  type TradeFilter,
+} from "@/lib/chart-core";
+import { Segmented, Switch } from "@/components/controls";
 import { loadPairLive, type RugReport, type Token } from "@/lib/market";
 import type { Safety } from "@/lib/paper";
 import { cn, money, pct, price, shortAddr } from "@/lib/utils";
@@ -63,8 +93,77 @@ type Axis = "mc" | "price";
 type Palette = { up: string; down: string; fg: string; faint: string; hot: string; pay: string; well: string; grid: string; chip: string };
 
 const AXIS_KEY = "mt-chart-axis";
+const FRAME_KEY = "mt-chart-frame";
+const PINNED_KEY = "mt-chart-frames";
+const IND_KEY = "mt-chart-ind";
+const TRADES_KEY = "mt-chart-trades";
 const LIVE_MS = 5_000;
-const REFRESH_MS = 30_000;
+/** Bars shown when a chart opens; scroll or pinch for more. */
+const OPEN_BARS = 160;
+/** Paging back stops after this many candles so a long-lived coin can't grow without end. */
+const MAX_BARS = 6000;
+
+type TradePrefs = { show: boolean; filter: TradeFilter; lines: boolean };
+type IndSeries = {
+  maFast: ISeriesApi<"Line">;
+  maSlow: ISeriesApi<"Line">;
+  emaFast: ISeriesApi<"Line">;
+  emaSlow: ISeriesApi<"Line">;
+  bbUpper: ISeriesApi<"Line">;
+  bbMid: ISeriesApi<"Line">;
+  bbLower: ISeriesApi<"Line">;
+  vwap: ISeriesApi<"Line">;
+  rsi?: ISeriesApi<"Line">;
+  macdHist?: ISeriesApi<"Histogram">;
+  macdLine?: ISeriesApi<"Line">;
+  macdSignal?: ISeriesApi<"Line">;
+};
+
+/** Indicator colours: the theme's lime and greens first, then two extra hues that read on Ink and on light themes. */
+const SKY = "#6cc4ff";
+const VIOLET = "#b49cff";
+const AMBER = "#ffb547";
+
+function stored<T>(key: string, read: (raw: string | null) => T): T {
+  if (typeof window === "undefined") return read(null);
+  try {
+    return read(localStorage.getItem(key));
+  } catch {
+    return read(null);
+  }
+}
+
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* the choice just won't stick */
+  }
+}
+
+function parseJson(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+const readFrame = () => stored<FrameId>(FRAME_KEY, (raw) => (isFrameId(raw) ? raw : DEFAULT_FRAME));
+const readPinned = () =>
+  stored<FrameId[]>(PINNED_KEY, (raw) => {
+    const list = parseJson(raw);
+    const ids = Array.isArray(list) ? list.filter(isFrameId) : [];
+    return ids.length ? ids : DEFAULT_PINNED;
+  });
+const readInd = () => stored<IndicatorConfig>(IND_KEY, (raw) => readIndicators(parseJson(raw)));
+const readTradePrefs = () =>
+  stored<TradePrefs>(TRADES_KEY, (raw) => {
+    const v = parseJson(raw) as Partial<TradePrefs> | null;
+    const filter = v?.filter === "paper" || v?.filter === "wallet" ? v.filter : "all";
+    return { show: v?.show !== false, filter, lines: v?.lines !== false };
+  });
 
 function cssColor(name: string, fallback: string) {
   if (typeof document === "undefined") return fallback;
@@ -162,16 +261,20 @@ export function CoinChart({
 }) {
   const screenRef = useRef<HTMLDivElement>(null);
   useModal(screenRef, true, onClose);
-  const [frame, setFrame] = useState<FrameId>("1m");
+  const [frame, setFrameState] = useState<FrameId>(readFrame);
+  const [pinned, setPinnedState] = useState<FrameId[]>(readPinned);
+  const [ind, setIndState] = useState<IndicatorConfig>(readInd);
+  const [tradePrefs, setTradePrefsState] = useState<TradePrefs>(readTradePrefs);
+  const [menu, setMenu] = useState<null | "frames" | "ind" | "trades">(null);
+  const [older, setOlder] = useState<"idle" | "loading" | "done">("idle");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hover, setHover] = useState<Candle | null>(null);
   const [axis, setAxisState] = useState<Axis>("mc");
-  const [showMa, setShowMa] = useState(false);
-  const [showVol, setShowVol] = useState(true);
-  const [showTrades, setShowTrades] = useState(true);
-  const [showLines, setShowLines] = useState(true);
+  const showTrades = tradePrefs.show;
+  const showLines = tradePrefs.lines;
+  const showVol = ind.vol.on;
   const [stale, setStale] = useState(false);
   const [ready, setReady] = useState(0);
   const [plotRev, setPlotRev] = useState(0);
@@ -180,8 +283,14 @@ export function CoinChart({
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
-  const maFastRef = useRef<ISeriesApi<"Line"> | null>(null);
-  const maSlowRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const indRef = useRef<IndSeries | null>(null);
+  const rangeRef = useRef<{ key: string; range: LogicalRange | null }>({ key: "", range: null });
+  const olderRef = useRef<() => void>(() => {});
+  const jumpRef = useRef(0);
+  const olderBusy = useRef(false);
+  const pendingViewRef = useRef<{ key: string; saved: LogicalRange | null } | null>(null);
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
   const nowLineRef = useRef<IPriceLine | null>(null);
@@ -209,7 +318,9 @@ export function CoinChart({
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
   const fmt = (value: number) => (scale > 0 ? compactUsd(value * scale) : axisPrice(value));
-  const spec = CHART_FRAMES.find((item) => item.id === frame) ?? CHART_FRAMES[0];
+  const spec = frameSpec(frame);
+  const panes = lowerPanes(ind);
+  const paneKey = panes.join(",");
   const lastPrice = token.price > 0 ? token.price : (last?.close ?? 0);
 
   function setAxis(next: Axis) {
@@ -225,6 +336,33 @@ export function CoinChart({
     setAxisState(readAxis());
   }, []);
 
+  function setFrame(next: FrameId) {
+    setFrameState(next);
+    save(FRAME_KEY, next);
+  }
+
+  function togglePin(id: FrameId) {
+    setPinnedState((list) => {
+      const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+      const keep = next.length ? next : [id];
+      save(PINNED_KEY, JSON.stringify(keep));
+      return keep;
+    });
+  }
+
+  function setInd(next: IndicatorConfig) {
+    setIndState(next);
+    save(IND_KEY, JSON.stringify(next));
+  }
+
+  function setTradePrefs(patch: Partial<TradePrefs>) {
+    setTradePrefsState((prev) => {
+      const next = { ...prev, ...patch };
+      save(TRADES_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
   // Paper take-profit / stop-loss become order lines, priced off the paper entry.
   const paperPos = positions.find((row) => row.source === "paper");
   const allOrders = useMemo(() => {
@@ -234,18 +372,23 @@ export function CoinChart({
     return rows.filter((row) => row.price > 0);
   }, [orders, paperPos, paper?.tp, paper?.sl]);
 
-  // Candles: load on coin/frame change, then refresh quietly every 30s.
+  // Candles: load on coin/frame change, then refresh quietly (seconds frames every few seconds).
   useEffect(() => {
     let stop = false;
+    let real = false;
     setLoading(true);
     setHover(null);
     setCandles([]);
+    setOlder(spec.source === "trades" ? "done" : "idle");
     const pull = (first: boolean) => {
       run({ data: { chain: token.chain, pair: token.pair, address: token.address, frame } })
         .then((result) => {
           if (stop) return;
           if (result.candles.length) {
-            setCandles(mergeLive(result.candles, tokenRef.current.price, spec.bucket));
+            const wasReal = real;
+            real = true;
+            // Keep history paged in earlier (and seconds candles from earlier swaps) in front of the fresh read.
+            setCandles((rows) => mergeLive(wasReal ? mergeRefresh(rows, result.candles) : result.candles, tokenRef.current.price, spec, Date.now() / 1000));
             setLive(result.live);
             setStale(false);
           } else if (first) {
@@ -267,12 +410,40 @@ export function CoinChart({
     pull(true);
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") pull(false);
-    }, REFRESH_MS);
+    }, spec.refreshMs);
     return () => {
       stop = true;
       window.clearInterval(id);
     };
-  }, [run, token.id, token.chain, token.pair, token.address, frame, spec.bucket]);
+  }, [run, token.id, token.chain, token.pair, token.address, frame, spec]);
+
+  // Scrolling to the left edge pages in older candles (GeckoTerminal before_timestamp).
+  olderRef.current = () => {
+    const rows = candlesRef.current;
+    if (olderBusy.current || older !== "idle" || !live || !rows.length || spec.source !== "ohlcv") return;
+    if (rows.length >= MAX_BARS) {
+      setOlder("done");
+      return;
+    }
+    const at = `${token.id}:${frame}`;
+    setOlder("loading");
+    olderBusy.current = true;
+    run({ data: { chain: token.chain, pair: token.pair, address: token.address, frame, before: rows[0].time } })
+      .then((result) => {
+        if (`${tokenRef.current.id}:${frameRef.current}` !== at) return;
+        const fresh = result.candles.filter((row) => row.time < rows[0].time + spec.bucket);
+        if (!fresh.length) {
+          setOlder("done");
+          return;
+        }
+        setCandles((current) => (current.length && current[0].time === rows[0].time ? mergeOlder(fresh, current) : current));
+        setOlder("idle");
+      })
+      .catch(() => setOlder("idle"))
+      .finally(() => {
+        olderBusy.current = false;
+      });
+  };
 
   // Live price and market cap from DexScreener every few seconds.
   useEffect(() => {
@@ -314,8 +485,8 @@ export function CoinChart({
   // Fold each live price into the last candle (or open a new one when the bucket rolls over).
   useEffect(() => {
     if (!(token.price > 0)) return;
-    setCandles((rows) => (rows.length ? mergeLive(rows, token.price, spec.bucket) : rows));
-  }, [token.price, spec.bucket]);
+    setCandles((rows) => (rows.length ? mergeLive(rows, token.price, spec, Date.now() / 1000) : rows));
+  }, [token.price, spec]);
 
   const hasCandles = candles.length > 0;
 
@@ -363,14 +534,11 @@ export function CoinChart({
         },
         timeScale: {
           borderVisible: false,
-          timeVisible: frame !== "1D" && frame !== "3D" && frame !== "1W",
-          secondsVisible: false,
+          timeVisible: spec.group !== "Days",
+          secondsVisible: spec.group === "Seconds",
           rightOffset: 8,
           barSpacing: 8,
           minBarSpacing: 2,
-        },
-        localization: {
-          priceFormatter: (value: number) => (scaleRef.current > 0 ? compactUsd(value * scaleRef.current) : axisPrice(value)),
         },
         crosshair: {
           mode: lib.CrosshairMode.Normal,
@@ -414,9 +582,58 @@ export function CoinChart({
         priceLineVisible: false,
       });
       instance.priceScale("volume").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
-      const maLine = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-      maFastRef.current = instance.addSeries(lib.LineSeries, { ...maLine, color: palette.hot });
-      maSlowRef.current = instance.addSeries(lib.LineSeries, { ...maLine, color: fade(palette.fg, 0.55) });
+      const scaled = {
+        type: "custom" as const,
+        minMove: 0.000000000001,
+        formatter: (value: number) => (scaleRef.current > 0 ? compactUsd(value * scaleRef.current) : axisPrice(value)),
+      };
+      const overlay = (color: string, extra: { lineWidth?: 1 | 2; lineStyle?: number } = {}) =>
+        instance.addSeries(lib.LineSeries, {
+          color,
+          lineWidth: extra.lineWidth ?? 2,
+          lineStyle: extra.lineStyle ?? lib.LineStyle.Solid,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          priceFormat: scaled,
+        });
+      const indicators: IndSeries = {
+        maFast: overlay(palette.hot),
+        maSlow: overlay(fade(palette.fg, 0.6)),
+        emaFast: overlay(SKY),
+        emaSlow: overlay(VIOLET),
+        bbUpper: overlay(fade(palette.fg, 0.4), { lineWidth: 1 }),
+        bbMid: overlay(fade(palette.fg, 0.3), { lineWidth: 1, lineStyle: lib.LineStyle.Dashed }),
+        bbLower: overlay(fade(palette.fg, 0.4), { lineWidth: 1 }),
+        vwap: overlay(AMBER),
+      };
+      // RSI and MACD each get their own pane under the price.
+      const lower = paneKey ? paneKey.split(",") : [];
+      lower.forEach((kind, i) => {
+        const pane = i + 1;
+        const base = { priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false };
+        if (kind === "rsi") {
+          const rsiSeries = instance.addSeries(
+            lib.LineSeries,
+            { ...base, color: palette.hot, lineWidth: 2, priceFormat: { type: "custom", minMove: 0.01, formatter: (v: number) => v.toFixed(0) } },
+            pane,
+          );
+          for (const level of [70, 30]) {
+            rsiSeries.createPriceLine({ price: level, color: fade(palette.fg, 0.3), lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: false, title: "" });
+          }
+          rsiSeries.createPriceLine({ price: 50, color: fade(palette.fg, 0.12), lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: false, title: "" });
+          indicators.rsi = rsiSeries;
+        } else {
+          indicators.macdHist = instance.addSeries(lib.HistogramSeries, { ...base, lastValueVisible: false, priceFormat: scaled }, pane);
+          indicators.macdLine = instance.addSeries(lib.LineSeries, { ...base, color: palette.fg, lineWidth: 1, priceFormat: scaled }, pane);
+          indicators.macdSignal = instance.addSeries(lib.LineSeries, { ...base, color: palette.hot, lineWidth: 1, priceFormat: scaled }, pane);
+        }
+        instance.priceScale("right", pane).applyOptions({ borderVisible: false, minimumWidth: 84, scaleMargins: { top: 0.12, bottom: 0.08 } });
+      });
+      const allPanes = instance.panes();
+      allPanes[0]?.setStretchFactor(lower.length ? 3 : 1);
+      for (let i = 1; i < allPanes.length; i += 1) allPanes[i].setStretchFactor(1);
+      indRef.current = indicators;
       markersRef.current = lib.createSeriesMarkers(series, []);
       nowLineRef.current = series.createPriceLine({
         price: candlesRef.current[candlesRef.current.length - 1]?.close ?? 0,
@@ -428,7 +645,10 @@ export function CoinChart({
         axisLabelTextColor: "#0b0d10",
         title: "",
       });
-      instance.timeScale().fitContent();
+      // Same coin and frame (axis or panes changed): keep the view. Otherwise open on the latest candles.
+      const viewKey = `${tokenRef.current.id}:${frame}`;
+      // The view is set once the first data lands (see the data effect); a range on an empty series is lost.
+      pendingViewRef.current = { key: viewKey, saved: rangeRef.current.key === viewKey ? rangeRef.current.range : null };
       plotRef.current = {
         timeToX: (time) => {
           const x = instance.timeScale().timeToCoordinate(time as UTCTimestamp);
@@ -450,7 +670,11 @@ export function CoinChart({
       const bump = () => {
         if (!dead) setPlotRev((n) => n + 1);
       };
-      instance.timeScale().subscribeVisibleLogicalRangeChange(bump);
+      instance.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        bump();
+        rangeRef.current = { key: viewKey, range };
+        if (range && range.from < 12) olderRef.current();
+      });
       watcher = new ResizeObserver(bump);
       if (host.current) watcher.observe(host.current);
       instance.subscribeCrosshairMove((param) => {
@@ -481,15 +705,16 @@ export function CoinChart({
       chartRef.current = null;
       seriesRef.current = null;
       volRef.current = null;
-      maFastRef.current = null;
-      maSlowRef.current = null;
+      indRef.current = null;
       markersRef.current = null;
       nowLineRef.current = null;
       linesRef.current = [];
     };
-  }, [hasCandles, token.id, frame, axis]);
+  }, [hasCandles, token.id, frame, axis, paneKey]);
 
-  // Candle, volume and MA data.
+  const studies = useMemo(() => computeIndicators(candles, ind, spec), [candles, ind, spec]);
+
+  // Candle, volume and indicator data.
   useEffect(() => {
     const series = seriesRef.current;
     const palette = paletteRef.current;
@@ -507,8 +732,38 @@ export function CoinChart({
         : [],
     );
     chartRef.current?.priceScale("right").applyOptions({ scaleMargins: { top: 0.1, bottom: showVol ? 0.2 : 0.06 } });
-    maFastRef.current?.setData(showMa ? movingAverage(candles, 7) : []);
-    maSlowRef.current?.setData(showMa ? movingAverage(candles, 21) : []);
+    const lines = indRef.current;
+    if (lines) {
+      lines.maFast.setData(toLine(candles, studies.maFast));
+      lines.maSlow.setData(toLine(candles, studies.maSlow));
+      lines.emaFast.setData(toLine(candles, studies.emaFast));
+      lines.emaSlow.setData(toLine(candles, studies.emaSlow));
+      lines.bbUpper.setData(toLine(candles, studies.bb?.upper ?? []));
+      lines.bbMid.setData(toLine(candles, studies.bb?.mid ?? []));
+      lines.bbLower.setData(toLine(candles, studies.bb?.lower ?? []));
+      lines.vwap.setData(toLine(candles, studies.vwap));
+      lines.rsi?.setData(toLine(candles, studies.rsi));
+      lines.macdLine?.setData(toLine(candles, studies.macd?.line ?? []));
+      lines.macdSignal?.setData(toLine(candles, studies.macd?.signal ?? []));
+      lines.macdHist?.setData(
+        candles.map((bar, i): HistogramData<Time> | WhitespaceData<Time> => {
+          const value = studies.macd?.hist[i];
+          const time = bar.time as UTCTimestamp;
+          if (value == null) return { time };
+          return { time, value, color: fade(value >= 0 ? palette.up : palette.down, 0.55) };
+        }),
+      );
+    }
+    const pending = pendingViewRef.current;
+    const chart = chartRef.current;
+    if (pending && chart) {
+      pendingViewRef.current = null;
+      const width = host.current?.clientWidth ?? 800;
+      const bars = Math.max(40, Math.min(OPEN_BARS, Math.floor(width / 7)));
+      if (pending.saved) chart.timeScale().setVisibleLogicalRange(pending.saved);
+      else if (candles.length > bars) chart.timeScale().setVisibleLogicalRange({ from: candles.length - bars, to: candles.length + 6 });
+      else chart.timeScale().fitContent();
+    }
     const close = candles[candles.length - 1];
     const rising = close.close >= (candles[candles.length - 2]?.close ?? close.open);
     nowLineRef.current?.applyOptions({
@@ -517,15 +772,44 @@ export function CoinChart({
       color: fade(rising ? palette.up : palette.down, 0.8),
     });
     setPlotRev((n) => n + 1);
-  }, [candles, showVol, showMa, ready]);
+  }, [candles, showVol, studies, ready]);
+
+  // Your fills, grouped per candle and side.
+  const myFills = useMemo(() => filterFills(trades, tradePrefs.filter), [trades, tradePrefs.filter]);
+  const fillGroups = useMemo(() => groupFills(myFills, candles, spec), [myFills, candles, spec]);
+  const fillSummary = useMemo(() => summarizeFills(myFills), [myFills]);
+
+  // "Jump to first trade": page back until the first fill is on the chart, then scroll to it.
+  useEffect(() => {
+    const target = jumpRef.current;
+    const chart = chartRef.current;
+    if (!target || !chart || !candles.length) return;
+    const seconds = Math.floor(target / 1000);
+    if (seconds < candles[0].time && older === "idle" && spec.source === "ohlcv") {
+      olderRef.current();
+      return;
+    }
+    if (older === "loading") return;
+    jumpRef.current = 0;
+    const index = Math.max(0, candleIndexAt(candles, seconds));
+    chart.timeScale().setVisibleLogicalRange({ from: index - 30, to: index + 60 });
+  }, [candles, older, spec.source]);
+
+  function jumpToFirst() {
+    if (!fillSummary.first) return;
+    jumpRef.current = fillSummary.first;
+    setMenu(null);
+    // Nudge the effect even if nothing else changed.
+    setCandles((rows) => rows.slice());
+  }
 
   // Your fills as markers on the bar they landed in.
   useEffect(() => {
     const plugin = markersRef.current;
     const palette = paletteRef.current;
     if (!plugin || !palette) return;
-    plugin.setMarkers(showTrades ? tradeMarkers(trades, candles, spec.bucket, palette) : []);
-  }, [trades, candles, spec.bucket, showTrades, ready]);
+    plugin.setMarkers(showTrades ? tradeMarkers(fillGroups, palette) : []);
+  }, [fillGroups, showTrades, ready]);
 
   // Entry and order lines.
   useEffect(() => {
@@ -575,12 +859,32 @@ export function CoinChart({
       const pnl = value - pos.cost;
       return { ...pos, value, pnl, pnlPct: pos.cost > 0 ? (pnl / pos.cost) * 100 : 0 };
     });
-  const toggles: { id: string; label: string; on: boolean; set: (on: boolean) => void; tone: string }[] = [
-    { id: "trades", label: "My trades", on: showTrades, set: setShowTrades, tone: "border-fg bg-fg text-bg" },
-    { id: "lines", label: "Lines", on: showLines, set: setShowLines, tone: "border-fg bg-fg text-bg" },
-    { id: "ma", label: "MA", on: showMa, set: setShowMa, tone: "border-hot bg-hot text-bg" },
-    { id: "vol", label: "Vol", on: showVol, set: setShowVol, tone: "border-fg bg-fg text-bg" },
-  ];
+  const frameRow = CHART_FRAMES.filter((item) => pinned.includes(item.id) || item.id === frame);
+  const activeInd = INDICATOR_INFO.filter((info) => ind[info.id].on && info.id !== "vol");
+  // Indicator values on the hovered candle (or the latest one).
+  const at = shown ? candleIndexAt(candles, shown.time) : -1;
+  const pick = (list: Series | undefined) => (at >= 0 && list ? (list[at] ?? null) : null);
+  const legend: { key: string; label: string; color: string; values: (number | null)[]; plain?: boolean }[] = [];
+  if (ind.ma.on) {
+    legend.push({ key: "maf", label: `MA ${ind.ma.fast}`, color: "var(--color-hot)", values: [pick(studies.maFast)] });
+    legend.push({ key: "mas", label: `MA ${ind.ma.slow}`, color: "color-mix(in oklab, var(--color-fg) 60%, transparent)", values: [pick(studies.maSlow)] });
+  }
+  if (ind.ema.on) {
+    legend.push({ key: "emaf", label: `EMA ${ind.ema.fast}`, color: SKY, values: [pick(studies.emaFast)] });
+    legend.push({ key: "emas", label: `EMA ${ind.ema.slow}`, color: VIOLET, values: [pick(studies.emaSlow)] });
+  }
+  if (ind.bb.on) legend.push({ key: "bb", label: `BB ${ind.bb.length} ${ind.bb.mult}`, color: "var(--color-muted)", values: [pick(studies.bb?.upper), pick(studies.bb?.lower)] });
+  if (ind.vwap.on) legend.push({ key: "vwap", label: "VWAP", color: AMBER, values: [pick(studies.vwap)] });
+  if (ind.rsi.on) legend.push({ key: "rsi", label: `RSI ${ind.rsi.length}`, color: "var(--color-hot)", values: [pick(studies.rsi)], plain: true });
+  if (ind.macd.on)
+    legend.push({
+      key: "macd",
+      label: `MACD ${ind.macd.fast} ${ind.macd.slow} ${ind.macd.signal}`,
+      color: "var(--color-fg)",
+      values: [pick(studies.macd?.line), pick(studies.macd?.signal)],
+    });
+  const hoverFills: CandleFills[] = hover && showTrades ? fillGroups.filter((group) => group.time === hover.time) : [];
+  const fillCount = fillSummary.buys + fillSummary.sells;
 
   return (
     <div ref={screenRef} role="dialog" aria-modal="true" aria-label={`${token.symbol} chart and trade`} tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
@@ -640,23 +944,39 @@ export function CoinChart({
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <section aria-label="Chart" className="flex h-[min(68dvh,34rem)] min-w-0 shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-2">
-            <div role="radiogroup" aria-label="Candle interval" className="no-scrollbar flex min-w-0 basis-full items-center gap-0.5 overflow-x-auto sm:basis-0 sm:flex-1">
-              {CHART_FRAMES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={frame === item.id}
-                  onClick={() => setFrame(item.id)}
-                  className={cn(
-                    "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium tabular-nums",
-                    frame === item.id ? "bg-hot text-bg" : "text-faint hover:bg-raise hover:text-fg",
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+          <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line px-2 py-2">
+            <div className="flex min-w-0 basis-full items-center gap-0.5 sm:basis-0 sm:flex-1">
+              <div role="radiogroup" aria-label="Candle interval" className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
+                {frameRow.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={frame === item.id}
+                    onClick={() => setFrame(item.id)}
+                    className={cn(
+                      "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium tabular-nums",
+                      frame === item.id ? "bg-hot text-bg" : "text-faint hover:bg-raise hover:text-fg",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-menu-trigger
+                aria-expanded={menu === "frames"}
+                aria-label="All intervals"
+                title="All intervals"
+                onClick={() => setMenu(menu === "frames" ? null : "frames")}
+                className={cn(
+                  "grid h-7 w-7 shrink-0 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg",
+                  menu === "frames" && "bg-raise text-fg",
+                )}
+              >
+                <ChevronDown className="size-4" aria-hidden="true" />
+              </button>
             </div>
             <div role="radiogroup" aria-label="Right axis" className="flex shrink-0 items-center rounded-full border border-line p-0.5">
               {(["mc", "price"] as const).map((id) => (
@@ -677,18 +997,158 @@ export function CoinChart({
               ))}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {toggles.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={item.on}
-                  onClick={() => item.set(!item.on)}
-                  className={cn("h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium", item.on ? item.tone : "border-line text-muted hover:text-fg")}
-                >
-                  {item.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                data-menu-trigger
+                aria-expanded={menu === "ind"}
+                onClick={() => setMenu(menu === "ind" ? null : "ind")}
+                className={cn(
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium",
+                  activeInd.length ? "border-hot bg-hot text-bg" : "border-line text-muted hover:text-fg",
+                )}
+              >
+                Indicators
+                {activeInd.length ? <span className="tabular-nums">{activeInd.length}</span> : null}
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-menu-trigger
+                aria-expanded={menu === "trades"}
+                onClick={() => setMenu(menu === "trades" ? null : "trades")}
+                className={cn(
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium",
+                  showTrades ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg",
+                )}
+              >
+                My trades
+                {showTrades && fillCount ? <span className="tabular-nums">{fillCount}</span> : null}
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              </button>
             </div>
+            {menu === "frames" ? (
+              <ChartMenu label="Candle intervals" onClose={() => setMenu(null)} side="left">
+                <p className="text-xs text-faint">Pick an interval. Pin the ones you use to keep them on the bar.</p>
+                <div className="mt-2 space-y-2.5">
+                  {FRAME_GROUPS.map((group) => (
+                    <div key={group}>
+                      <p className="eyebrow">{group}</p>
+                      <div className="mt-1 grid grid-cols-4 gap-1">
+                        {CHART_FRAMES.filter((item) => item.group === group).map((item) => {
+                          const isPinned = pinned.includes(item.id);
+                          return (
+                            <div key={item.id} className={cn("flex items-center rounded-full border", frame === item.id ? "border-hot bg-hot text-bg" : "border-line")}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFrame(item.id);
+                                  setMenu(null);
+                                }}
+                                aria-pressed={frame === item.id}
+                                className="h-8 min-w-0 flex-1 pl-2.5 text-left text-xs font-semibold tabular-nums"
+                              >
+                                {item.label}
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={isPinned}
+                                aria-label={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to the bar`}
+                                title={isPinned ? "Pinned to the bar" : "Pin to the bar"}
+                                onClick={() => togglePin(item.id)}
+                                className={cn(
+                                  "grid size-8 shrink-0 place-items-center rounded-full",
+                                  frame === item.id ? "text-bg" : isPinned ? "text-hot" : "text-faint hover:text-fg",
+                                )}
+                              >
+                                <Pin className="size-3.5" fill={isPinned ? "currentColor" : "none"} aria-hidden="true" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2.5 text-[0.6875rem] leading-snug text-faint">
+                  Seconds candles are built from the pool&apos;s latest swaps (up to 300), so they cover minutes on a busy coin. Scroll left on other intervals to load older candles.
+                </p>
+              </ChartMenu>
+            ) : null}
+            {menu === "ind" ? (
+              <ChartMenu label="Indicators" onClose={() => setMenu(null)} side="right">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">Indicators</p>
+                  <button type="button" onClick={() => setInd(DEFAULT_INDICATORS)} className="h-7 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+                    Reset
+                  </button>
+                </div>
+                <ul className="mt-1 divide-y divide-line">
+                  {INDICATOR_INFO.map((info) => (
+                    <IndicatorRow key={info.id} id={info.id} label={info.label} note={info.note} config={ind} onChange={setInd} swatch={swatchFor(info.id)} />
+                  ))}
+                </ul>
+                <p className="mt-2 text-[0.6875rem] leading-snug text-faint">Saved on this device. Indicators describe what already happened; they don&apos;t predict a coin.</p>
+              </ChartMenu>
+            ) : null}
+            {menu === "trades" ? (
+              <ChartMenu label="My trades" onClose={() => setMenu(null)} side="right">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p id="mt-chart-show-trades" className="text-sm font-semibold">Show my trades</p>
+                    <p className="text-xs text-faint">B and S markers at the price you filled</p>
+                  </div>
+                  <Switch on={showTrades} onChange={(on) => setTradePrefs({ show: on })} labelledBy="mt-chart-show-trades" />
+                </div>
+                <div className="mt-3">
+                  <Segmented<TradeFilter>
+                    label="Which trades"
+                    value={tradePrefs.filter}
+                    onChange={(filter) => setTradePrefs({ filter })}
+                    options={[
+                      { id: "all", label: "All" },
+                      { id: "paper", label: "Paper" },
+                      { id: "wallet", label: "Wallet" },
+                    ]}
+                  />
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p id="mt-chart-show-lines" className="text-sm font-semibold">Entry and order lines</p>
+                    <p className="text-xs text-faint">Your average entry, take profit, stop loss and limits</p>
+                  </div>
+                  <Switch on={showLines} onChange={(on) => setTradePrefs({ lines: on })} labelledBy="mt-chart-show-lines" />
+                </div>
+                <div className="mt-3 rounded-xl border border-line bg-raise p-2.5 text-xs tabular-nums">
+                  {fillCount ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-up">
+                          {fillSummary.buys} buy{fillSummary.buys === 1 ? "" : "s"} · {money(fillSummary.buyUsd)}
+                        </span>
+                        <span className="text-faint">{fillSummary.avgBuy > 0 ? `avg ${fmt(fillSummary.avgBuy)}` : ""}</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="font-semibold text-down">
+                          {fillSummary.sells} sell{fillSummary.sells === 1 ? "" : "s"} · {money(fillSummary.sellUsd)}
+                        </span>
+                        <span className="text-faint">{fillSummary.avgSell > 0 ? `avg ${fmt(fillSummary.avgSell)}` : ""}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={jumpToFirst}
+                        className="mt-2 h-8 w-full rounded-full bg-chip text-xs font-medium hover:bg-line"
+                      >
+                        Jump to first trade
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-faint">
+                      No {tradePrefs.filter === "all" ? "" : `${tradePrefs.filter} `}trades on {token.symbol} yet. Your paper fills and wallet swaps show here.
+                    </p>
+                  )}
+                </div>
+              </ChartMenu>
+            ) : null}
           </div>
           {shown ? (
             <div className="grid grid-cols-4 gap-px border-b border-line bg-line text-[0.6875rem] sm:grid-cols-8">
@@ -708,9 +1168,22 @@ export function CoinChart({
                 <div className="absolute inset-0 grid place-items-center text-sm text-muted">Loading chart…</div>
               ) : null}
               <div ref={host} className="absolute inset-0" />
-              {pnlRows.length > 0 && showLines ? (
-                <div className="pointer-events-none absolute left-2 top-12 z-10 flex max-w-[calc(100%-6rem)] flex-col gap-1 lg:top-2">
-                  {pnlRows.map((row) => (
+              {legend.length > 0 || (pnlRows.length > 0 && showLines) ? (
+                <div className="pointer-events-none absolute left-2 top-12 z-10 flex max-w-[calc(100%-6rem)] flex-col items-start gap-1 lg:top-2">
+                  {legend.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-lg bg-bg/70 px-2 py-1 text-[0.6875rem] tabular-nums backdrop-blur">
+                      {legend.map((item) => (
+                        <span key={item.key} className="inline-flex items-center gap-1">
+                          <span className="h-0.5 w-2.5 rounded-full" style={{ background: item.color }} aria-hidden="true" />
+                          <span className="text-faint">{item.label}</span>
+                          <span className="font-medium text-fg">
+                            {item.values.map((value) => (value == null ? "—" : item.plain ? value.toFixed(1) : fmt(value))).join(" / ")}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {(showLines ? pnlRows : []).map((row) => (
                     <div
                       key={row.source}
                       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-line/70 bg-bg/85 px-2 py-1 text-[0.6875rem] tabular-nums shadow-sm backdrop-blur"
@@ -729,6 +1202,31 @@ export function CoinChart({
                     </div>
                   ))}
                 </div>
+              ) : null}
+              {hoverFills.length > 0 ? (
+                <div className="pointer-events-none absolute right-24 top-2 z-10 w-56 rounded-xl border border-line bg-bg/90 p-2 text-[0.6875rem] tabular-nums shadow-lg backdrop-blur">
+                  <p className="font-semibold">Your fills on this candle</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {hoverFills
+                      .flatMap((group) => group.fills)
+                      .slice(0, 6)
+                      .map((fill) => (
+                        <li key={fill.id} className="flex items-center justify-between gap-2">
+                          <span className={cn("font-semibold", fill.side === "buy" ? "text-up" : "text-down")}>
+                            {fill.side === "buy" ? "Buy" : "Sell"} {money(fill.usd)}
+                          </span>
+                          <span className="text-faint">
+                            at {fmt(fill.price)} · {fill.source === "wallet" ? "W" : "P"} · {clock(fill.time)}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ) : null}
+              {older === "loading" ? (
+                <p className="pointer-events-none absolute bottom-9 left-1/2 z-10 -translate-x-1/2 rounded-full bg-bg/80 px-2.5 py-0.5 text-[0.6875rem] text-faint backdrop-blur">
+                  Loading older candles…
+                </p>
               ) : null}
               <p className="pointer-events-none absolute bottom-9 left-2 z-10 flex items-center gap-1.5 rounded-md bg-bg/60 px-1.5 py-0.5 text-[0.6875rem] text-faint backdrop-blur">
                 <span
@@ -907,17 +1405,6 @@ function ago(ts?: number) {
   return `${Math.round(hours / 24)}d`;
 }
 
-function movingAverage(candles: Candle[], length: number) {
-  const rows: LineData<Time>[] = [];
-  let sum = 0;
-  for (let i = 0; i < candles.length; i += 1) {
-    sum += candles[i].close;
-    if (i >= length) sum -= candles[i - length].close;
-    if (i >= length - 1) rows.push({ time: candles[i].time as UTCTimestamp, value: sum / length });
-  }
-  return rows;
-}
-
 function holderTags(pctHeld: number, index: number, mintOn: boolean | null) {
   const tags: string[] = [];
   if (pctHeld >= 10) tags.push("Concentrated");
@@ -951,7 +1438,9 @@ function compactUsd(n: number) {
   if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
   if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
   if (abs >= 1) return `${sign}$${abs.toFixed(0)}`;
-  return `${sign}$${abs.toPrecision(2)}`;
+  // Axis ticks near zero (indicator panes, far-zoomed scales) read as $0, not "$5.4e-11".
+  if (abs < 0.01) return "$0";
+  return `${sign}$${abs.toFixed(2)}`;
 }
 
 function Cell({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" | "hot" }) {
@@ -1004,22 +1493,6 @@ function chartWell(bg: string) {
   return mixHex(bg, "#000000", 0.28);
 }
 
-/** Put a live price into the candle it belongs to, opening a new candle when the bucket rolls over. */
-function mergeLive(rows: Candle[], live: number, bucket: number): Candle[] {
-  if (!rows.length || !(live > 0) || !(bucket > 0)) return rows;
-  const last = rows[rows.length - 1];
-  const now = Math.floor(Date.now() / 1000 / bucket) * bucket;
-  if (now < last.time) return rows;
-  if (now === last.time) {
-    if (last.close === live && last.high >= live && last.low <= live) return rows;
-    const next = rows.slice();
-    next[next.length - 1] = { ...last, close: live, high: Math.max(last.high, live), low: Math.min(last.low, live) };
-    return next;
-  }
-  // Skip filling long gaps: a quiet pool shows its gap, and only the current bucket is opened.
-  return [...rows, { time: now, open: last.close, high: Math.max(last.close, live), low: Math.min(last.close, live), close: live, volume: 0 }];
-}
-
 function orderTitle(kind: ChartOrderLine["kind"]) {
   if (kind === "take-profit") return "Take profit";
   if (kind === "stop-loss") return "Stop loss";
@@ -1027,33 +1500,178 @@ function orderTitle(kind: ChartOrderLine["kind"]) {
   return "Limit sell";
 }
 
-/** One marker per side per candle, sized by how much you traded there. */
-function tradeMarkers(trades: ChartTrade[], candles: Candle[], bucket: number, palette: Palette): SeriesMarker<Time>[] {
-  if (!trades.length || !candles.length) return [];
-  const first = candles[0].time;
-  const groups = new Map<string, { time: number; side: "buy" | "sell"; usd: number; count: number; wallet: boolean; paper: boolean }>();
-  for (const trade of trades) {
-    const seconds = Math.floor(trade.time / 1000);
-    const time = Math.floor(seconds / bucket) * bucket;
-    if (time < first) continue;
-    const key = `${time}:${trade.side}`;
-    const row = groups.get(key) ?? { time, side: trade.side, usd: 0, count: 0, wallet: false, paper: false };
-    row.usd += trade.usd;
-    row.count += 1;
-    if (trade.source === "wallet") row.wallet = true;
-    else row.paper = true;
-    groups.set(key, row);
+/** Indicator values as line points; empty slots are left out so the line starts where it has data. */
+function toLine(candles: Candle[], values: Series): LineData<Time>[] {
+  const rows: LineData<Time>[] = [];
+  for (let i = 0; i < values.length && i < candles.length; i += 1) {
+    const value = values[i];
+    if (value != null && Number.isFinite(value)) rows.push({ time: candles[i].time as UTCTimestamp, value });
   }
-  const times = new Set(candles.map((bar) => bar.time));
-  return [...groups.values()]
-    .filter((row) => times.has(row.time))
-    .sort((a, b) => a.time - b.time)
-    .map((row) => ({
-      time: row.time as UTCTimestamp,
-      position: row.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
-      shape: row.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
-      color: row.side === "buy" ? palette.up : palette.down,
-      size: row.usd >= 1000 ? 1.6 : 1.1,
-      text: `${row.side === "buy" ? "B" : "S"} ${compactUsd(row.usd)}${row.wallet && !row.paper ? " · W" : ""}`,
-    }));
+  return rows;
+}
+
+/** One marker per side per candle, placed at your average fill price and sized by how much you traded. */
+function tradeMarkers(groups: CandleFills[], palette: Palette): SeriesMarker<Time>[] {
+  return groups.map((row) => ({
+    time: row.time as UTCTimestamp,
+    position: row.side === "buy" ? ("atPriceTop" as const) : ("atPriceBottom" as const),
+    price: row.price,
+    shape: row.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
+    color: row.side === "buy" ? palette.up : palette.down,
+    size: row.usd >= 1000 ? 1.6 : 1.1,
+    text: `${row.side === "buy" ? "B" : "S"}${row.count > 1 ? `×${row.count}` : ""} ${compactUsd(row.usd)}${row.wallet && !row.paper ? " · W" : ""}`,
+  }));
+}
+
+function clock(ms: number) {
+  const date = new Date(ms);
+  const sameDay = new Date().toDateString() === date.toDateString();
+  return sameDay
+    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function swatchFor(id: IndicatorId): string[] {
+  if (id === "ma") return ["var(--color-hot)", "color-mix(in oklab, var(--color-fg) 60%, transparent)"];
+  if (id === "ema") return [SKY, VIOLET];
+  if (id === "bb") return ["var(--color-muted)"];
+  if (id === "vwap") return [AMBER];
+  if (id === "rsi") return ["var(--color-hot)"];
+  if (id === "macd") return ["var(--color-fg)", "var(--color-hot)"];
+  return ["var(--color-up)", "var(--color-down)"];
+}
+
+/** A small menu panel under the chart toolbar. Escape and a click outside close it; focus returns to its button. */
+function ChartMenu({ label, onClose, side, children }: { label: string; onClose: () => void; side: "left" | "right"; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useModal(ref, true, onClose);
+  useEffect(() => {
+    const down = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!ref.current || !target || ref.current.contains(target) || target.closest("[data-menu-trigger]")) return;
+      closeRef.current();
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, []);
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      className={cn(
+        "absolute left-2 right-2 top-full z-30 mt-1 max-h-[min(70dvh,32rem)] overflow-y-auto rounded-2xl border border-line bg-panel p-3 shadow-2xl outline-none sm:w-[22rem]",
+        side === "left" ? "sm:right-auto" : "sm:left-auto",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+const PARAMS: Record<IndicatorId, { key: string; label: string; step?: number }[]> = {
+  ma: [
+    { key: "fast", label: "Fast" },
+    { key: "slow", label: "Slow" },
+  ],
+  ema: [
+    { key: "fast", label: "Fast" },
+    { key: "slow", label: "Slow" },
+  ],
+  bb: [
+    { key: "length", label: "Length" },
+    { key: "mult", label: "StdDev", step: 0.5 },
+  ],
+  vwap: [],
+  vol: [],
+  rsi: [{ key: "length", label: "Length" }],
+  macd: [
+    { key: "fast", label: "Fast" },
+    { key: "slow", label: "Slow" },
+    { key: "signal", label: "Signal" },
+  ],
+};
+
+function IndicatorRow({
+  id,
+  label,
+  note,
+  config,
+  onChange,
+  swatch,
+}: {
+  id: IndicatorId;
+  label: string;
+  note: string;
+  config: IndicatorConfig;
+  onChange: (next: IndicatorConfig) => void;
+  swatch: string[];
+}) {
+  const own = config[id] as Record<string, number | boolean>;
+  const labelId = `mt-ind-${id}`;
+  const update = (patch: Record<string, number | boolean>) => onChange(readIndicators({ ...config, [id]: { ...own, ...patch } }));
+  return (
+    <li className="py-2.5">
+      <div className="flex items-center gap-3">
+        <span className="flex w-5 shrink-0 flex-col gap-0.5" aria-hidden="true">
+          {swatch.map((color) => (
+            <span key={color} className="h-0.5 w-full rounded-full" style={{ background: color }} />
+          ))}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p id={labelId} className="text-sm font-medium">
+            {label}
+          </p>
+          <p className="text-[0.6875rem] leading-snug text-faint">{note}</p>
+        </div>
+        <Switch on={Boolean(own.on)} onChange={(on) => update({ on })} labelledBy={labelId} />
+      </div>
+      {own.on && PARAMS[id].length ? (
+        <div className="mt-2 flex flex-wrap gap-2 pl-8">
+          {PARAMS[id].map((param) => (
+            <NumField
+              key={param.key}
+              label={param.label}
+              value={Number(own[param.key])}
+              step={param.step ?? 1}
+              onCommit={(value) => update({ [param.key]: value })}
+            />
+          ))}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** A number box that only applies on blur or Enter, so typing "50" doesn't flash through "5". */
+function NumField({ label, value, step, onCommit }: { label: string; value: number; step: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Number(draft);
+    if (Number.isFinite(n) && n > 0) onCommit(n);
+    else setDraft(String(value));
+  };
+  return (
+    <label className="flex items-center gap-1.5 text-[0.6875rem] text-faint">
+      {label}
+      <input
+        value={draft}
+        inputMode="decimal"
+        step={step}
+        onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, "").slice(0, 5))}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          }
+        }}
+        className="h-8 w-14 rounded-lg border border-line bg-raise px-2 text-xs font-medium tabular-nums text-fg outline-none focus:border-hot"
+      />
+    </label>
+  );
 }
