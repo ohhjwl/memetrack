@@ -5,6 +5,11 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FeeAccountCard } from "@/components/fee-account-card";
 import { RevenueDesk } from "@/components/revenue-desk";
+import { createResetLink } from "@/lib/password-reset";
+import { expiresIn } from "@/lib/password-reset-core";
+import { LaunchReadiness } from "@/components/launch-readiness";
+import { SeasonAdminDesk } from "@/components/season-admin";
+import { SiteControlsCard } from "@/components/site-controls-card";
 import { ErrorsDesk } from "@/components/errors-desk";
 
 function shrinkAvatar(file: File): Promise<string> {
@@ -142,7 +147,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"accounts" | "revenue" | "errors">("accounts");
+  const [tab, setTab] = useState<"accounts" | "revenue" | "launch" | "seasons" | "errors">("accounts");
   const load = useServerFn(listAccounts);
   const mod = useServerFn(moderateAccount);
 
@@ -165,7 +170,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   const tabs = (
     <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
-      {(["accounts", "revenue", "errors"] as const).map((id) => (
+      {(["accounts", "revenue", "launch", "seasons", "errors"] as const).map((id) => (
         <button
           key={id}
           type="button"
@@ -174,7 +179,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           onClick={() => setTab(id)}
           className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
-          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : "Errors"}
+          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : id === "launch" ? "Launch" : id === "seasons" ? "Seasons" : "Errors"}
         </button>
       ))}
     </div>
@@ -191,6 +196,8 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         </div>
         {error ? <p className="text-sm text-down">{error}</p> : null}
         {!error && tab === "revenue" ? <RevenueDesk /> : null}
+        {!error && tab === "launch" ? <LaunchReadiness /> : null}
+        {!error && tab === "seasons" ? <SeasonAdminDesk /> : null}
         {!error && tab === "errors" ? <ErrorsDesk /> : null}
         {!error && tab === "accounts" ? (
           <>
@@ -198,6 +205,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
               <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Accounts</h2>
               <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
             </div>
+        {rows.length > 0 ? <SiteControlsCard /> : null}
         {rows.length > 0 ? <FeeAccountCard /> : null}
         {rows.map((row) => (
           <article key={row.userId} className="rounded-2xl border border-line bg-panel p-3">
@@ -228,6 +236,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
                 <button type="button" onClick={() => act(row.userId, { clearBio: true })} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
                   Clear bio
                 </button>
+                <ResetLinkButton userId={row.userId} />
               </div>
             ) : null}
           </article>
@@ -236,5 +245,59 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Makes a one-time password reset link to send the owner by hand (there is no email sender). */
+function ResetLinkButton({ userId }: { userId: string }) {
+  const make = useServerFn(createResetLink);
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function copy(url: string) {
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => toast("Reset link copied"))
+      .catch(() => toast("Select the link and copy it"));
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void make({ data: { userId } })
+            .then((res) => {
+              if (!res.ok) {
+                toast(res.reason);
+                return;
+              }
+              const url = `${window.location.origin}${res.path}`;
+              setLink({ url, expiresAt: res.expiresAt });
+              copy(url);
+            })
+            .catch(() => toast("Could not make a reset link"))
+            .finally(() => setBusy(false));
+        }}
+        className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line disabled:opacity-40"
+      >
+        {link ? "New reset link" : "Password reset link"}
+      </button>
+      {link ? (
+        <div className="mt-1 w-full rounded-xl border border-line bg-raise p-2.5 text-xs">
+          <p className="text-muted">
+            Works once, expires {expiresIn(link.expiresAt)}. Only send it to the owner after checking it's them (for example, a message from their account email). Making a new link cancels this one.
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <input readOnly value={link.url} aria-label="Reset link" onFocus={(event) => event.currentTarget.select()} className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-bg px-2 font-mono text-[11px] outline-none" />
+            <button type="button" onClick={() => copy(link.url)} className="h-8 shrink-0 rounded-full bg-fg px-3 text-xs font-semibold text-bg">
+              Copy
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
