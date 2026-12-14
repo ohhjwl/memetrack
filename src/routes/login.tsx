@@ -8,11 +8,12 @@ import { Check } from "lucide-react";
 import { LegalLinks } from "@/components/legal";
 import { PENDING_REF_KEY, lookupInvite } from "@/lib/referrals";
 import { cleanRefCode } from "@/lib/referrals-core";
+import { INSTAGRAM_URL } from "@/lib/instagram";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { ref?: string } => {
+  validateSearch: (search: Record<string, unknown>): { ref?: string; mode?: "login" } => {
     const ref = cleanRefCode(search.ref);
-    return ref ? { ref } : {};
+    return { ...(ref ? { ref } : {}), ...(search.mode === "login" ? { mode: "login" as const } : {}) };
   },
   component: Login,
 });
@@ -50,8 +51,9 @@ function Login() {
   const search = Route.useSearch();
   const inviter = useInvite(search.ref);
   const [mode, setMode] = useState<"create" | "enter">(() =>
-    typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1" ? "enter" : "create",
+    search.mode === "login" || (typeof window !== "undefined" && sessionStorage.getItem("mt-just-created") === "1") ? "enter" : "create",
   );
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -151,6 +153,22 @@ function Login() {
           {inviter && creating && !note ? (
             <p className="rounded-xl bg-[#c8f169]/10 px-3 py-2 text-sm text-white/85">
               Invited by <span className="font-semibold text-white">{inviter}</span>. Make your account to join them.
+            </p>
+          ) : null}
+          {!creating ? (
+            <div className="text-right">
+              <button type="button" onClick={() => setForgotOpen((open) => !open)} aria-expanded={forgotOpen} className="text-xs text-[var(--land-muted)] underline-offset-2 hover:text-white hover:underline">
+                Forgot password?
+              </button>
+            </div>
+          ) : null}
+          {!creating && forgotOpen ? (
+            <p className="rounded-xl bg-white/5 px-3 py-2 text-sm leading-relaxed text-white/80">
+              Message MemeTrack on{" "}
+              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+                Instagram
+              </a>{" "}
+              with your account email. We'll check it's you and send a one-time link to set a new password.
             </p>
           ) : null}
           {note ? <p className="rounded-xl bg-[#3ee08f]/10 px-3 py-2 text-sm text-[#9cf0c4]">{note}</p> : null}
