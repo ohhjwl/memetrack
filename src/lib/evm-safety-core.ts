@@ -1,7 +1,7 @@
 import type { RugReport } from "@/lib/market";
 
 /**
- * Safety on Base and BNB: GoPlus token security, turned into the same report shape RugCheck
+ * Safety on the EVM chains (Ethereum, Base, BNB, Arbitrum, Avalanche): GoPlus token security, turned into the same report shape RugCheck
  * gives Solana coins, so `scoreRug` (src/lib/safety.ts) grades every chain the same way.
  * Pure, so it is tested without the network.
  *

@@ -3,9 +3,8 @@ import { publicName } from "@/lib/leaderboard-core";
 import { emailIdentity } from "@/lib/referrals-core";
 import {
   CONTEST_MIN_SELLS,
-  CONTEST_PRIZES,
   CONTEST_START_CASH,
-  awardPrizes,
+  awardPlaces,
   contestSpend,
   placeLabel,
   rankContest,
@@ -16,8 +15,12 @@ import {
   type Contest,
   type ContestEntry,
   type ContestWeek,
+  type FameRow,
+  type MySeason,
   type Scored,
+  type SeasonPrize,
 } from "@/lib/contest-core";
+import { hallOfFame, scheduleFor, seasonNumber, trophiesOf, type PrizeRow } from "@/lib/season-core";
 
 /**
  * Weekly contests, server side. Every fill the leaderboard ledger accepts is
@@ -29,9 +32,40 @@ import {
 const BOARD_TTL_MS = 60_000;
 const HISTORY_WEEKS = 8;
 
-type Cache = { boards: Map<string, { at: number; entries: ContestEntry[]; marks: Map<string, number> }>; settledThrough: string };
+type Cache = {
+  boards: Map<string, { at: number; entries: ContestEntry[]; marks: Map<string, number> }>;
+  settledThrough: string;
+  prizes?: { at: number; rows: PrizeRow[] };
+};
 const globalRef = globalThis as typeof globalThis & { __contestCache__?: Cache };
 const cache: Cache = (globalRef.__contestCache__ ??= { boards: new Map(), settledThrough: "" });
+const PRIZES_TTL_MS = 60_000;
+
+/** Every stored prize schedule row. Cached a minute; `forgetSeasonPrizes` clears it after an edit. */
+export async function loadPrizeRows(sql: Sql): Promise<PrizeRow[]> {
+  const now = Date.now();
+  if (cache.prizes && now - cache.prizes.at < PRIZES_TTL_MS) return cache.prizes.rows;
+  let rows: PrizeRow[] = [];
+  try {
+    const raw = await sql<{ from_week: string; place: number; plan_days: number; reward: string }>`
+      select from_week, place, plan_days, reward from season_prizes order by from_week, place
+    `;
+    rows = raw.map((row) => ({ fromWeek: row.from_week, place: num(row.place), planDays: num(row.plan_days), reward: row.reward ?? "" }));
+  } catch (err) {
+    // Table missing before migration 0035 runs: fall back to the standing prizes.
+    console.error("[seasons] prize schedule unavailable", err);
+  }
+  cache.prizes = { at: now, rows };
+  return rows;
+}
+
+export function forgetSeasonPrizes() {
+  cache.prizes = undefined;
+}
+
+export async function prizesForWeek(sql: Sql, week: string): Promise<SeasonPrize[]> {
+  return scheduleFor(week, await loadPrizeRows(sql));
+}
 
 function num(value: unknown) {
   const n = typeof value === "number" ? value : Number(value);
@@ -167,7 +201,7 @@ async function marksFor(entries: ContestEntry[]) {
   return livePrices(ids);
 }
 
-async function scoredWeek(sql: Sql, week: string, fresh = false): Promise<{ scored: Scored[]; at: number }> {
+export async function scoredWeek(sql: Sql, week: string, fresh = false): Promise<{ scored: Scored[]; at: number }> {
   const now = Date.now();
   let entry = fresh ? undefined : cache.boards.get(week);
   if (!entry || now - entry.at > BOARD_TTL_MS) {
@@ -207,12 +241,17 @@ export async function settleDueContests(sql: Sql, now = Date.now()): Promise<Set
       on conflict (week) do nothing returning week
     `;
     if (!claimed.length) continue;
-    const prizes = awardPrizes(scored, end);
-    for (const item of resultsToKeep(scored, prizes)) {
+    const schedule = await prizesForWeek(sql, week);
+    const places = awardPlaces(scored, end, schedule.length);
+    const prizes = new Map<string, number>();
+    for (const [userId, place] of places) prizes.set(userId, schedule[place - 1]?.planDays ?? 0);
+    for (const item of resultsToKeep(scored, prizes, places)) {
+      const reward = item.place ? (schedule[item.place - 1]?.reward ?? "") : "";
       await sql`
-        insert into contest_results (week, user_id, rank, pnl, return_pct, trades, sells, wins, prize_days)
+        insert into contest_results (week, user_id, rank, pnl, return_pct, trades, sells, wins, prize_days, place, reward, reward_status)
         values (${week}, ${item.row.entry.userId}, ${item.rank}, ${item.row.pnl}, ${item.row.returnPct},
-          ${item.row.entry.trades}, ${item.row.entry.sells}, ${item.row.entry.wins}, ${item.prize})
+          ${item.row.entry.trades}, ${item.row.entry.sells}, ${item.row.entry.wins}, ${item.prize}, ${item.place},
+          ${reward}, ${reward ? "owed" : ""})
         on conflict (week, user_id) do nothing
       `;
     }
@@ -234,8 +273,8 @@ export async function settleDueContests(sql: Sql, now = Date.now()): Promise<Set
 
 async function payPrizes(sql: Sql, week: string) {
   const { grantPlanDays } = await import("@/lib/referrals.server");
-  const winners = await sql<{ user_id: string; prize_days: number }>`
-    select user_id, prize_days from contest_results where week = ${week} and prize_days > 0 and applied_as = ''
+  const winners = await sql<{ user_id: string; prize_days: number; place: number }>`
+    select user_id, prize_days, place from contest_results where week = ${week} and prize_days > 0 and applied_as = ''
   `;
   let paid = 0;
   for (const winner of winners) {
@@ -246,13 +285,13 @@ async function payPrizes(sql: Sql, week: string) {
       returning user_id
     `;
     if (!claim.length) continue;
-    const place = CONTEST_PRIZES.indexOf(num(winner.prize_days) as (typeof CONTEST_PRIZES)[number]) + 1;
+    const place = num(winner.place);
     try {
       const applied = await grantPlanDays(
         sql,
         winner.user_id,
         num(winner.prize_days),
-        `weekly contest: ${placeLabel(place || 1)} place, week of ${week}`,
+        `Season ${seasonNumber(week) || "?"} (weekly contest): ${placeLabel(place || 1)} place, week of ${week}`,
       );
       await sql`update contest_results set applied_as = ${applied.appliedAs} where week = ${week} and user_id = ${winner.user_id}`;
       paid += 1;
@@ -264,9 +303,9 @@ async function payPrizes(sql: Sql, week: string) {
   return paid;
 }
 
-async function loadHistory(sql: Sql, viewerId: string | null): Promise<ContestWeek[]> {
+export async function loadHistory(sql: Sql, viewerId: string | null, limit = HISTORY_WEEKS): Promise<ContestWeek[]> {
   const weeks = await sql<{ week: string; entrants: number }>`
-    select week, entrants from contest_weeks order by week desc limit ${HISTORY_WEEKS}
+    select week, entrants from contest_weeks order by week desc limit ${limit}
   `;
   if (!weeks.length) return [];
   const keys = weeks.map((row) => row.week);
@@ -277,32 +316,36 @@ async function loadHistory(sql: Sql, viewerId: string | null): Promise<ContestWe
     pnl: number;
     return_pct: number;
     prize_days: number;
+    place: number;
+    reward: string;
     display_name: string | null;
     hidden: boolean | null;
     banned: boolean | null;
   }>`
-    select r.week, r.user_id, left(md5(r.user_id), 12) as tid, r.pnl, r.return_pct, r.prize_days,
+    select r.week, r.user_id, left(md5(r.user_id), 12) as tid, r.pnl, r.return_pct, r.prize_days, r.place, r.reward,
       p.display_name, p.leaderboard_hidden as hidden, p.banned
     from contest_results r
     left join profiles p on p.user_id = r.user_id
-    where r.week = any(${keys}) and r.prize_days > 0
-    order by r.week desc, r.prize_days desc
+    where r.week = any(${keys}) and r.place > 0
+    order by r.week desc, r.place asc
   `;
   return weeks.map((row) => {
     const list = winners.filter((winner) => winner.week === row.week);
     return {
       week: row.week,
+      season: seasonNumber(row.week),
       entrants: num(row.entrants),
       winners: list.map((winner, index) => {
         // Someone who has since hidden themselves (or was banned) stays private in history.
         const shown = !winner.hidden && !winner.banned;
         return {
-          place: index + 1,
+          place: num(winner.place) || index + 1,
           id: shown ? winner.tid : "",
           name: shown ? publicName(winner.display_name, winner.tid) : "Private trader",
           pnl: num(winner.pnl),
           returnPct: num(winner.return_pct),
           prize: num(winner.prize_days),
+          reward: winner.reward ?? "",
           me: winner.user_id === viewerId,
         };
       }),
@@ -319,7 +362,8 @@ export async function buildContest(sql: Sql, viewerId: string | null): Promise<C
   const week = weekOf(Date.now());
   const endsAt = weekEndMs(week);
   const { scored, at } = await scoredWeek(sql, week);
-  const board = rankContest(scored, endsAt, viewerId);
+  const prizes = await prizesForWeek(sql, week);
+  const board = rankContest(scored, endsAt, viewerId, 50, prizes);
   const history = await loadHistory(sql, viewerId);
 
   let myLastWin: Contest["myLastWin"] = null;
@@ -327,23 +371,102 @@ export async function buildContest(sql: Sql, viewerId: string | null): Promise<C
     const last = history[0];
     const mine = last?.winners.find((winner) => winner.me);
     if (last && mine) {
-      const rows = await sql<{ applied_as: string }>`
-        select applied_as from contest_results where week = ${last.week} and user_id = ${viewerId}
+      const rows = await sql<{ applied_as: string; reward_status: string }>`
+        select applied_as, reward_status from contest_results where week = ${last.week} and user_id = ${viewerId}
       `;
-      myLastWin = { week: last.week, place: mine.place, prize: mine.prize, appliedAs: rows[0]?.applied_as ?? "" };
+      myLastWin = {
+        week: last.week,
+        place: mine.place,
+        prize: mine.prize,
+        reward: mine.reward,
+        rewardStatus: rows[0]?.reward_status ?? "",
+        appliedAs: rows[0]?.applied_as ?? "",
+      };
     }
   }
+  const mySeasons = viewerId ? await loadMySeasons(sql, viewerId) : [];
+  const trophies = viewerId ? trophiesOf(mySeasons) : null;
+  const fame = await loadHallOfFame(sql, viewerId);
 
   return {
     week,
+    season: seasonNumber(week),
     endsAt,
-    prizes: CONTEST_PRIZES,
+    prizes,
     minSells: CONTEST_MIN_SELLS,
     rows: board.rows,
     mine: board.mine,
     entrants: board.entrants,
     history,
     myLastWin,
+    mySeasons,
+    trophies,
+    hallOfFame: fame,
     updatedAt: at,
   };
+}
+
+/** The viewer's own finished seasons, newest first (up to 26). */
+export async function loadMySeasons(sql: Sql, userId: string, limit = 26): Promise<MySeason[]> {
+  const rows = await sql<{
+    week: string;
+    rank: number;
+    entrants: number;
+    pnl: number;
+    return_pct: number;
+    sells: number;
+    place: number;
+  }>`
+    select r.week, r.rank, w.entrants, r.pnl, r.return_pct, r.sells, r.place
+    from contest_results r join contest_weeks w on w.week = r.week
+    where r.user_id = ${userId}
+    order by r.week desc limit ${limit}
+  `;
+  return rows.map((row) => ({
+    week: row.week,
+    season: seasonNumber(row.week),
+    rank: num(row.rank),
+    entrants: num(row.entrants),
+    pnl: num(row.pnl),
+    returnPct: num(row.return_pct),
+    sells: num(row.sells),
+    place: num(row.place),
+  }));
+}
+
+/** Podium counts for one user across every finished season. */
+export async function loadTrophies(sql: Sql, userId: string) {
+  const rows = await sql<{ week: string; rank: number; place: number }>`
+    select week, rank, place from contest_results where user_id = ${userId}
+  `;
+  return trophiesOf(rows.map((row) => ({ week: row.week, rank: num(row.rank), place: num(row.place) })));
+}
+
+/** Hall of fame across every finished season. Hidden or banned traders are left out. */
+export async function loadHallOfFame(sql: Sql, viewerId: string | null, limit = 10): Promise<FameRow[]> {
+  const rows = await sql<{
+    week: string;
+    user_id: string;
+    tid: string;
+    place: number;
+    pnl: number;
+    display_name: string | null;
+  }>`
+    select r.week, r.user_id, left(md5(r.user_id), 12) as tid, r.place, r.pnl, p.display_name
+    from contest_results r
+    join profiles p on p.user_id = r.user_id and p.banned = false and coalesce(p.leaderboard_hidden, false) = false
+    where r.place between 1 and 3
+  `;
+  return hallOfFame(
+    rows.map((row) => ({
+      id: row.tid,
+      name: publicName(row.display_name, row.tid),
+      userId: row.user_id,
+      place: num(row.place),
+      pnl: num(row.pnl),
+      week: row.week,
+    })),
+    viewerId,
+    limit,
+  );
 }

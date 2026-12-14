@@ -364,11 +364,21 @@ function PanelSplitter({
     onCommit({ ...start, sizes: { ...start.sizes, [upper]: (total * a) / (a + b), [lower]: (total * b) / (a + b) } });
   }
 
+  // Screen readers need a value on a focusable separator: the upper panel's share of the pair.
+  const now = getStart();
+  const upperSize = now.sizes[upper] ?? panelOf(upper)?.size ?? 1;
+  const lowerSize = now.sizes[lower] ?? panelOf(lower)?.size ?? 1;
+  const share = Math.round((100 * upperSize) / Math.max(0.0001, upperSize + lowerSize));
+
   return (
     <div
       role="separator"
       aria-orientation="horizontal"
       aria-label={label}
+      aria-valuenow={share}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuetext={`${panelOf(upper)?.title ?? upper} ${share}%`}
       tabIndex={0}
       title={`${label}. Double-click to reset.`}
       onPointerDown={onDown}
@@ -553,10 +563,11 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
                   const visible = visibleIn(normalized, column.id);
                   const at = visible.indexOf(id);
                   return (
-                    <li key={id} className={cn("flex items-center gap-2 rounded-xl border border-line/60 bg-panel px-2.5 py-2", !on && "opacity-70")}>
+                    <li key={id} className={cn("flex items-center gap-2 rounded-xl border border-line/60 px-2.5 py-2", on ? "bg-panel" : "bg-bg")}>
                       <Icon aria-hidden className={cn("size-4 shrink-0", on ? "text-hot" : "text-faint")} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{panel.title}</span>
+                        {/* Hidden panels read dimmer by colour, not opacity, so the small print keeps AA contrast. */}
+                        <span className={cn("block truncate text-sm font-medium", !on && "text-muted")}>{panel.title}</span>
                         <span className="block truncate text-[0.6875rem] text-faint">{panel.blurb}</span>
                       </span>
                       <button
