@@ -6,6 +6,7 @@ import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
 import { LeaderboardPrivacyCard } from "@/components/leaderboard";
 import { ReferralCard } from "@/components/referral-card";
+import { PasswordCard } from "@/components/password-card";
 import { InstallAppCard } from "@/components/install-app";
 import type { LegalDoc } from "@/components/legal";
 import { INSTAGRAM_URL } from "@/lib/instagram";
@@ -385,6 +386,7 @@ function AccountSection({ me, onMe }: SettingsProps) {
   return (
     <>
       <ProfileCard me={me} onSaved={onMe} />
+      <PasswordCard />
       <Card
         title="Plan"
         note={me.plan === "free" ? "You're on the free desk. Paper trading, charts and alerts stay free." : `You're on ${plan}.`}
