@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { reportError } from "@/lib/client-errors";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { Compass, RotateCw, TriangleAlert } from "lucide-react";
@@ -40,6 +42,7 @@ const SECONDARY =
   "inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-panel px-4 text-sm font-semibold text-fg hover:bg-raise";
 
 export function AppErrorComponent({ error, reset }: ErrorComponentProps) {
+  useEffect(() => reportError(error, "boundary"), [error]);
   const stale = isStaleChunk(error);
   return (
     <Shell
