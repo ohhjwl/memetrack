@@ -75,7 +75,7 @@ function PlansPage() {
   const planName = billing ? (PLANS.find((p) => p.id === billing.plan)?.name ?? "Free") : "";
 
   return (
-    <div className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/app" className="text-sm text-muted hover:text-fg">
@@ -160,6 +160,6 @@ function PlansPage() {
           </section>
         ) : null}
       </div>
-    </div>
+    </main>
   );
 }
