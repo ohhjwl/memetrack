@@ -9,6 +9,7 @@ import { createResetLink } from "@/lib/password-reset";
 import { expiresIn } from "@/lib/password-reset-core";
 import { LaunchReadiness } from "@/components/launch-readiness";
 import { SeasonAdminDesk } from "@/components/season-admin";
+import { SiteControlsCard } from "@/components/site-controls-card";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -202,6 +203,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
               <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Accounts</h2>
               <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
             </div>
+        {rows.length > 0 ? <SiteControlsCard /> : null}
         {rows.length > 0 ? <FeeAccountCard /> : null}
         {rows.map((row) => (
           <article key={row.userId} className="rounded-2xl border border-line bg-panel p-3">

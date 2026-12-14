@@ -82,6 +82,8 @@ import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
 import { QuickBuy } from "@/components/quick-buy";
 import { InstallBanner } from "@/components/install-app";
+import { SiteBanner } from "@/components/site-banner";
+import { walletPauseMessage } from "@/lib/site-controls";
 import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboarding";
 import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
 import type { GuideAction } from "@/lib/guides";
@@ -1812,6 +1814,11 @@ export function Discover() {
         toast("Jupiter limit orders need at least $5");
         return false;
       }
+      const pausedOrders = walletPauseMessage();
+      if (pausedOrders) {
+        toast(pausedOrders);
+        return false;
+      }
       const result = await createTriggerOrder({
         inputMint: input.side === "buy" ? SOL_MINT : token.address,
         outputMint: input.side === "buy" ? token.address : SOL_MINT,
@@ -2188,6 +2195,11 @@ export function Discover() {
     sizeUsd: number;
     send: (opts: SwapOptions) => Promise<SwapResult | null>;
   }, override: SwapOptions = {}) {
+    const paused = walletPauseMessage();
+    if (paused) {
+      toast(paused);
+      return;
+    }
     const owner = walletAddr;
     if (!owner) {
       toast("Connect a wallet first");
@@ -3087,6 +3099,7 @@ export function Discover() {
         />
       </div>
 
+      <SiteBanner />
       <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       {view === "settings" ? (
         <SettingsPage
