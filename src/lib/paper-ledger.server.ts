@@ -29,6 +29,7 @@ import {
   type ShareTrade,
 } from "@/lib/share-card-core";
 import { upstreamFetch } from "@/lib/upstream";
+import { KNOWN_CHAINS } from "@/lib/chains";
 
 /**
  * Server-side paper ledger. The browser keeps its own book for the UI; this one
@@ -39,7 +40,7 @@ import { upstreamFetch } from "@/lib/upstream";
 /** Leaderboard marks may be this old. Fills are always priced fresh. */
 const MARK_TTL_MS = 30_000;
 const BOARD_TTL_MS = 60_000;
-const CHAINS = new Set(["solana", "bsc", "base", "ethereum"]);
+const CHAINS = new Set<string>(KNOWN_CHAINS);
 
 type Cache = {
   prices: Map<string, { price: number; at: number }>;
@@ -725,10 +726,24 @@ export async function buildCard(sql: Sql, id: string, viewerId: string): Promise
   } catch {
     // Rank is a nice-to-have; the card still loads without it.
   }
+  // Season podiums (weekly contests). Also a nice-to-have.
+  let trophies: TraderCard["trophies"];
+  try {
+    const { loadTrophies } = await import("@/lib/contest.server");
+    const found = await loadTrophies(sql, profile.user_id);
+    if (found.seasons > 0) trophies = found;
+  } catch {
+    trophies = undefined;
+  }
+
+  const { badgesForIds } = await import("@/lib/invites.server");
+  const badge = (await badgesForIds([id])).get(id) ?? null;
 
   return {
     found: true,
+    trophies,
     id,
+    badge,
     name: publicName(profile.display_name, id),
     avatar: profile.avatar || "",
     bio: profile.bio || "",
