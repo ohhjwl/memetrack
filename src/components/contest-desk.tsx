@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Trophy } from "lucide-react";
+import { ExternalLink, Link2, Trophy } from "lucide-react";
 import { getContest, type Contest } from "@/lib/contest";
 import {
   CONTEST_MIN_ACCOUNT_DAYS,
@@ -11,6 +11,7 @@ import {
   timeLeft,
   weekLabel,
 } from "@/lib/contest-core";
+import { prizeChip, prizeSummary, prizeText, seasonPath, seasonTitle, trophyLine } from "@/lib/season-core";
 import { cn, pnl } from "@/lib/utils";
 
 const SEEN_WIN = "mt-contest-win-seen";
@@ -46,8 +47,8 @@ export function useContest(ready: boolean) {
             } catch {
               /* storage blocked */
             }
-            toast(`You finished ${placeLabel(win.place)} in last week's contest`, {
-              description: prizeNote(win.prize, win.appliedAs),
+            toast(`You finished ${placeLabel(win.place)} in ${seasonTitle(win.week)}`, {
+              description: prizeNote(win.prize, win.appliedAs, win.reward, win.rewardStatus),
               duration: 10_000,
             });
           }
@@ -71,11 +72,31 @@ export function useContest(ready: boolean) {
   return { contest, loading, error, refresh };
 }
 
-function prizeNote(days: number, appliedAs: string) {
+function daysNote(days: number, appliedAs: string) {
+  if (!days) return "";
   if (appliedAs === "credit") return `${days} plan days, taken off your next card invoice.`;
-  if (appliedAs === "none") return "You already have open access, so there was nothing to add.";
+  if (appliedAs === "none") return "You already have open access, so there were no plan days to add.";
   if (appliedAs === "days") return `${days} plan days were added to your account.`;
   return `${days} plan days are on the way.`;
+}
+
+function prizeNote(days: number, appliedAs: string, reward = "", rewardStatus = "") {
+  const rewardNote = !reward
+    ? ""
+    : rewardStatus === "sent"
+      ? `${reward} has been sent to you.`
+      : rewardStatus === "void"
+        ? ""
+        : `${reward} will be sent to the first wallet saved on your account.`;
+  return [daysNote(days, appliedAs), rewardNote].filter(Boolean).join(" ");
+}
+
+function copyLink(path: string) {
+  const url = `${globalThis.location?.origin ?? "https://www.memetrack.lol"}${path}`;
+  void navigator.clipboard
+    ?.writeText(url)
+    .then(() => toast("Season link copied"))
+    .catch(() => toast("Couldn't copy the link"));
 }
 
 /** Ticks every 30 seconds so the countdown stays live without refetching. */
@@ -121,11 +142,9 @@ export function ContestStrip({ contest, onOpen }: { contest: Contest | null; onO
       className="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[11px] hover:bg-raise"
     >
       <Trophy className="size-3.5 shrink-0 text-up" aria-hidden />
-      <span className="font-semibold text-fg">Weekly contest</span>
+      <span className="font-semibold text-fg">{seasonTitle(contest.week)}</span>
       <span className="text-faint">{timeLeft(contest.endsAt - now)}</span>
-      <span className="ml-auto truncate text-muted">
-        {mine?.rank ? `You're #${mine.rank}` : `Top 3 win ${contest.prizes.join(" / ")} plan days`}
-      </span>
+      <span className="ml-auto truncate text-muted">{mine?.rank ? `You're #${mine.rank}` : prizeSummary(contest.prizes)}</span>
     </button>
   );
 }
@@ -152,19 +171,45 @@ export function ContestDesk({
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Weekly contest</h2>
+            <p className="eyebrow text-hot">Leaderboard season · weekly</p>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">
+              {contest ? seasonTitle(contest.week) : "Weekly contest"}
+            </h2>
             <p className="text-sm text-muted">
-              Everyone starts the week with ${CONTEST_START_CASH.toLocaleString()} of contest cash. Best paper P&amp;L by Sunday night
-              (UTC) wins free plan days.
+              Every Monday the board resets and everyone starts with ${CONTEST_START_CASH.toLocaleString()} of contest cash. Best paper
+              P&amp;L by Sunday night (UTC) takes the season.
             </p>
           </div>
-          <button
-            type="button"
-            className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
-            onClick={onClose}
-          >
-            Done
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {contest ? (
+              <>
+                <a
+                  href={seasonPath(contest.week)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="tap hidden h-8 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg sm:inline-flex"
+                >
+                  <ExternalLink className="size-3.5" aria-hidden />
+                  Public page
+                </a>
+                <button
+                  type="button"
+                  onClick={() => copyLink(seasonPath(contest.week))}
+                  aria-label="Copy season link"
+                  className="tap grid size-8 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+                >
+                  <Link2 className="size-3.5" aria-hidden />
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+              onClick={onClose}
+            >
+              Done
+            </button>
+          </div>
         </div>
 
         {!contest ? (
@@ -180,16 +225,18 @@ export function ContestDesk({
                 <Trophy className="size-5 shrink-0 text-up" aria-hidden />
                 <p className="min-w-0">
                   <span className="font-semibold text-fg">
-                    You finished {placeLabel(contest.myLastWin.place)} last week.
+                    You finished {placeLabel(contest.myLastWin.place)} in {seasonTitle(contest.myLastWin.week)}.
                   </span>{" "}
-                  <span className="text-muted">{prizeNote(contest.myLastWin.prize, contest.myLastWin.appliedAs)}</span>
+                  <span className="text-muted">
+                    {prizeNote(contest.myLastWin.prize, contest.myLastWin.appliedAs, contest.myLastWin.reward, contest.myLastWin.rewardStatus)}
+                  </span>
                 </p>
               </div>
             ) : null}
 
             <section className="grid gap-2 sm:grid-cols-3" aria-label="This week">
               <div className="rounded-2xl border border-line bg-panel p-4">
-                <p className="eyebrow text-faint">This week</p>
+                <p className="eyebrow text-faint">{seasonTitle(contest.week)}</p>
                 <p className="mt-1 text-sm font-semibold">{weekLabel(contest.week)}</p>
                 <p className="mt-0.5 text-xs text-muted" aria-live="polite">
                   {timeLeft(contest.endsAt - now)} · {contest.entrants} {contest.entrants === 1 ? "trader" : "traders"}
@@ -197,14 +244,18 @@ export function ContestDesk({
               </div>
               <div className="rounded-2xl border border-line bg-panel p-4">
                 <p className="eyebrow text-faint">Prizes</p>
-                <ul className="mt-1 space-y-0.5 text-sm">
-                  {contest.prizes.map((days, index) => (
-                    <li key={index} className="flex items-center justify-between gap-2">
-                      <span className="text-muted">{placeLabel(index + 1)}</span>
-                      <span className="font-semibold tabular-nums">{days} plan days</span>
-                    </li>
-                  ))}
-                </ul>
+                {contest.prizes.length === 0 ? (
+                  <p className="mt-1 text-xs text-muted">No prizes this season. Bragging rights only.</p>
+                ) : (
+                  <ul className="mt-1 space-y-0.5 text-sm">
+                    {contest.prizes.map((prize) => (
+                      <li key={prize.place} className="flex items-center justify-between gap-2">
+                        <span className="text-muted">{placeLabel(prize.place)}</span>
+                        <span className="truncate text-right font-semibold tabular-nums">{prizeText(prize)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <div className="rounded-2xl border border-line bg-panel p-4">
                 <p className="eyebrow text-faint">You</p>
@@ -266,9 +317,9 @@ export function ContestDesk({
                             {row.winRate != null ? ` · ${row.winRate}% wins` : ""}
                           </span>
                         </span>
-                        {row.prize ? (
+                        {row.place ? (
                           <span className="hidden shrink-0 rounded-full bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up sm:inline">
-                            +{row.prize} days
+                            {prizeChip(row.prize, row.reward)}
                           </span>
                         ) : null}
                         <span className="shrink-0 text-right tabular-nums">
@@ -293,16 +344,18 @@ export function ContestDesk({
 
             <section className="rounded-2xl border border-line bg-panel" aria-labelledby="contest-history">
               <h3 id="contest-history" className="border-b border-line px-4 py-3 text-sm font-semibold tracking-tight">
-                Past winners
+                Past seasons
               </h3>
               {contest.history.length === 0 ? (
-                <p className="px-4 py-5 text-sm text-muted">The first winners are announced when this week ends.</p>
+                <p className="px-4 py-5 text-sm text-muted">The first winners are announced when this season ends.</p>
               ) : (
                 <ul>
                   {contest.history.map((week) => (
                     <li key={week.week} className="border-b border-line/60 px-4 py-3 last:border-b-0">
                       <p className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-fg">{weekLabel(week.week)}</span>
+                        <a href={seasonPath(week.week)} target="_blank" rel="noreferrer" className="font-semibold text-fg hover:underline">
+                          {seasonTitle(week.week)} <span className="font-normal text-faint">· {weekLabel(week.week)}</span>
+                        </a>
                         <span className="text-faint">
                           {week.entrants} {week.entrants === 1 ? "trader" : "traders"}
                         </span>
@@ -326,7 +379,7 @@ export function ContestDesk({
                                 <span className="min-w-0 truncate text-muted">{winner.name}</span>
                               )}
                               {winner.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
-                              <span className="ml-auto shrink-0 text-[11px] text-faint">+{winner.prize} days</span>
+                              <span className="ml-auto shrink-0 text-[11px] text-faint">{prizeChip(winner.prize, winner.reward)}</span>
                               <span className={cn("w-24 shrink-0 text-right font-semibold tabular-nums", winner.pnl >= 0 ? "text-up" : "text-down")}>
                                 {pnl(winner.pnl)}
                               </span>
@@ -339,6 +392,9 @@ export function ContestDesk({
                 </ul>
               )}
             </section>
+
+            <MySeasons contest={contest} />
+            <HallOfFame rows={contest.hallOfFame} onOpenTrader={onOpenTrader} />
 
             <details className="rounded-2xl border border-line bg-panel px-4 py-3 text-xs leading-relaxed text-muted">
               <summary className="cursor-pointer text-sm font-semibold text-fg">How it works</summary>
@@ -357,11 +413,105 @@ export function ContestDesk({
                 <li>
                   Prize days are added to your plan. If you pay by card, they come off your next invoice instead. They stack with any plan you buy later.
                 </li>
+                <li>Any other prize shown for a place (for example SOL) is sent by hand to the first wallet saved on the winner's account.</li>
+                <li>Each week is a numbered season. Final standings stay public on the seasons page, and podium finishes count toward the hall of fame.</li>
               </ul>
             </details>
           </>
         )}
       </div>
     </div>
+  );
+}
+
+function MySeasons({ contest }: { contest: Contest }) {
+  const list = contest.mySeasons;
+  const line = trophyLine(contest.trophies);
+  return (
+    <section className="rounded-2xl border border-line bg-panel" aria-labelledby="my-seasons">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <h3 id="my-seasons" className="text-sm font-semibold tracking-tight">
+          Your seasons
+        </h3>
+        {contest.trophies && contest.trophies.seasons > 0 ? (
+          <span className="flex items-center gap-2 text-[11px] tabular-nums text-faint">
+            <Medals gold={contest.trophies.gold} silver={contest.trophies.silver} bronze={contest.trophies.bronze} />
+            {contest.trophies.bestRank ? `Best #${contest.trophies.bestRank}` : ""}
+          </span>
+        ) : null}
+      </div>
+      {list.length === 0 ? (
+        <p className="px-4 py-5 text-sm text-muted">Your finished seasons show up here, with your final rank each week.</p>
+      ) : (
+        <>
+          {line ? <p className="border-b border-line/60 px-4 py-2 text-xs font-medium text-hot">{line}</p> : null}
+          <ol>
+            {list.slice(0, 8).map((item) => (
+              <li key={item.week} className="flex items-center gap-3 border-b border-line/60 px-4 py-2 text-[13px] last:border-b-0">
+                <a href={seasonPath(item.week)} target="_blank" rel="noreferrer" className="w-24 shrink-0 font-medium hover:underline">
+                  {seasonTitle(item.week)}
+                </a>
+                <span className="min-w-0 flex-1 truncate text-xs text-faint">
+                  #{item.rank} of {item.entrants} · {item.sells} closed
+                </span>
+                {item.place ? (
+                  <span className="shrink-0 rounded-full bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up">{placeLabel(item.place)}</span>
+                ) : null}
+                <span className={cn("w-24 shrink-0 text-right font-semibold tabular-nums", item.pnl >= 0 ? "text-up" : "text-down")}>
+                  {pnl(item.pnl)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Medals({ gold, silver, bronze }: { gold: number; silver: number; bronze: number }) {
+  const items = [
+    { n: gold, label: "gold", cls: MEDAL[0] },
+    { n: silver, label: "silver", cls: MEDAL[1] },
+    { n: bronze, label: "bronze", cls: MEDAL[2] },
+  ];
+  return (
+    <span className="inline-flex items-center gap-1" aria-label={`${gold} gold, ${silver} silver, ${bronze} bronze`}>
+      {items.map((item) => (
+        <span key={item.label} className={cn("inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold tabular-nums", item.n ? item.cls : "bg-raise text-faint")}>
+          <Trophy className="size-2.5" aria-hidden />
+          {item.n}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function HallOfFame({ rows, onOpenTrader }: { rows: Contest["hallOfFame"]; onOpenTrader: (id: string) => void }) {
+  return (
+    <section className="rounded-2xl border border-line bg-panel" aria-labelledby="hall-of-fame">
+      <h3 id="hall-of-fame" className="border-b border-line px-4 py-3 text-sm font-semibold tracking-tight">
+        Hall of fame
+      </h3>
+      {rows.length === 0 ? (
+        <p className="px-4 py-5 text-sm text-muted">Podium finishers from every season land here.</p>
+      ) : (
+        <ol>
+          {rows.map((row) => (
+            <li key={row.id}>
+              <button
+                type="button"
+                onClick={() => onOpenTrader(row.id)}
+                className={cn("flex w-full items-center gap-3 border-b border-line/60 px-4 py-2.5 text-left last:border-b-0 hover:bg-raise", row.me && "bg-raise/60")}
+              >
+                <PlaceBadge place={row.rank} />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{row.name}</span>
+                <Medals gold={row.gold} silver={row.silver} bronze={row.bronze} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }

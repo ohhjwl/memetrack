@@ -4,7 +4,8 @@
  * `VITE_AUTH_ENABLED=false`. NEVER import this from client code.
  */
 import { betterAuth } from "better-auth";
-import { bearer } from "better-auth/plugins";
+import { bearer, twoFactor } from "better-auth/plugins";
+import { createAuthMiddleware, APIError } from "better-auth/api";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
@@ -79,8 +80,11 @@ const baseURL = explicitBaseURL ?? {
 
 // Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.).
 // Missing entries here surface as FORBIDDEN "Invalid origin".
+// Production trusts only its own origin: a page on someone's localhost:8080 must not be able to
+// post sign-ins to the live site.
+const isProduction = process.env.NODE_ENV === "production";
 const trustedOrigins: string[] = explicitBaseURL
-  ? [explicitBaseURL, ...LOCAL_DEV_ORIGINS]
+  ? [explicitBaseURL, ...(isProduction ? [] : LOCAL_DEV_ORIGINS)]
   : [
       // Host wildcards (matched against Origin's host)
       ...previewAllowedHosts,
@@ -125,6 +129,43 @@ export const auth = betterAuth({
   // local loopback variants, or clients get "Invalid origin".
   trustedOrigins,
 
+  appName: "MemeTrack",
+
+  // Sign-in, sign-up and 2FA limits per IP, kept in the database ("rateLimit" table, migration
+  // 0029) so they hold across serverless instances. Better Auth's own defaults apply on top:
+  // 3 tries per 10 s on sign-in / sign-up / change-password, 3 per 10 s on /two-factor/*.
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+    window: 60,
+    max: 120,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 3 },
+      "/change-password": { window: 60, max: 5 },
+      // The desk reads the session often; the request limiter in src/start.ts caps it instead.
+      "/get-session": false,
+    },
+  },
+
+  // Per account, from any IP: SIGN_IN_MAX_PER_EMAIL attempts every 15 minutes (credential stuffing
+  // spread over many addresses still hits this).
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/email") return;
+      const { signInKey, SIGN_IN_MAX_PER_EMAIL, SIGN_IN_WINDOW_SEC } = await import("../security-core");
+      const key = signInKey((ctx.body as { email?: unknown } | undefined)?.email);
+      if (!key) return;
+      const { countAttempt } = await import("./attempts.server");
+      const count = await countAttempt(key, SIGN_IN_WINDOW_SEC);
+      if (count > SIGN_IN_MAX_PER_EMAIL) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          message: "Too many sign-in attempts for this account. Wait 15 minutes and try again.",
+        });
+      }
+    }),
+  },
+
   // No social providers, so no account linking: one email, one password, one account.
   account: {
     accountLinking: { enabled: false },
@@ -137,7 +178,9 @@ export const auth = betterAuth({
   session: { cookieCache: { enabled: true, maxAge: 300 } },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  ...(emailAndPasswordEnabled
+    ? { emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128, revokeSessionsOnPasswordReset: true } }
+    : {}),
 
   // `__Host-` prefixed cookies: the browser REFUSES any same-named cookie that
   // carries a `Domain` attribute, so a sibling `*.grok.me` app cannot "toss" a
@@ -154,17 +197,24 @@ export const auth = betterAuth({
       session_data: { name: "__Host-grok-auth.session_data" },
       account_data: { name: "__Host-grok-auth.account_data" },
       dont_remember: { name: "__Host-grok-auth.dont_remember" },
+      two_factor: { name: "__Host-grok-auth.two_factor" },
+      trust_device: { name: "__Host-grok-auth.trust_device" },
     },
+    // Vercel sets these to the caller's real address and overwrites anything the caller sent.
+    ipAddress: { ipAddressHeaders: ["x-real-ip", "x-vercel-forwarded-for", "x-forwarded-for"] },
   },
 
   plugins: [
+    // Optional two-factor sign-in (authenticator app codes + 10 one-time backup codes), set up in
+    // Settings > Account > Security. The TOTP secret is stored encrypted with BETTER_AUTH_SECRET,
+    // and 2FA attempts lock the account briefly after repeated wrong codes.
+    twoFactor({ issuer: "MemeTrack" }),
+
     // Accept `Authorization: Bearer <session-token>` as an alternative to the
-    // cookie. Needed for the LIVE PREVIEW: the app runs in an embedded iframe
-    // where cookies are partitioned, so after popup sign-in it authenticates with
-    // a bearer token instead (see `client.ts` / the `auth` skill). The hook only
-    // fires when an Authorization header is present, so the cookie path
-    // (deployed apps) is unaffected.
-    bearer(),
+    // cookie. Only for the old sandbox LIVE PREVIEW (partitioned iframe cookies).
+    // Off on the deployed site (BETTER_AUTH_URL set): there the session lives only
+    // in an HttpOnly cookie, and no response hands a session token to page script.
+    ...(explicitBaseURL ? [] : [bearer()]),
 
     // Bridges Better Auth's Set-Cookie into TanStack Start responses. MUST be
     // last so it runs after every other plugin's hooks.

@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LogoMark } from "@/components/logo";
+import { InviteBadgeChip } from "@/components/invite-badge";
+import { limeName } from "@/lib/referrals-core";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
 import { getPublicShare } from "@/lib/share";
 import type { CardTrade, TraderCard } from "@/lib/leaderboard-core";
@@ -104,7 +106,16 @@ function SharePage() {
             <header className="mt-8 flex items-start gap-4">
               {card?.avatar ? <img src={card.avatar} alt="" className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/10 sm:size-16" /> : null}
               <div className="min-w-0">
-                <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">{stats.name}</h1>
+                <h1
+                  className={cn(
+                    "font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]",
+                    limeName(card?.badge) && "text-hot",
+                    (card?.badge === "captain" || card?.badge === "legend") && "drop-shadow-[0_0_18px_rgba(200,241,105,0.45)]",
+                  )}
+                >
+                  {stats.name}
+                </h1>
+                {card?.badge ? <InviteBadgeChip id={card.badge} className="mt-2 text-xs" /> : null}
                 <p className="mt-1 text-sm text-white/60">
                   <span className={up ? "text-up" : "text-down"}>
                     {period === "all" ? `${signedPct(stats.returnPct)} (${signedUsd(stats.pnl)})` : `${signedUsd(stats.pnl)} (${signedPct(stats.returnPct)})`}
