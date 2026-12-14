@@ -19,7 +19,7 @@ export const Route = createFileRoute("/api/v1/")({
               rateLimit: { requestsPerMinute: PUBLIC_API_LIMIT.refillPerSec * 60, burst: PUBLIC_API_LIMIT.capacity },
               endpoints: [
                 { method: "GET", path: "/api/v1/trending", params: { limit: "1-48, default 20" } },
-                { method: "GET", path: "/api/v1/coins/{chain}/{address}", params: { chain: "solana | bsc | base | ethereum" } },
+                { method: "GET", path: "/api/v1/coins/{chain}/{address}", params: { chain: "solana | ethereum | base | bsc | arbitrum | avalanche" } },
                 { method: "GET", path: "/api/v1/leaderboard", params: { window: "all | 7d", limit: "1-50, default 10" } },
                 { method: "GET", path: "/api/v1/traders/{id}", params: { period: "all | 30d | 7d | 1d" } },
               ],
