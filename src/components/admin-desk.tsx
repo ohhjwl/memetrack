@@ -8,6 +8,7 @@ import { RevenueDesk } from "@/components/revenue-desk";
 import { createResetLink } from "@/lib/password-reset";
 import { expiresIn } from "@/lib/password-reset-core";
 import { LaunchReadiness } from "@/components/launch-readiness";
+import { SeasonAdminDesk } from "@/components/season-admin";
 
 function shrinkAvatar(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -144,7 +145,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
 export function AdminDesk({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<AccountRow[]>([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"accounts" | "revenue" | "launch">("accounts");
+  const [tab, setTab] = useState<"accounts" | "revenue" | "launch" | "seasons">("accounts");
   const load = useServerFn(listAccounts);
   const mod = useServerFn(moderateAccount);
 
@@ -167,7 +168,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
 
   const tabs = (
     <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
-      {(["accounts", "revenue", "launch"] as const).map((id) => (
+      {(["accounts", "revenue", "launch", "seasons"] as const).map((id) => (
         <button
           key={id}
           type="button"
@@ -176,7 +177,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           onClick={() => setTab(id)}
           className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
         >
-          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : "Launch"}
+          {id === "accounts" ? "Accounts" : id === "revenue" ? "Revenue" : id === "launch" ? "Launch" : "Seasons"}
         </button>
       ))}
     </div>
@@ -194,6 +195,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         {error ? <p className="text-sm text-down">{error}</p> : null}
         {!error && tab === "revenue" ? <RevenueDesk /> : null}
         {!error && tab === "launch" ? <LaunchReadiness /> : null}
+        {!error && tab === "seasons" ? <SeasonAdminDesk /> : null}
         {!error && tab === "accounts" ? (
           <>
             <div>
