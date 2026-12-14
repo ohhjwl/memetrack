@@ -168,7 +168,7 @@ export function Landing() {
           </a>
         </div>
         <SignedOut>
-          <Link to="/login" className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
+          <Link to="/login" search={{ mode: "login" }} className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
             Log in
           </Link>
           <Link to="/login" className="hidden h-9 items-center gap-1.5 rounded-full bg-[#c8f169] px-4 text-sm font-bold text-[#0b1203] hover:bg-[#d6f88a] sm:inline-flex">
@@ -183,6 +183,7 @@ export function Landing() {
         </SignedIn>
       </nav>
 
+      <main id="main">
       <header className="relative z-10 mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-5 pt-10 pb-16 sm:px-8 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:pt-20">
         <div className="min-w-0 text-center lg:text-left">
           <p className="rise inline-flex items-center gap-2 rounded-full border border-[var(--land-line)] bg-white/[0.04] px-3 py-1 text-xs font-semibold text-[var(--land-muted)]">
@@ -299,6 +300,7 @@ export function Landing() {
           </div>
         </div>
       </section>
+      </main>
 
       <footer className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-[var(--land-line)] px-5 py-8 text-xs text-[var(--land-faint)] sm:px-8">
         <Wordmark />

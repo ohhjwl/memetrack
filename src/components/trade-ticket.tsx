@@ -114,7 +114,7 @@ export function TradeTicket({
   }, [seedSol, token.id, token.chain]);
 
   const walletFill = fill === "wallet" && token.chain === "solana";
-  // Base / BNB wallet swaps (KyberSwap) have their own panel inside the ticket.
+  // EVM wallet swaps (KyberSwap: Ethereum, Base, BNB, Arbitrum, Avalanche) have their own panel inside the ticket.
   const evmSwaps = EVM_SWAPS_ON && isEvmChain(token.chain);
   const evmWallet = fill === "wallet" && evmSwaps;
   const walletLive = walletFill && Boolean(live?.connected);
