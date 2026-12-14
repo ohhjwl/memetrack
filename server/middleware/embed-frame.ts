@@ -16,7 +16,7 @@ export default async function embedFrame(event: EmbedEvent, next: () => unknown)
   const result = await next();
   if (event.url.pathname.startsWith("/embed/")) {
     event.res.headers.delete("x-frame-options");
-    event.res.headers.set("content-security-policy", "frame-ancestors *");
+    event.res.headers.set("content-security-policy", "frame-ancestors *; base-uri 'self'; object-src 'none'");
   }
   return result;
 }
