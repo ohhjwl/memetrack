@@ -1,5 +1,5 @@
 /**
- * Pure rules for wallet swaps on Base and BNB Chain through the KyberSwap aggregator.
+ * Pure rules for wallet swaps on the EVM chains through the KyberSwap aggregator.
  * No I/O, so it is tested with node --test. The browser side is src/lib/evm-swap.ts.
  *
  * Buys spend the chain's native coin (ETH on Base, BNB on BNB Chain); sells receive it. The
@@ -185,4 +185,14 @@ export function explainEvmError(error: unknown): SwapError {
   if (/reverted|execution reverted|status 0|failed on chain/.test(text)) return { title: "Failed on chain", detail: "The swap reverted. Nothing was swapped, but gas was used." };
   if (/network|fetch|timeout|timed out/.test(text)) return { title: "Network error", detail: "Couldn't reach the swap service. Check your connection." };
   return { title: "Swap failed", detail: raw?.shortMessage || raw?.message || "Something went wrong." };
+}
+
+/**
+ * Network fee as a share of the trade, in %, when it is big enough to mention (5%+). Mainnet gas
+ * can eat a small buy, so the ticket says so before the wallet asks. Null when it's small or unknown.
+ */
+export function gasWarningPct(gasUsd: number, tradeUsd: number): number | null {
+  if (!(gasUsd > 0) || !(tradeUsd > 0)) return null;
+  const pct = (gasUsd / tradeUsd) * 100;
+  return pct >= 5 ? pct : null;
 }
