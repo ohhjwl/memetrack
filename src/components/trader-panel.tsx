@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useModal } from "@/lib/a11y";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Link2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Link2, Search, Trophy } from "lucide-react";
+import { InviteBadgeChip } from "@/components/invite-badge";
+import { limeName } from "@/lib/referrals-core";
 import { followTrader, getTraderCard, getTraderTrades, type CardTrade, type CoinRecord, type TraderCard } from "@/lib/leaderboard";
 import { cumulative, groupByDay } from "@/lib/leaderboard-core";
 import { sharePath } from "@/lib/share-card-core";
+import { trophyLine } from "@/lib/season-core";
 import { cn, money, pnl, price as priceText } from "@/lib/utils";
 import { ShareResultsButton } from "@/components/share-card";
 
@@ -273,8 +276,9 @@ export function TraderPanel({
                       </span>
                     )}
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <h1 className="truncate font-display text-2xl font-bold tracking-tight">{name}</h1>
+                      <h1 className={cn("truncate font-display text-2xl font-bold tracking-tight", limeName(card.badge) && "text-hot")}>{name}</h1>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <InviteBadgeChip id={card.badge} />
                         {card.rank ? (
                           <span className="rounded-full bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
                             #{card.rank}
@@ -282,6 +286,15 @@ export function TraderPanel({
                           </span>
                         ) : null}
                         {card.me ? <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-semibold text-muted">You</span> : null}
+                        {card.trophies && card.trophies.podiums > 0 ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-[#d4af37]/15 px-2 py-0.5 text-xs font-semibold text-[#d4af37]"
+                            title={`${card.trophies.gold} gold, ${card.trophies.silver} silver, ${card.trophies.bronze} bronze across ${card.trophies.seasons} seasons`}
+                          >
+                            <Trophy className="size-3" aria-hidden />
+                            {trophyLine(card.trophies)}
+                          </span>
+                        ) : null}
                         {card.startedAt ? <span className="text-xs text-faint">Since {since(card.startedAt)}</span> : null}
                       </div>
                     </div>

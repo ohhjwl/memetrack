@@ -1,5 +1,6 @@
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
 import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
+import { checkSwapMessage } from "@/lib/security-core";
 import {
   AUTO_SLIPPAGE,
   clampSlippage,
@@ -302,6 +303,33 @@ function bytesOf(
   PublicKey: typeof import("@solana/web3.js").PublicKey,
 ): Uint8Array {
   return new PublicKey(address).toBytes();
+}
+
+/** Why a Jupiter swap transaction must not be signed, or null when it is a plain swap. */
+async function refuseSwapTx(tx: import("@solana/web3.js").VersionedTransaction, owner: string): Promise<string | null> {
+  try {
+    const { PublicKey } = await import("@solana/web3.js");
+    const [wsol] = await PublicKey.findProgramAddress(
+      [bytesOf(owner, PublicKey), bytesOf(TOKEN_PROGRAM, PublicKey), bytesOf(SOL, PublicKey)],
+      new PublicKey(ATA_PROGRAM),
+    );
+    const message = tx.message;
+    return checkSwapMessage(
+      {
+        staticKeys: message.staticAccountKeys.map((key) => key.toBase58()),
+        numRequiredSignatures: message.header.numRequiredSignatures,
+        instructions: message.compiledInstructions.map((ix) => ({
+          programIdIndex: ix.programIdIndex,
+          accounts: ix.accountKeyIndexes,
+          data: ix.data,
+        })),
+      },
+      owner,
+      wsol.toBase58(),
+    );
+  } catch {
+    return "it could not be read.";
+  }
 }
 
 /** The wrapped SOL token account owned by the fee wallet (its associated token account). */
@@ -634,6 +662,10 @@ async function quoteAndSend(
   const { VersionedTransaction } = await import("@solana/web3.js");
   const raw = Uint8Array.from(atob(swap.swapTransaction), (char) => char.charCodeAt(0));
   const tx = VersionedTransaction.deserialize(raw);
+  // Look before the wallet signs: a plain Jupiter swap, paid by you, SOL only into your own
+  // wrapped SOL account. Anything else (a tampered relay or API answer) is stopped here.
+  const refused = await refuseSwapTx(tx, pubkey);
+  if (refused) return fail("build", `MemeTrack stopped this transaction before signing: ${refused}`, slip);
   const outDecimals = await decimalsOf(outputMint);
   const view = quoteView(quote, outDecimals);
   stage("sign");
