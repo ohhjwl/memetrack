@@ -12,6 +12,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "account", label: "Security", terms: "two-step two factor 2fa authenticator totp backup codes password change reset login security sign out devices sessions" },
   { tab: "account", label: "Plan", terms: "billing subscription pricing upgrade pro" },
   { tab: "account", label: "Invite friends", terms: "referral invite link code reward badge inviters perks visits" },
+  { tab: "account", label: "Send feedback", terms: "feedback bug report problem idea suggestion support contact help" },
   { tab: "wallets", label: "Your wallets", terms: "connect phantom solflare backpack address paste remove rename switch" },
   { tab: "wallets", label: "Wallet tracker", terms: "follow copy wallets whales" },
   { tab: "trading", label: "Getting started", terms: "guide tutorial onboarding first trade help learn how to walkthrough tour" },

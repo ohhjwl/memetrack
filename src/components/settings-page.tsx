@@ -8,6 +8,7 @@ import { LeaderboardPrivacyCard } from "@/components/leaderboard";
 import { ReferralCard } from "@/components/referral-card";
 import { AccountDataCard } from "@/components/account-data-card";
 import { SecurityCard } from "@/components/security-card";
+import { FeedbackCard } from "@/components/feedback";
 import { InstallAppCard } from "@/components/install-app";
 import type { LegalDoc } from "@/components/legal";
 import { INSTAGRAM_URL } from "@/lib/instagram";
@@ -398,6 +399,7 @@ function AccountSection({ me, onMe }: SettingsProps) {
         }
       />
       <ReferralCard />
+      <FeedbackCard />
     </>
   );
 }
