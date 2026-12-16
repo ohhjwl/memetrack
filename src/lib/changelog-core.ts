@@ -16,6 +16,29 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-16-learn",
+    date: "2026-12-16",
+    title: "The Learn course is open",
+    points: [
+      "Learn sits in the header: eight short modules on sizing, exits and reading a launch, each with a quiz and a paper drill.",
+      "Your first 30 minutes are free. Plans keep it open, with flashcards, retakes and a review log on the bigger plans.",
+    ],
+    path: "/app?tab=learn",
+  },
+  {
+    id: "2026-12-14-orders",
+    date: "2026-12-14",
+    title: "Wallet stop losses, sharper charts and weekly seasons",
+    points: [
+      "Stop loss, trailing stop, take profit and limit buys on your real wallet, watched around the clock; you approve each one when it hits.",
+      "Charts add seconds candles, indicators (MA, EMA, Bollinger, VWAP, RSI, MACD) and your trades at their fill price.",
+      "Coin pages show the top holders and what the dev wallet is doing, and starred coins get their own price and volume alerts.",
+      "Weekly contests are now numbered seasons with public standings and a hall of fame.",
+      "Also new: Ethereum, Arbitrum and Avalanche coins, a Help page and a Telegram bot that answers /price, /trending and paper trades.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-09-tax",
     date: "2026-12-09",
     title: "Tax report and trade export",

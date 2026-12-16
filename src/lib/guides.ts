@@ -1,8 +1,8 @@
 /**
  * Short tutorials shown in the Guides sheet (header "?" button, `?` key, Settings
  * > Trading > Getting started). Each is a few plain steps and one "Try it" button
- * that opens the part of the desk it talks about. Free for everyone; the paid
- * Learn modules are separate.
+ * that opens the part of the desk it talks about. Free for everyone; the Learn
+ * course (header "Learn", first 30 minutes free, then a plan) is separate.
  */
 
 export type GuideAction =
@@ -15,6 +15,7 @@ export type GuideAction =
   | "copy"
   | "wallets"
   | "chain"
+  | "learn"
   | "settings-trading"
   | "settings-wallets"
   | "settings-alerts";
@@ -187,6 +188,21 @@ export const GUIDES: Guide[] = [
     ],
     action: { label: "Open Wallet tracker", kind: "wallets" },
   },
+  {
+    id: "learn-course",
+    title: "The Learn course",
+    blurb: "Eight short modules on sizing, exits and reading a launch, with quizzes.",
+    minutes: 1,
+    level: "next",
+    steps: [
+      "Learn is a course in eight modules: read, take the three-question quiz, then drill it on paper.",
+      "Your first 30 minutes are free. Plans on the Plans page keep it open.",
+      "Starter opens modules 1 to 3, Desk all eight with flashcards and drills, Unlimited adds retakes and the review log.",
+      "Progress and quiz scores are saved on your account.",
+    ],
+    tip: "Paper drills switch the ticket to Paper, so a drill never spends real money.",
+    action: { label: "Open Learn", kind: "learn" },
+  },
 ];
 
 export const GUIDE_ACTIONS: GuideAction[] = [
@@ -199,6 +215,7 @@ export const GUIDE_ACTIONS: GuideAction[] = [
   "copy",
   "wallets",
   "chain",
+  "learn",
   "settings-trading",
   "settings-wallets",
   "settings-alerts",

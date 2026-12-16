@@ -3,7 +3,7 @@ import { lazy, Suspense, type ComponentProps } from "react";
 /**
  * Views and overlays the desk doesn't need on first paint, loaded on demand so the first load
  * ships less JavaScript: Settings, Portfolio (charts, tax report, analytics), Wallet tracker,
- * Admin, the trader profile and the coin chart (lightweight-charts + ticket). `preloadViews()`
+ * Admin, the Learn course, the trader profile and the coin chart (lightweight-charts + ticket). `preloadViews()`
  * fetches the likely ones (coin chart, trader card) once the browser is idle, so opening a coin
  * still feels instant.
  */
@@ -13,6 +13,7 @@ type PaperProps = ComponentProps<typeof import("@/components/paper-desk").PaperD
 type WalletProps = ComponentProps<typeof import("@/components/wallet-desk").WalletDesk>;
 type AdminProps = ComponentProps<typeof import("@/components/admin-desk").AdminDesk>;
 type TraderProps = ComponentProps<typeof import("@/components/trader-panel").TraderPanel>;
+type LearnProps = ComponentProps<typeof import("@/components/learn-desk").LearnDesk>;
 type ChartProps = ComponentProps<typeof import("@/components/coin-chart").CoinChart>;
 
 const loadChart = () => import("@/components/coin-chart");
@@ -22,6 +23,7 @@ const LazySettings = lazy(() => import("@/components/settings-page").then((m) =>
 const LazyPaper = lazy(() => import("@/components/paper-desk").then((m) => ({ default: m.PaperDesk })));
 const LazyWallet = lazy(() => import("@/components/wallet-desk").then((m) => ({ default: m.WalletDesk })));
 const LazyAdmin = lazy(() => import("@/components/admin-desk").then((m) => ({ default: m.AdminDesk })));
+const LazyLearn = lazy(() => import("@/components/learn-desk").then((m) => ({ default: m.LearnDesk })));
 const LazyTrader = lazy(() => loadTrader().then((m) => ({ default: m.TraderPanel })));
 const LazyChart = lazy(() => loadChart().then((m) => ({ default: m.CoinChart })));
 
@@ -73,6 +75,14 @@ export function AdminDesk(props: AdminProps) {
   return (
     <Suspense fallback={<ViewLoading />}>
       <LazyAdmin {...props} />
+    </Suspense>
+  );
+}
+
+export function LearnDesk(props: LearnProps) {
+  return (
+    <Suspense fallback={<ViewLoading />}>
+      <LazyLearn {...props} />
     </Suspense>
   );
 }
