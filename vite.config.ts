@@ -135,6 +135,9 @@ export default defineConfig(({ command, isPreview }) => ({
               "/embed/**": {
                 headers: {
                   "Content-Security-Policy": "frame-ancestors *; base-uri 'self'; object-src 'none'",
+                  // Same report-only policy but framing allowed, in case the platform merges this
+                  // rule with the site-wide one (the embed-frame middleware also drops it).
+                  "Content-Security-Policy-Report-Only": CSP_REPORT_ONLY.replace("frame-ancestors 'none'", "frame-ancestors *"),
                   "Strict-Transport-Security": "max-age=63072000",
                   "X-Content-Type-Options": "nosniff",
                   "Referrer-Policy": "strict-origin-when-cross-origin",
