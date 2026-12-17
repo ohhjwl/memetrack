@@ -5,6 +5,7 @@ import {
   CONTEST_MIN_SELLS,
   CONTEST_START_CASH,
   awardPlaces,
+  contestBuyRoom,
   contestSpend,
   placeLabel,
   rankContest,
@@ -20,7 +21,13 @@ import {
   type Scored,
   type SeasonPrize,
 } from "@/lib/contest-core";
-import { hallOfFame, scheduleFor, seasonNumber, trophiesOf, type PrizeRow } from "@/lib/season-core";
+import {
+  hallOfFame,
+  scheduleFor,
+  seasonNumber,
+  trophiesOf,
+  type PrizeRow,
+} from "@/lib/season-core";
 
 /**
  * Weekly contests, server side. Every fill the leaderboard ledger accepts is
@@ -50,7 +57,12 @@ export async function loadPrizeRows(sql: Sql): Promise<PrizeRow[]> {
     const raw = await sql<{ from_week: string; place: number; plan_days: number; reward: string }>`
       select from_week, place, plan_days, reward from season_prizes order by from_week, place
     `;
-    rows = raw.map((row) => ({ fromWeek: row.from_week, place: num(row.place), planDays: num(row.plan_days), reward: row.reward ?? "" }));
+    rows = raw.map((row) => ({
+      fromWeek: row.from_week,
+      place: num(row.place),
+      planDays: num(row.plan_days),
+      reward: row.reward ?? "",
+    }));
   } catch (err) {
     // Table missing before migration 0035 runs: fall back to the standing prizes.
     console.error("[seasons] prize schedule unavailable", err);
@@ -83,7 +95,7 @@ export function forgetContestBoards() {
 }
 
 export type ContestFill =
-  | { side: "buy"; tokenId: string; price: number; usd: number }
+  | { side: "buy"; tokenId: string; price: number; usd: number; liquidity?: number }
   | { side: "sell"; tokenId: string; price: number; fraction: number };
 
 /**
@@ -91,7 +103,12 @@ export type ContestFill =
  * capped at the contest cash left. Sells of positions bought before the week
  * started are ignored, so old winners can't be cashed in for the contest.
  */
-export async function recordContestFill(sql: Sql, userId: string, fill: ContestFill, now = Date.now()) {
+export async function recordContestFill(
+  sql: Sql,
+  userId: string,
+  fill: ContestFill,
+  now = Date.now(),
+) {
   if (!(fill.price > 0)) return;
   const week = weekOf(now);
   await sql`
@@ -99,8 +116,16 @@ export async function recordContestFill(sql: Sql, userId: string, fill: ContestF
     on conflict (week, user_id) do nothing
   `;
   if (fill.side === "buy") {
-    const rows = await sql<{ cash: number }>`select cash from contest_accounts where week = ${week} and user_id = ${userId}`;
-    const spend = contestSpend(fill.usd, num(rows[0]?.cash));
+    const [rows, held] = await Promise.all([
+      sql<{
+        cash: number;
+      }>`select cash from contest_accounts where week = ${week} and user_id = ${userId}`,
+      sql<{
+        cost: number;
+      }>`select cost from contest_positions where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId}`,
+    ]);
+    const room = contestBuyRoom(num(fill.liquidity), num(held[0]?.cost));
+    const spend = contestSpend(fill.usd, num(rows[0]?.cash), room);
     if (!spend) return;
     const debited = await sql<{ cash: number }>`
       update contest_accounts set cash = cash - ${spend}, trades = trades + 1, updated_at = now()
@@ -178,7 +203,12 @@ async function loadEntries(sql: Sql, week: string): Promise<ContestEntry[]> {
     where c.week = ${week} and c.trades > 0
   `;
   if (!rows.length) return [];
-  const positions = await sql<{ user_id: string; token_id: string; qty: number; last_price: number }>`
+  const positions = await sql<{
+    user_id: string;
+    token_id: string;
+    qty: number;
+    last_price: number;
+  }>`
     select user_id, token_id, qty, last_price from contest_positions where week = ${week} and qty > 0
   `;
   const byUser = new Map<string, ContestEntry["positions"]>();
@@ -209,7 +239,11 @@ async function marksFor(entries: ContestEntry[]) {
   return livePrices(ids);
 }
 
-export async function scoredWeek(sql: Sql, week: string, fresh = false): Promise<{ scored: Scored[]; at: number }> {
+export async function scoredWeek(
+  sql: Sql,
+  week: string,
+  fresh = false,
+): Promise<{ scored: Scored[]; at: number }> {
   const now = Date.now();
   let entry = fresh ? undefined : cache.boards.get(week);
   if (!entry || now - entry.at > BOARD_TTL_MS) {
@@ -219,7 +253,10 @@ export async function scoredWeek(sql: Sql, week: string, fresh = false): Promise
     if (cache.boards.size > 4) cache.boards.delete(cache.boards.keys().next().value as string);
   }
   const marks = entry.marks;
-  return { scored: scoreContest(entry.entries, (tokenId) => marks.get(tokenId) ?? 0), at: entry.at };
+  return {
+    scored: scoreContest(entry.entries, (tokenId) => marks.get(tokenId) ?? 0),
+    at: entry.at,
+  };
 }
 
 export type SettleReport = { settled: string[]; prizes: number };
@@ -311,7 +348,11 @@ async function payPrizes(sql: Sql, week: string) {
   return paid;
 }
 
-export async function loadHistory(sql: Sql, viewerId: string | null, limit = HISTORY_WEEKS): Promise<ContestWeek[]> {
+export async function loadHistory(
+  sql: Sql,
+  viewerId: string | null,
+  limit = HISTORY_WEEKS,
+): Promise<ContestWeek[]> {
   const weeks = await sql<{ week: string; entrants: number }>`
     select week, entrants from contest_weeks order by week desc limit ${limit}
   `;
@@ -447,11 +488,17 @@ export async function loadTrophies(sql: Sql, userId: string) {
   const rows = await sql<{ week: string; rank: number; place: number }>`
     select week, rank, place from contest_results where user_id = ${userId}
   `;
-  return trophiesOf(rows.map((row) => ({ week: row.week, rank: num(row.rank), place: num(row.place) })));
+  return trophiesOf(
+    rows.map((row) => ({ week: row.week, rank: num(row.rank), place: num(row.place) })),
+  );
 }
 
 /** Hall of fame across every finished season. Hidden or banned traders are left out. */
-export async function loadHallOfFame(sql: Sql, viewerId: string | null, limit = 10): Promise<FameRow[]> {
+export async function loadHallOfFame(
+  sql: Sql,
+  viewerId: string | null,
+  limit = 10,
+): Promise<FameRow[]> {
   const rows = await sql<{
     week: string;
     user_id: string;

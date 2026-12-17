@@ -6,6 +6,7 @@ import { getContest, type Contest } from "@/lib/contest";
 import {
   CONTEST_MIN_ACCOUNT_DAYS,
   CONTEST_START_CASH,
+  CONTEST_MAX_LIQUIDITY_SHARE,
   blockMessage,
   placeLabel,
   timeLeft,
@@ -404,6 +405,10 @@ export function ContestDesk({
                   {CONTEST_START_CASH.toLocaleString()} contest book for that week, at the price our server checks, not the one your browser shows.
                 </li>
                 <li>Only trades made this week count. Selling a coin you bought before Monday doesn't change your contest score.</li>
+                <li>
+                  One coin can take at most {Math.round(CONTEST_MAX_LIQUIDITY_SHARE * 100)}% of its pool's liquidity in your contest book, so a $2,000 pool
+                  allows a $100 position. Bigger buys still fill on paper; only that much counts for the contest.
+                </li>
                 <li>Your score is contest cash plus open positions at market price, minus $10,000. Holding a loser doesn't hide it.</li>
                 <li>
                   To win a prize: close at least {contest.minSells} paper trades in the week, finish up, be visible on the leaderboard, and have an

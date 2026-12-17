@@ -150,8 +150,8 @@ export const auth = betterAuth({
     },
   },
 
-  // Per account, from any IP: SIGN_IN_MAX_PER_EMAIL attempts every 15 minutes (credential stuffing
-  // spread over many addresses still hits this).
+  // Wrong-password limits: per email + network, and a looser per-email cap from anywhere that the
+  // owner's own networks skip (rules in signInBlock, security-core.ts).
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       // Passwords on the lists attackers try first are refused when one is set or changed.
@@ -166,16 +166,25 @@ export const auth = betterAuth({
         if (problem) throw new APIError("BAD_REQUEST", { message: problem, code: "PASSWORD_TOO_WEAK" });
       }
       if (ctx.path !== "/sign-in/email") return;
-      const { signInKey, SIGN_IN_MAX_PER_EMAIL, SIGN_IN_WINDOW_SEC } = await import("../security-core");
-      const key = signInKey((ctx.body as { email?: unknown } | undefined)?.email);
-      if (!key) return;
+      const sec = await import("../security-core");
+      const email = (ctx.body as { email?: unknown } | undefined)?.email;
+      const accountKey = sec.signInKey(email);
+      if (!accountKey) return;
+      const { addressFrom } = await import("../security-events-core");
+      const ip = addressFrom(ctx.request?.headers ?? ctx.headers);
+      const pairKey = sec.signInPairKey(email, ip);
       const { countAttempt } = await import("./attempts.server");
-      const count = await countAttempt(key, SIGN_IN_WINDOW_SEC);
-      if (count > SIGN_IN_MAX_PER_EMAIL) {
-        throw new APIError("TOO_MANY_REQUESTS", {
-          message: "Too many sign-in attempts for this account. Wait 15 minutes and try again.",
-        });
-      }
+      const [pairCount, accountCount] = await Promise.all([
+        pairKey ? countAttempt(pairKey, sec.SIGN_IN_WINDOW_SEC) : Promise.resolve(0),
+        countAttempt(accountKey, sec.SIGN_IN_WINDOW_SEC),
+      ]);
+      // Only look up the owner's networks when the account cap is actually in play.
+      const trustedNetwork =
+        accountCount > sec.SIGN_IN_MAX_PER_EMAIL && pairCount <= sec.SIGN_IN_MAX_PER_PAIR
+          ? await (await import("./security-events.server")).signedInFromNetwork(email, ip)
+          : false;
+      const problem = sec.signInBlock({ pairCount, accountCount, trustedNetwork });
+      if (problem) throw new APIError("TOO_MANY_REQUESTS", { message: problem });
     }),
     // The account security log, and a good sign-in clears the per-email attempt counter so a
     // person who signs in from many devices is never locked out by their own successful logins.
@@ -191,10 +200,14 @@ export const auth = betterAuth({
       if (!userId) return;
       const { recordSecurityEvent } = await import("./security-events.server");
       await recordSecurityEvent(userId, kind, headers);
-      if (kind === "sign_in" && ctx.path === "/sign-in/email") {
-        const { signInKey } = await import("../security-core");
-        const key = signInKey(body.email);
-        if (key) await (await import("./attempts.server")).clearAttempts(key);
+      if (kind === "sign_in") {
+        // Two-step sign-in finishes on /two-factor/verify-*, which has no email in the body.
+        const email = typeof body.email === "string" ? body.email : ctx.context.newSession?.user.email;
+        const { signInKey, signInPairKey } = await import("../security-core");
+        const { addressFrom } = await import("../security-events-core");
+        const { clearAttempts } = await import("./attempts.server");
+        const keys = [signInKey(email), signInPairKey(email, addressFrom(headers))];
+        await Promise.all(keys.filter((key): key is string => !!key).map((key) => clearAttempts(key)));
       }
     }),
   },

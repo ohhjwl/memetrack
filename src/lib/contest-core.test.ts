@@ -5,6 +5,7 @@ import {
   awardPrizes,
   blockMessage,
   contestSpend,
+  contestBuyRoom,
   isWeekKey,
   previousWeek,
   rankContest,
@@ -122,4 +123,14 @@ test("countdown text", () => {
   assert.equal(timeLeft(90 * 60_000), "1h 30m left");
   assert.equal(timeLeft(10_000), "1m left");
   assert.equal(timeLeft(-1), "ending now");
+});
+
+test("contest buys are capped at 5% of pool liquidity per coin", () => {
+  assert.equal(contestBuyRoom(2_000, 0), 100);
+  assert.equal(contestBuyRoom(2_000, 80), 20);
+  assert.equal(contestBuyRoom(2_000, 500), 0);
+  assert.equal(contestBuyRoom(0, 0), Number.POSITIVE_INFINITY);
+  assert.equal(contestSpend(10_000, 10_000, contestBuyRoom(2_000, 0)), 100);
+  assert.equal(contestSpend(10_000, 10_000, contestBuyRoom(2_000, 98)), 0);
+  assert.equal(contestSpend(300, 10_000, contestBuyRoom(1_000_000, 0)), 300);
 });

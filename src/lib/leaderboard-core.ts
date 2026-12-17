@@ -263,6 +263,11 @@ export type PairLike = {
 
 /** Best USD price per `chain:address`, taken from the deepest pool, like the desk does. */
 export function pricesFromPairs(pairs: PairLike[]): Map<string, number> {
+  return new Map([...quotesFromPairs(pairs).entries()].map(([key, value]) => [key, value.price]));
+}
+
+/** Price and liquidity of each token's deepest pool. */
+export function quotesFromPairs(pairs: PairLike[]): Map<string, { liq: number; price: number }> {
   const best = new Map<string, { liq: number; price: number }>();
   for (const pair of pairs) {
     const address = pair.baseToken?.address;
@@ -273,7 +278,7 @@ export function pricesFromPairs(pairs: PairLike[]): Map<string, number> {
     const prev = best.get(key);
     if (!prev || liq > prev.liq) best.set(key, { liq, price });
   }
-  return new Map([...best.entries()].map(([key, value]) => [key, value.price]));
+  return best;
 }
 
 export type StandingInput = {

@@ -4,7 +4,7 @@ import {
   MAX_FILL_AGE_MS,
   dailyBuckets,
   equityOf,
-  pricesFromPairs,
+  quotesFromPairs,
   profileStats,
   publicName,
   rankBoard,
@@ -43,7 +43,7 @@ const BOARD_TTL_MS = 60_000;
 const CHAINS = new Set<string>(KNOWN_CHAINS);
 
 type Cache = {
-  prices: Map<string, { price: number; at: number }>;
+  prices: Map<string, { price: number; at: number; liq?: number }>;
   boards: Map<BoardWindow, { at: number; people: StandingInput[]; marks: Map<string, number> }>;
 };
 const globalRef = globalThis as typeof globalThis & { __paperLedgerCache__?: Cache };
@@ -92,11 +92,11 @@ export async function livePrices(tokenIds: string[], maxAgeMs = MARK_TTL_MS): Pr
             });
             if (!res.ok) return;
             const pairs = (await res.json()) as PairLike[];
-            const prices = pricesFromPairs(Array.isArray(pairs) ? pairs : []);
+            const quotes = quotesFromPairs(Array.isArray(pairs) ? pairs : []);
             for (const address of slice) {
               const id = `${chain}:${address}`;
-              const price = prices.get(id) ?? 0;
-              cache.prices.set(id, { price, at: now });
+              const price = quotes.get(id)?.price ?? 0;
+              cache.prices.set(id, { price, at: now, liq: quotes.get(id)?.liq ?? 0 });
               if (price > 0) out.set(id, price);
             }
           } catch {
@@ -109,6 +109,11 @@ export async function livePrices(tokenIds: string[], maxAgeMs = MARK_TTL_MS): Pr
   await Promise.all(calls);
   if (cache.prices.size > 5000) cache.prices.clear();
   return out;
+}
+
+/** Pool liquidity (USD) seen with the last price read for this coin. 0 when unknown. */
+export function knownLiquidity(tokenId: string): number {
+  return num(cache.prices.get(tokenId)?.liq);
 }
 
 export function forgetBoards() {
@@ -220,7 +225,7 @@ export async function applyPricedFill(sql: Sql, userId: string, fill: SyncFill, 
             cost = paper_positions.cost + excluded.cost,
             last_price = excluded.last_price
     `;
-    await mirrorToContest(sql, userId, { side: "buy", tokenId: fill.tokenId, price, usd: spend });
+    await mirrorToContest(sql, userId, { side: "buy", tokenId: fill.tokenId, price, usd: spend, liquidity: knownLiquidity(fill.tokenId) });
     cache.boards.clear();
     return { ok: true, duplicate: false, qty, usd: spend, pnl: 0 };
   }

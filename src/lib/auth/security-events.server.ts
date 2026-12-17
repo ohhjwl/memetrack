@@ -30,6 +30,31 @@ export async function userIdForEmail(email: unknown): Promise<string | null> {
   }
 }
 
+/**
+ * True when the account for `email` signed in from this network (IPv6 /64) in the last
+ * TRUSTED_NETWORK_DAYS: such a device skips the per-account sign-in cap, so strangers guessing
+ * from many networks can't lock the owner out at home.
+ */
+export async function signedInFromNetwork(email: unknown, ip: string): Promise<boolean> {
+  const { networkOf, TRUSTED_NETWORK_DAYS } = await import("../security-core");
+  const network = networkOf(ip);
+  if (!network) return false;
+  const userId = await userIdForEmail(email);
+  if (!userId) return false;
+  try {
+    const sql = await getSql();
+    const rows = await sql<{ ip: string }>`
+      select distinct ip from security_events
+      where user_id = ${userId} and kind = 'sign_in' and ip <> ''
+        and created_at > now() - (${TRUSTED_NETWORK_DAYS}::int * interval '1 day')
+      limit 100
+    `;
+    return rows.some((row) => networkOf(row.ip) === network);
+  } catch {
+    return false;
+  }
+}
+
 export async function listSecurityEvents(userId: string, limit = 30): Promise<SecurityEvent[]> {
   const sql = await getSql();
   const rows = await sql<{ id: string | number; kind: string; ip: string; user_agent: string; created_at: Date | string }>`
