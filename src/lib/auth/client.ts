@@ -1,4 +1,4 @@
-import { genericOAuthClient, twoFactorClient } from "better-auth/client/plugins";
+import { twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { GROK_PROVIDERS } from "./providers";
@@ -20,7 +20,7 @@ import { GROK_PROVIDERS } from "./providers";
 export const authClient = createAuthClient({
   // twoFactorClient: sign-in answers { twoFactorRedirect: true } for accounts with 2FA on, and
   // the login page asks for the code (see routes/login.tsx).
-  plugins: [genericOAuthClient(), twoFactorClient()],
+  plugins: [twoFactorClient()],
   fetchOptions: {
     onRequest(ctx) {
       const token = getBearerToken();
@@ -145,13 +145,11 @@ export async function signIn(
     return;
   }
 
-  const { data, error } = await authClient.signIn.oauth2({
-    providerId,
-    callbackURL,
-    errorCallbackURL,
-  });
-  if (error) throw new Error(error.message ?? "Sign-in failed");
-  if (data?.url) window.location.href = data.url;
+  // MemeTrack signs in with email and password only (the login page). Better Auth 1.7 moved the
+  // generic OAuth client out of the browser bundle, and no OAuth provider is configured server side.
+  void callbackURL;
+  void errorCallbackURL;
+  throw new Error(`Sign-in with ${providerId} is not available. Use email and password.`);
 }
 
 /**

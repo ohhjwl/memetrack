@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-17-command-palette",
+    date: "2026-12-17",
+    title: "Command palette and live price flashes",
+    points: [
+      "Press Ctrl K (Cmd K on a Mac) anywhere to jump to a coin, a view or an action. Coins you opened recently come first.",
+      "Market cap on coin rows now flashes green or red for a moment when it ticks (Reduce motion turns it off).",
+      "The coin list shows placeholder rows while it loads instead of a blank line, and the Guides sheet lists the keyboard shortcuts.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-17-account-security",
     date: "2026-12-17",
     title: "Safer sign-in and a look at your account activity",

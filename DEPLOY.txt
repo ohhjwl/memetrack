@@ -106,25 +106,16 @@ Optional extras:
 VITE_ keys are baked in at build time, so change them only with a redeploy.
 
 ------------------------------------------------------------------------------
-2. UPLOAD
+2. DEPLOY
 ------------------------------------------------------------------------------
-Your Vercel project is not linked to GitHub yet, so pushing to GitHub does not
-deploy. Use one of these:
+The Vercel project is linked to the GitHub repo (ohhjwl/memetrack):
 
-  A. From a terminal (keeps your env vars and the memetrack.lol domain):
-       1. Unzip memetrack-release-v3.zip. You get a folder named memetrack.
-       2. cd memetrack
-       3. npx vercel --prod
-          and pick the existing memetrack project when asked.
+  - Every push to main deploys to production.
+  - Every pull request gets its own preview link.
 
-  B. Or link GitHub once, then every push deploys by itself:
-       Vercel → memetrack project → Settings → Git → Connect Git Repository
-       → ohhjwl/memetrack, production branch main. Then press Redeploy (or
-       push any commit). This is the easiest from now on.
-
-  Do not drop the .zip on Vercel. It rejects zips. Dragging the folder onto
-  vercel.com/new makes a NEW project: you then re-add every env var and move
-  the memetrack.lol domain to it under Settings → Domains.
+To deploy from your own fork, import the repo at vercel.com/new, set the
+environment variables from section 1, and press Deploy. A "....vercel.app"
+preview link cannot sign in, because BETTER_AUTH_URL points at the real domain.
 
 The build adds the new database tables on its own. New in v3:
   0010 orders, 0011 saved wallets, 0012 wallet follows, 0013 watchlists,

@@ -1,53 +1,102 @@
 # MemeTrack
 
-Live memecoin terminal. Trending coins, a full candle chart, paper trading, a wallet tracker, and a buy ticket that books a paper trade or opens Axiom, Pump, or Fomo.
+A non-custodial memecoin desk for Solana, with Base, BNB Chain, Ethereum, Arbitrum and Avalanche coins alongside. Track what is moving, check a coin's safety before you touch it, practise on a free $10,000 paper book, and swap for real with your own wallet when you are ready. MemeTrack never holds keys or funds: your wallet signs every transaction.
 
-## Deploy
+Live at **https://www.memetrack.lol**
 
-The site runs on Vercel at https://www.memetrack.lol and deploys from this GitHub repo:
+![The MemeTrack desk: trending coins, narratives, watchlist, live tape and callouts](docs/images/desk.png)
 
-- Every push to `main` deploys to production.
-- Every pull request gets its own preview link from Vercel.
+_Screenshots use made-up demo coins, not live market data._
 
-Environment variables live in Vercel (Settings → Environment Variables), never in this repo. `.env.example` lists every name; `DEPLOY.txt` explains each one, the Stripe webhook, and the alerts scheduler.
+## What it does
 
-Use https://www.memetrack.lol to sign in. A `….vercel.app` preview link cannot log in, because `BETTER_AUTH_URL` points at the real domain.
+- **Live desk.** Trending, new, graduated and bonding coins, narratives (themed coin groups with a heat score), a live trade tape and a callouts feed of the biggest movers. Panels resize, hide and reorder.
+- **Command palette.** Press `Ctrl K` (or `Cmd K`) to jump to a coin, a view or an action without touching the mouse. Recently opened coins come first.
+- **Charts.** Candles from 1 second to 1 month, market cap or price on the right axis, indicators (MA, EMA, Bollinger, VWAP, RSI, MACD), drawing tools, and your own fills drawn on the chart with entry lines and live P&L.
+- **Safety score.** Every coin gets a 0 to 100 score from the rug check, holder spread, dev wallet and launch analysis (bundles, snipers, the deployer's past coins), plus a live rug watch that follows the dev and early wallets.
+- **Paper trading.** A free $10,000 book with market, limit, stop and take-profit orders filled on the server, a P&L calendar, trading analytics and tax-style CSV exports.
+- **Real swaps.** Solana swaps through Jupiter and EVM swaps through KyberSwap, with slippage and priority-fee controls, a live quote and price-impact guard. Every swap is checked before your wallet is asked to sign it.
+- **Wallets.** Save up to eight wallets (public addresses only), see them combined in one portfolio, and follow any wallet for buy alerts.
+- **Copy trading and sniping.** Rules that copy a wallet or a leaderboard trader, and a launch sniper. Paper versions fill on the server; wallet versions ask you to approve each trade.
+- **Leaderboard and contests.** A paper-trading board, weekly contests (numbered seasons) and public share cards.
+- **Alerts.** Web push and Telegram alerts for price targets, starred coins, new launches, rug warnings and followed wallets.
+- **Public API, widgets and a Chrome extension.** `/api/v1` and embeddable widgets (see `/developers`), and a safety panel for pump.fun, DexScreener, Birdeye and more (`extension/`).
+- **Installable app, accessible by default.** Works as a PWA on phones, with text size, high contrast and reduce-motion settings.
 
-## Adding a feature
+| Coin page | Phone |
+| --- | --- |
+| ![A coin page with chart and buy ticket](docs/images/coin.png) | ![The desk on a phone](docs/images/phone.png) |
 
-1. Make a branch from `main`.
-2. Commit the change (or apply a patch file with `git apply feature.patch`).
-3. Open a pull request. Vercel posts a preview link on it.
-4. Merge when it looks right. Production redeploys on its own.
+![The command palette searching for a coin](docs/images/command-palette.png)
 
-## Run it
+## Tech stack
+
+- [TanStack Start](https://tanstack.com/start) (React 19, Vite) and Tailwind CSS v4
+- [Better Auth](https://www.better-auth.com) (email and password, optional authenticator-app 2FA)
+- Postgres on [Neon](https://neon.tech) (an embedded PGLite database is used for local development)
+- [Jupiter](https://jup.ag) and [KyberSwap](https://kyberswap.com) for swaps, DexScreener and GeckoTerminal for market data, [lightweight-charts](https://github.com/tradingview/lightweight-charts) for candles
+- Deployed on Vercel
+
+## Run it locally
+
+You need Node.js 22 or newer.
 
 ```bash
+git clone https://github.com/ohhjwl/memetrack.git
+cd memetrack
 npm install
-cp .env.example .env   # then fill in DATABASE_URL etc.
+cp .env.example .env
+```
+
+Fill in at least `BETTER_AUTH_SECRET` (32 or more random characters) and leave `DATABASE_URL` empty to use the built-in local database. Then:
+
+```bash
 npm run dev
 ```
 
-Then open http://localhost:8080
+Open http://localhost:8080. The first account you create is the admin.
 
-## What’s in the box
+Everything else in `.env.example` is optional and turns a feature on: the swap fee wallet, Stripe, push and Telegram alerts, a paid Solana RPC and so on. `DEPLOY.txt` explains each variable. Nothing secret is stored in this repo; production values live in Vercel.
 
-- Click a coin for the full candle chart. Intervals run from 1m to 1W. The left rail has trend lines, rays, rectangles, arrows, free draw, fib, text, and emoji.
-- The buy ticket matches a standard amount panel: Buy / Sell, a dollar field, $10 / $100 / $500 / $1000, and a blue confirm button. It fills the paper book. No card is charged.
-- Settings gear on the ticket: quick fills, percent sells, stops, alert, venue, wallet swap.
-- Paper trading, the rug check, and the live tape are free. Paper starts on.
-- Learn is eight modules with quizzes, flashcards, and paper drills. It is free for 30 minutes of use, then it stops.
-- Plans: Starter $5/mo (first 3 modules and quizzes), Desk $10/mo (full course, cards, drills), Unlimited $20/mo (adds the review log). 3 months is 10% off, 6 months is 15% off, a year is 20% off. Card checkout is not connected. An admin can set the plan.
-- The first account is the admin. Admin lists every account, and can ban a member, clear a bio, or grant free Learn.
-- Sign-in shows a follow popup for Instagram. It is optional.
-- Pulse columns split new, almost-bonded, and graduated coins. Bonding percent on pump coins is an estimate.
-- Live tape of recent buys and sells, plus new launches. The bell opens the notification list; a popup can be tapped to open the coin.
-- Wallet tracker for a Solana address, with copy filters. A wallet buy can raise an alert.
-- Theme presets: Dark, Light, Purple, Blue, Amber, Mint.
-- A Solana wallet in the browser can sign a Jupiter swap. If none is injected, use Open Axiom / Pump / Fomo. No keys are stored.
-- Real swaps carry a 0.5% platform fee, taken in SOL through Jupiter. Jupiter pays it into the fee wallet's wrapped SOL token account, not the wallet itself, so that account has to exist. The admin desk shows whether the fee is collecting and has an "Open fee account" button that creates it (one-time, about 0.002 SOL). Until it exists, swaps go through with no fee and the ticket says "no platform fee". Once it exists, a swap Jupiter will not build with the fee is stopped with Jupiter's reason; it is never retried without the fee. Paper trades and venue links are free.
+## Scripts
 
-Paper trades, watchlist, theme, venue, and alerts stay on the device. Your saved wallets (public addresses and names only) are kept on your account. Nothing in paper is a real order.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server on port 8080 |
+| `npm run build` | Production build, then runs database migrations |
+| `npm test` | Unit tests (Node's built-in test runner) |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
+| `npm run ci` | Everything CI runs: migrations check, typecheck, tests, lint |
 
-Market data comes from DexScreener. Chart candles come from the pool feed when it answers; otherwise the chart draws an estimated path from the live price.
-Safety is a note only. Risky and Bad coins can still be paper-bought.
+## Project layout
+
+```
+src/routes/       pages and API routes (TanStack Start file routes)
+src/components/   the desk, charts, tickets and every view
+src/lib/          logic; pure rules live in *-core.ts files with a *.test.ts beside them
+migrations/       numbered SQL migrations, applied once each at build time
+extension/        the Chrome safety extension (plain JS, no build)
+scripts/          build, migration and tooling scripts
+docs/             screenshots and notes
+```
+
+Rules that matter (ranking, risk checks, order logic, fee handling) are kept as small pure functions with tests, so they can be changed with confidence. `CLAUDE.md` is a long, detailed map of how each feature works.
+
+## Security and money
+
+MemeTrack is non-custodial: it never sees a private key and refuses to save one. Real swaps are built from Jupiter or KyberSwap, checked by `checkSwapMessage` (Solana) or a router allow-list (EVM) and then signed by your own wallet. Details, past findings and how to report a problem are in [SECURITY.md](SECURITY.md).
+
+Real swaps carry a small platform fee (0.5% by default, set with `VITE_SWAP_FEE_BPS`). Paper trading and tracking are free.
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; it covers setup, the checks to run and the conventions.
+
+## Disclaimer
+
+MemeTrack is a tool, not financial advice. Memecoins are extremely risky and most lose nearly all of their value. A safety score is a guide, never a guarantee. Only trade what you can afford to lose.
+
+## License
+
+[MIT](LICENSE) © 2026 jwl

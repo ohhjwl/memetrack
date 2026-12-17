@@ -478,6 +478,19 @@ export function GuidesSheet({
             <p className="text-sm text-muted">Short how-tos for the desk. Each one ends with a button that takes you there.</p>
             <GuideList title="Start here" items={start} read={read} onPick={show} />
             <GuideList title="Next up" items={next} read={read} onPick={show} />
+            <section className="mt-5 hidden sm:block" aria-label="Keyboard shortcuts">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-faint">Keyboard shortcuts</h3>
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-2xl border border-line px-3.5 py-3 text-sm">
+                {SHORTCUTS.map(([keys, what]) => (
+                  <div key={keys} className="flex items-center justify-between gap-2">
+                    <dt className="text-muted">{what}</dt>
+                    <dd>
+                      <kbd className="rounded-md border border-line bg-raise px-1.5 font-sans text-xs text-faint">{keys}</kbd>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
             <p className="mt-5 text-xs text-faint">Press ? on the desk to open this again. Nothing here is financial advice.</p>
           </div>
         )}
@@ -485,6 +498,15 @@ export function GuidesSheet({
     </div>
   );
 }
+
+const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
+  ["Ctrl K", "Command palette"],
+  ["/", "Search"],
+  ["P", "Portfolio"],
+  ["L", "Desk layout"],
+  ["?", "This sheet"],
+  ["Esc", "Close"],
+];
 
 function GuideList({ title, items, read, onPick }: { title: string; items: Guide[]; read: string[]; onPick: (guide: Guide) => void }) {
   return (

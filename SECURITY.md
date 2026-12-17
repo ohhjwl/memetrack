@@ -28,8 +28,10 @@ public API (`/api/v1`) has its own limit and CORS, share pages respect hidden/ba
 
 ## Owner to-do
 
-1. **Make the GitHub repo private** (Settings > General > Danger zone > Change visibility). It is
-   public today, with the old Grok code in its history.
+1. ~~Make the GitHub repo private.~~ Decided against: the repo is open source (MIT) on purpose.
+   Because of that, nothing secret may ever be committed. Secrets live only in Vercel's
+   environment settings; `.env*` files are git-ignored; the old Grok code in the history was
+   audited in December 2026 and holds no keys (see "Open source audit" below).
 2. **Vercel Firewall rate-limit rule** for a hard global cap (the in-app limits are per server
    instance): Project > Firewall > Rules > New rule, "Request path starts with `/_serverFn/`" or
    "starts with `/api/`", Rate limit 600 requests / 60 s per IP, action Too Many Requests.
@@ -73,3 +75,34 @@ them global.
 | Contest | Paper fills have no slippage, so a contest entrant could "buy" $10,000 of a coin with a $2,000 pool at the quoted price. | Contest book only: a coin's position may cost at most 5% of its pool liquidity (`contestBuyRoom`); the main paper book is unchanged. Unknown liquidity means no cap. |
 | Headers | No `script-src` policy, nothing stopped a form posting off-site. | `form-action 'self'` enforced. The full policy (scripts from this site + Vercel Analytics only) is sent as `Content-Security-Policy-Report-Only`; violations land in the admin Errors desk as source `csp` (grouped by directive + host, extensions ignored). After a week with real Phantom / Solflare / Backpack swaps and no reports, copy `CSP_REPORT_ONLY` in `vite.config.ts` into the enforced header. |
 | Accessibility | Coin rows, Hot cards, trader rows, search results and Pulse rows were buttons with buttons inside (star, copy, follow, safety badge), which screen readers can't operate. | The row's main action is a stretched `RowButton` (controls.tsx); the other controls sit above it. |
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem. Use GitHub's private
+[vulnerability reporting](https://github.com/ohhjwl/memetrack/security/advisories/new) on this
+repository, with steps to reproduce. I will reply as soon as I can and credit you if you like.
+
+Most useful reports: anything that lets one account touch another's data, skip a rate limit or the
+admin check, trick the swap pre-sign check into approving a bad transaction, or leak a secret.
+Out of scope: findings that need a stolen device or wallet, social engineering, and automated
+scanner output with no demonstrated impact.
+
+## Open source audit (December 2026)
+
+The repository is public, so the full git history (198 commits at the time) was searched for
+secrets before the open-source release:
+
+- No API keys, tokens, webhook secrets, private keys, `.env` files or database URLs with real
+  passwords were ever committed. Matches for `sk_live_`, `whsec_` and `postgresql://` are
+  documentation text or test placeholders (`sk_live_secret999`, `u:p@ep-x.neon.tech`).
+- Every Solana and 0x address in the source is a well-known public program or token (wrapped SOL,
+  USDC, USDT, BONK, token programs, KyberSwap's router) or a made-up address inside a test. The
+  fee and payment wallets are read from environment variables (`VITE_JUPITER_FEE_WALLET`,
+  `VITE_EVM_FEE_WALLET`, `PAYMENTS_SOL_WALLET`), never written in code.
+- Two old release zips (`memetrack-release-v2.zip`, `-v3.zip`) sat in the repo root. They contained
+  only `.env.example` (blank values) and were removed from the tree; they stay in the history.
+- Commit metadata carries the owner's personal email. That is normal for git, but anyone who wants
+  to avoid it on future commits can use their GitHub `noreply` address.
+
+If a secret ever is committed: rotate it first (the key is burned the moment it is public), then
+remove it from the code.

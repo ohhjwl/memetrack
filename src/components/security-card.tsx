@@ -120,6 +120,8 @@ function TwoFactorBlock() {
       if (step.action === "enable") {
         const res = await authClient.twoFactor.enable({ password });
         if (res.error) throw res.error;
+        // Better Auth 1.7 can also answer with an email-code method; this app only turns on authenticator codes.
+        if (!("totpURI" in res.data)) throw new Error("Authenticator setup was not available. Try again.");
         setStep({ kind: "scan", uri: res.data.totpURI, codes: res.data.backupCodes });
       } else if (step.action === "disable") {
         const res = await authClient.twoFactor.disable({ password });
