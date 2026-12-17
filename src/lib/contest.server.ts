@@ -121,25 +121,33 @@ export async function recordContestFill(sql: Sql, userId: string, fill: ContestF
     return;
   }
 
-  const held = await sql<{ qty: number; cost: number }>`
-    select qty, cost from contest_positions where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId}
-  `;
-  const position = held[0];
-  if (!position || !(num(position.qty) > 0)) return;
   const part = fill.fraction >= 0.999 ? 1 : fill.fraction;
   if (!(part > 0)) return;
-  const qty = num(position.qty) * part;
-  const cost = num(position.cost) * part;
+  // Take the sold part in one statement so two sells arriving together can't both be paid.
+  let qty = 0;
+  let cost = 0;
+  if (part === 1) {
+    const taken = await sql<{ qty: number; cost: number }>`
+      delete from contest_positions where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId} and qty > 0
+      returning qty, cost
+    `;
+    qty = num(taken[0]?.qty);
+    cost = num(taken[0]?.cost);
+  } else {
+    const left = await sql<{ qty: number; cost: number }>`
+      update contest_positions set qty = qty * ${1 - part}, cost = cost * ${1 - part}, last_price = ${fill.price}
+      where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId} and qty > 0
+      returning qty, cost
+    `;
+    if (left[0]) {
+      qty = (num(left[0].qty) / (1 - part)) * part;
+      cost = (num(left[0].cost) / (1 - part)) * part;
+    }
+  }
+  // Nothing held this week (bought before it started): ignored.
+  if (!(qty > 0)) return;
   const proceeds = qty * fill.price;
   const pnl = proceeds - cost;
-  if (part === 1) {
-    await sql`delete from contest_positions where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId}`;
-  } else {
-    await sql`
-      update contest_positions set qty = qty - ${qty}, cost = cost - ${cost}, last_price = ${fill.price}
-      where week = ${week} and user_id = ${userId} and token_id = ${fill.tokenId}
-    `;
-  }
   await sql`
     update contest_accounts
     set cash = cash + ${proceeds}, trades = trades + 1, sells = sells + 1,

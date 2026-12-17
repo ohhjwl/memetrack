@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-17-account-security",
+    date: "2026-12-17",
+    title: "Safer sign-in and a look at your account activity",
+    points: [
+      "Settings > Account > Security now lists the devices you're signed in on (sign any of them out) and your recent sign-ins, wrong-password tries and password changes.",
+      "Passwords on the lists attackers try first (password123, qwerty and the like) are refused when you set or change one.",
+      "Paper sells can't be paid twice if two arrive at the same moment, and dollar amounts no longer show $NaN or 1000K.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-16-learn",
     date: "2026-12-16",
     title: "The Learn course is open",

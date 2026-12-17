@@ -3100,7 +3100,7 @@ export function Discover() {
           <button
             type="button"
             onClick={() => setView(view === "wallets" ? "discover" : "wallets")}
-            aria-label="Wallet tracker"
+            aria-label="Wallets"
             aria-pressed={view === "wallets"}
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",

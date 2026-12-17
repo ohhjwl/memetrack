@@ -46,3 +46,24 @@ public API (`/api/v1`) has its own limit and CORS, share pages respect hidden/ba
 - Base/BNB sells still approve the KyberSwap router for an unlimited amount (one approval per
   coin instead of one per sell); the router is now pinned, which is what made that risky.
 - Banned accounts can still sign in; the ban hides them and blocks profile edits.
+
+
+## Second pass (17 Dec 2026)
+
+Found while attacking a local build (sign-in, API, webhooks, abuse, money paths), and fixed:
+
+| Area | Problem | Fix |
+| --- | --- | --- |
+| Paper ledger | A sell read the position, then paid out and reduced it in separate statements. Two sells sent at the same moment (two tabs, a script) could both be paid for the same coins. The weekly contest book had the same pattern. | The sold part is taken in one statement (`delete ... returning` / `update ... returning`), so only one of two simultaneous sells gets the coins. |
+| Accounts | Passwords like `Password123` were allowed. | `password-policy-core.ts`: common-password and keyboard-run blocklist plus "not built from your email", enforced server-side on sign-up, change password and admin reset links. |
+| Accounts | No way to see where an account is signed in, or what happened to it. | `security_events` (migration 0040): sign-ups, sign-ins, wrong passwords on a real account, password and 2FA changes, shown with the signed-in devices list (and per-device sign-out) in Settings > Account > Security. Kept 90 days, addresses shown masked. |
+| Sign-in | Every attempt counted toward the per-email cap, including successful ones, so ten logins in 15 minutes locked out the owner. | A good sign-in clears the counter. |
+| Delete account | The password check on the delete form had no attempt limit. | 5 tries per 15 minutes, counted like sign-in. |
+| Wallet history | Any member can save any public address and the history is shared per address, so one person could rescan a wallet again and again and burn the RPC. | One rescan per wallet every 15 minutes (kept in `safety_checks`, key `rescan:<address>`). |
+| Jupiter relay | A request with no `Sec-Fetch-Site` header was let through, so a plain script could spend the Jupiter key (bounded by the rate limit). | Needs `Sec-Fetch-Site: same-origin`, or an `Origin` / `Referer` on our own host. 10 s timeout upstream. |
+| Crash reports | Posting endless distinct messages could grow `client_errors` without bound. | Capped at 5,000 kinds; known ones keep counting. |
+
+Known and left as is: anyone can lock an account's sign-in for 15 minutes by making ten wrong attempts
+for its email (the cost of a per-account cap). Two-step sign-in doesn't change that; a Vercel WAF rule
+or BotID on `/api/auth/sign-in/email` is the real answer. Public-endpoint limits are still per server
+instance; the Vercel Firewall rule above is what makes them global.

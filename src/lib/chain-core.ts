@@ -469,12 +469,17 @@ export function buildStats(
 /* ---------- labels ---------- */
 
 export function usdShort(value: number): string {
+  if (!Number.isFinite(value)) return "—";
   const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(abs >= 1e10 ? 0 : 1)}B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(abs >= 1e7 ? 0 : 1)}M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(abs >= 1e4 ? 0 : 1)}K`;
-  return `${sign}$${abs.toFixed(0)}`;
+  const text = (() => {
+    const fix = (x: number, big: number) => x.toFixed(x >= big ? 0 : 1);
+    // Round before choosing the unit: 999,999 is "$1.0M", not "$1000K".
+    if (abs >= 1e9) return `$${fix(abs / 1e9, 10)}B`;
+    if (abs >= 1e6) return Number(fix(abs / 1e6, 10)) >= 1000 ? `$${fix(abs / 1e9, 10)}B` : `$${fix(abs / 1e6, 10)}M`;
+    if (abs >= 1e3) return Number(fix(abs / 1e3, 10)) >= 1000 ? `$${fix(abs / 1e6, 10)}M` : `$${fix(abs / 1e3, 10)}K`;
+    return Number(abs.toFixed(0)) >= 1000 ? "$1.0K" : `$${abs.toFixed(0)}`;
+  })();
+  return value < 0 && text !== "$0" ? `-${text}` : text;
 }
 
 export function shortAddr(value: string): string {

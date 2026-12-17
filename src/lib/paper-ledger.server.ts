@@ -225,33 +225,45 @@ export async function applyPricedFill(sql: Sql, userId: string, fill: SyncFill, 
     return { ok: true, duplicate: false, qty, usd: spend, pnl: 0 };
   }
 
-  const held = await sql<{ qty: number; cost: number }>`
-    select qty, cost from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}
-  `;
-  const position = held[0];
-  // Bought before the server ledger existed, or on another device.
-  if (!position || !(num(position.qty) > 0)) return { ok: false, reason: "no server position" };
   const part = fill.fraction >= 0.999 ? 1 : fill.fraction;
   if (!(part > 0)) return { ok: false, reason: "empty sell" };
-  const qty = num(position.qty) * part;
-  const cost = num(position.cost) * part;
-  const proceeds = qty * price;
-  const pnl = proceeds - cost;
+  // Claim the fill id first (a repeat is acknowledged, nothing else changes), with empty numbers.
   const claimed = await sql<{ id: number }>`
     insert into paper_trades (user_id, client_id, side, token_id, chain, address, symbol, price, qty, usd, pnl, source)
-    values (${userId}, ${fill.id}, 'sell', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, ${qty}, ${proceeds}, ${pnl}, ${fill.source})
+    values (${userId}, ${fill.id}, 'sell', ${fill.tokenId}, ${fill.chain}, ${fill.address}, ${fill.symbol}, ${price}, 0, 0, 0, ${fill.source})
     on conflict (user_id, client_id) do nothing
     returning id
   `;
   if (!claimed.length) return { ok: true, duplicate: true, qty: 0, usd: 0, pnl: 0 };
+  // Take the part being sold in ONE statement, so two sells arriving together (two tabs, a
+  // script) can never both sell the same coins and be paid twice: the database serialises the
+  // row, and the second one sees what the first left behind.
+  let qty = 0;
+  let cost = 0;
   if (part === 1) {
-    await sql`delete from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId}`;
-  } else {
-    await sql`
-      update paper_positions set qty = qty - ${qty}, cost = cost - ${cost}, last_price = ${price}
-      where user_id = ${userId} and token_id = ${fill.tokenId}
+    const taken = await sql<{ qty: number; cost: number }>`
+      delete from paper_positions where user_id = ${userId} and token_id = ${fill.tokenId} and qty > 0 returning qty, cost
     `;
+    qty = num(taken[0]?.qty);
+    cost = num(taken[0]?.cost);
+  } else {
+    const left = await sql<{ qty: number; cost: number }>`
+      update paper_positions set qty = qty * ${1 - part}, cost = cost * ${1 - part}, last_price = ${price}
+      where user_id = ${userId} and token_id = ${fill.tokenId} and qty > 0 returning qty, cost
+    `;
+    if (left[0]) {
+      qty = (num(left[0].qty) / (1 - part)) * part;
+      cost = (num(left[0].cost) / (1 - part)) * part;
+    }
   }
+  if (!(qty > 0)) {
+    // Bought before the server ledger existed, on another device, or sold a moment ago.
+    await sql`delete from paper_trades where id = ${claimed[0].id}`;
+    return { ok: false, reason: "no server position" };
+  }
+  const proceeds = qty * price;
+  const pnl = proceeds - cost;
+  await sql`update paper_trades set qty = ${qty}, usd = ${proceeds}, pnl = ${pnl} where id = ${claimed[0].id}`;
   await sql`update paper_accounts set cash = cash + ${proceeds}, updated_at = now() where user_id = ${userId}`;
   await mirrorToContest(sql, userId, { side: "sell", tokenId: fill.tokenId, price, fraction: part });
   cache.boards.clear();
