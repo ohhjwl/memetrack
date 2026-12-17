@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, CircleHelp, Copy, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, CircleHelp, Copy, GraduationCap, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -29,7 +29,7 @@ import { requestRug, safetyKey } from "@/lib/safety";
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CoinChart, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CoinChart, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -101,7 +101,7 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
 type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -482,6 +482,7 @@ export function Discover() {
     if (!tab && !params.has("source") && !narrative) return;
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
+    else if (tab === "learn") setView("learn");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");
@@ -2204,6 +2205,7 @@ export function Discover() {
       case "copy":
       case "wallets":
       case "chain":
+      case "learn":
         setSelected(null);
         setView(kind);
         return;
@@ -3121,6 +3123,20 @@ export function Discover() {
             <Activity className="size-4 lg:hidden" aria-hidden />
             <span className="hidden lg:inline">Chain</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setView(view === "learn" ? "discover" : "learn")}
+            aria-label="Learn course"
+            aria-pressed={view === "learn"}
+            className={cn(
+              "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex lg:w-auto lg:px-3",
+              // Phones: Learn opens from the Guides sheet (? button), so the icon only shows while it's open.
+              view === "learn" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
+            )}
+          >
+            <GraduationCap className="size-4 lg:hidden" aria-hidden />
+            <span className="hidden lg:inline">Learn</span>
+          </button>
           {me ? (
             <button
               type="button"
@@ -3317,7 +3333,25 @@ export function Discover() {
           onSignOut={() => void signOut()}
           onStartGuide={startGuide}
           onGuides={() => setGuidesOpen(true)}
+          onLearn={() => setView("learn")}
         />
+      ) : view === "learn" ? (
+        me ? (
+          <LearnDesk
+            me={me}
+            onClose={() => setView("discover")}
+            onPaper={(mission) => {
+              setPaperOn(true);
+              setSelected(null);
+              setView("discover");
+              setPane("tokens");
+              toast("Paper drill", { description: mission, duration: 20_000 });
+            }}
+            onUsed={(patch) => setMe((current) => (current ? { ...current, ...patch } : current))}
+          />
+        ) : (
+          <LearnSignIn ready={meReady} onClose={() => setView("discover")} />
+        )
       ) : view === "copy" ? (
         <CopyDesk
           copy={copyTrading}
@@ -4123,6 +4157,36 @@ function PerpRow({ row }: { row: Perp }) {
       <span className={cn("w-16 text-right text-sm font-medium tabular-nums", row.change >= 0 ? "text-up" : "text-down")}>
         {pct(row.change)}
       </span>
+    </div>
+  );
+}
+
+/** Learn view for signed-out visitors: the course needs an account (progress and the free 30 minutes live on it). */
+function LearnSignIn({ ready, onClose }: { ready: boolean; onClose: () => void }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="mx-auto max-w-lg rounded-2xl border border-line bg-panel p-5">
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Learn</h2>
+        <p className="mt-2 text-sm text-muted">
+          Eight short modules on sizing, exits and reading a launch, each with a quiz and a paper drill. Your first 30 minutes are free; a plan keeps
+          it open.
+        </p>
+        {ready ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a href={SIGN_IN_PATH} className="flex h-10 items-center rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+              Sign in to start
+            </a>
+            <Link to="/pricing" className="flex h-10 items-center rounded-full bg-chip px-4 text-sm">
+              See plans
+            </Link>
+            <button type="button" onClick={onClose} className="h-10 rounded-full px-4 text-sm text-muted hover:text-fg">
+              Back to the desk
+            </button>
+          </div>
+        ) : (
+          <p className="mt-4 text-xs text-faint">Checking your account…</p>
+        )}
+      </div>
     </div>
   );
 }

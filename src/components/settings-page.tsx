@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, Bell, BookOpen, Download, Eye, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, BookOpen, Download, Eye, GraduationCap, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
@@ -85,6 +85,8 @@ export type SettingsProps = {
   /** Getting started: restart the first-trade guide, open the Guides sheet. */
   onStartGuide?: () => void;
   onGuides?: () => void;
+  /** Opens the Learn course view. */
+  onLearn?: () => void;
 };
 
 export function SettingsPage(props: SettingsProps) {
@@ -432,7 +434,7 @@ function WalletsSection({ wallet, onOpenTracker }: SettingsProps) {
 /* ---------- Trading ---------- */
 
 function TradingSection(props: SettingsProps) {
-  const { venue, paperOn, quick, slippage, priority, quickUsd, onVenue, onPaper, onQuick, onSlippage, onPriority, onQuickUsd, onStartGuide, onGuides } = props;
+  const { venue, paperOn, quick, slippage, priority, quickUsd, onVenue, onPaper, onQuick, onSlippage, onPriority, onQuickUsd, onStartGuide, onGuides, onLearn } = props;
   const [sizeDraft, setSizeDraft] = useState<string[] | null>(null);
   const sizes = sizeDraft ?? quickUsd.map((size) => String(size));
 
@@ -448,7 +450,7 @@ function TradingSection(props: SettingsProps) {
   return (
     <>
       {onStartGuide || onGuides ? (
-        <Card title="Getting started" note="A guided first paper trade in six steps, and short how-tos for every part of the desk.">
+        <Card title="Getting started" note="A guided first paper trade in six steps, short how-tos for every part of the desk, and the Learn course.">
           <div className="flex flex-wrap gap-2">
             {onStartGuide ? (
               <button type="button" onClick={onStartGuide} className="inline-flex h-10 items-center gap-2 rounded-full bg-hot px-4 text-sm font-bold text-bg hover:brightness-105">
@@ -460,6 +462,12 @@ function TradingSection(props: SettingsProps) {
               <button type="button" onClick={onGuides} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise">
                 <BookOpen className="size-4" aria-hidden />
                 Open guides
+              </button>
+            ) : null}
+            {onLearn ? (
+              <button type="button" onClick={onLearn} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise">
+                <GraduationCap className="size-4" aria-hidden />
+                Learn course
               </button>
             ) : null}
           </div>
