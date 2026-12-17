@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Switch } from "@/components/controls";
+import { RowButton, Switch } from "@/components/controls";
 import { followTrader, getLeaderboard, getLeaderboardPrivacy, setLeaderboardHidden, type Board, type BoardWindow, type LeaderRow } from "@/lib/leaderboard";
 import { cn, pnl } from "@/lib/utils";
 import { PlatformBoardList } from "@/components/platform-board";
@@ -277,14 +277,9 @@ export function TraderBoard({
             return (
               <div
                 key={row.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpen(row.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") onOpen(row.id);
-                }}
-                className={cn("group flex w-full cursor-pointer items-center gap-2.5 border-b border-line/60 px-3 py-2.5 text-left hover:bg-raise", row.me && "bg-raise/60")}
+                className={cn("group relative flex w-full items-center gap-2.5 border-b border-line/60 px-3 py-2.5 text-left hover:bg-raise", row.me && "bg-raise/60")}
               >
+                <RowButton label={`${row.name}, rank ${row.rank}, ${pnl(row.pnl)}. Open profile`} onClick={() => onOpen(row.id)} />
                 <span className="w-5 shrink-0 text-center text-[0.6875rem] tabular-nums text-faint">{row.rank}</span>
                 <Face name={row.name} />
                 <span className="min-w-0 flex-1">
@@ -308,7 +303,7 @@ export function TraderBoard({
                       void follow({ data: { id: row.id, on: !on } }).catch(() => {});
                     }}
                     className={cn(
-                      "shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium",
+                      "relative z-10 shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium",
                       on ? "bg-fg text-bg" : "border border-line text-muted hover:border-faint hover:text-fg",
                     )}
                   >
@@ -368,14 +363,10 @@ function InviterBoardList({
           </div>
         ) : (
           rows.map((row) => (
-            <div
+            <button
               key={row.id}
-              role="button"
-              tabIndex={0}
+              type="button"
               onClick={() => onOpen(row.id)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") onOpen(row.id);
-              }}
               className={cn("flex w-full cursor-pointer items-center gap-2.5 border-b border-line/60 px-3 py-2.5 text-left hover:bg-raise", row.me && "bg-raise/60")}
             >
               <span className="w-5 shrink-0 text-center text-[0.6875rem] tabular-nums text-faint">{row.rank}</span>
@@ -394,7 +385,7 @@ function InviterBoardList({
                 <span className="block text-[0.8125rem] font-semibold tabular-nums text-fg">{row.active}</span>
                 <span className="block text-[0.625rem] text-faint">active</span>
               </span>
-            </div>
+            </button>
           ))
         )}
       </div>

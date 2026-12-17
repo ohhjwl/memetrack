@@ -153,3 +153,19 @@ export function Segmented<T extends string | number>({
     </div>
   );
 }
+
+/**
+ * The main action of a list row that also holds other buttons (star, copy, follow). Buttons can't
+ * sit inside buttons, so this one is stretched over the row instead: put it first inside a
+ * `relative` row, and give the row's other controls `relative z-10` so they stay on top.
+ */
+export function RowButton({ label, onClick, className }: { label: string; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn("absolute inset-0 z-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hot", className)}
+    />
+  );
+}

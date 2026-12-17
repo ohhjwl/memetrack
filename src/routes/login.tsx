@@ -40,7 +40,8 @@ function useInvite(fromUrl: string | undefined) {
 
 function seenInstagram() {
   try {
-    return localStorage.getItem("mt-ig-support") === "1";
+    // Followed for good, or "Not now" earlier this visit.
+    return localStorage.getItem("mt-ig-support") === "1" || sessionStorage.getItem("mt-ig-seen") === "1";
   } catch {
     return false;
   }
@@ -151,7 +152,6 @@ function Login() {
     <main className="landing grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="landing-glow" aria-hidden="true" />
       <div className="landing-grain" aria-hidden="true" />
-      <InstagramSupport open={igOpen} onDismiss={dismissIg} onFollow={followIg} />
       <aside className="relative z-10 hidden flex-col justify-between border-r border-[var(--land-line)] p-12 lg:flex">
         <Link to="/" className="inline-flex" aria-label="MemeTrack home">
           <Wordmark />
@@ -305,6 +305,8 @@ function Login() {
         </>
         )}
         </div>
+        {/* Under the form, not over it: a floating card covered the submit button on phones. */}
+        <InstagramSupport inline open={igOpen} onDismiss={dismissIg} onFollow={followIg} />
         <p className="mt-6 text-center text-xs text-[var(--land-faint)] lg:hidden">Non-custodial. MemeTrack never holds your keys.</p>
         <LegalLinks tone="dark" className="mt-3 justify-center" />
       </div>
