@@ -7,7 +7,7 @@ left for the owner to do.
 
 | Area | Problem | Fix |
 | --- | --- | --- |
-| Sign-in | Better Auth's rate limit kept its counters in memory, so on Vercel each server instance had its own count and a password guesser spread over instances was barely slowed. | Limits now live in Postgres (`"rateLimit"` table): 5 sign-ins and 3 sign-ups a minute per IP, plus 10 sign-in attempts per email every 15 minutes from any IP (`auth_attempts`). Client IP read from Vercel's `x-real-ip`. |
+| Sign-in | Better Auth's rate limit kept its counters in memory, so on Vercel each server instance had its own count and a password guesser spread over instances was barely slowed. | Limits now live in Postgres (`"rateLimit"` table): 5 sign-ins and 3 sign-ups a minute per IP, plus per-email sign-in caps (`auth_attempts`, see Third pass). Client IP read from Vercel's `x-real-ip`. |
 | Sign-in | No second factor. MemeTrack has no email password reset, so a leaked password meant a lost account. | Optional two-step sign-in (authenticator app + 10 one-time backup codes) in Settings > Account > Security, plus change password and sign out other devices. TOTP secret is encrypted with `BETTER_AUTH_SECRET`; repeated wrong codes lock 2FA briefly. |
 | Sessions | The `bearer` plugin (only needed for the old Grok preview) was on in production, so sign-in responses handed the session token to page script. | Off whenever `BETTER_AUTH_URL` is set. The session is an HttpOnly `__Host-` cookie only. |
 | Sessions | Production trusted `http://localhost:8080` as an origin for credentialed auth posts. | Local origins are trusted only outside production. |
@@ -40,9 +40,8 @@ public API (`/api/v1`) has its own limit and CORS, share pages respect hidden/ba
 
 ## Left as is, on purpose
 
-- No full `script-src` Content-Security-Policy yet: wallets, the chart, Vercel Analytics and Stripe
-  would all need listing, and a wrong entry breaks swaps. Worth doing as its own change with a
-  report-only phase.
+- The full `script-src` Content-Security-Policy runs report-only (see "Third pass"); only
+  framing, `base-uri`, `object-src` and `form-action` are enforced until real wallets are checked.
 - Base/BNB sells still approve the KyberSwap router for an unlimited amount (one approval per
   coin instead of one per sell); the router is now pinned, which is what made that risky.
 - Banned accounts can still sign in; the ban hides them and blocks profile edits.
@@ -63,7 +62,14 @@ Found while attacking a local build (sign-in, API, webhooks, abuse, money paths)
 | Jupiter relay | A request with no `Sec-Fetch-Site` header was let through, so a plain script could spend the Jupiter key (bounded by the rate limit). | Needs `Sec-Fetch-Site: same-origin`, or an `Origin` / `Referer` on our own host. 10 s timeout upstream. |
 | Crash reports | Posting endless distinct messages could grow `client_errors` without bound. | Capped at 5,000 kinds; known ones keep counting. |
 
-Known and left as is: anyone can lock an account's sign-in for 15 minutes by making ten wrong attempts
-for its email (the cost of a per-account cap). Two-step sign-in doesn't change that; a Vercel WAF rule
-or BotID on `/api/auth/sign-in/email` is the real answer. Public-endpoint limits are still per server
-instance; the Vercel Firewall rule above is what makes them global.
+Public-endpoint limits are still per server instance; the Vercel Firewall rule above is what makes
+them global.
+
+## Third pass (17 Dec 2026, polish)
+
+| Area | Problem | Fix |
+| --- | --- | --- |
+| Sign-in lockout | Ten wrong tries for an email, from anywhere, locked that account for 15 minutes, so a stranger could keep someone locked out. | Two counters (`signInBlock` in `security-core.ts`): 10 tries per email + network (an IPv6 /64 is one network) locks only the guesser's network; 50 per email from everywhere stops spread-out guessing, and networks where the account signed in during the last 30 days (from `security_events`) skip that one. A good sign-in, including the two-step code, clears both. |
+| Contest | Paper fills have no slippage, so a contest entrant could "buy" $10,000 of a coin with a $2,000 pool at the quoted price. | Contest book only: a coin's position may cost at most 5% of its pool liquidity (`contestBuyRoom`); the main paper book is unchanged. Unknown liquidity means no cap. |
+| Headers | No `script-src` policy, nothing stopped a form posting off-site. | `form-action 'self'` enforced. The full policy (scripts from this site + Vercel Analytics only) is sent as `Content-Security-Policy-Report-Only`; violations land in the admin Errors desk as source `csp` (grouped by directive + host, extensions ignored). After a week with real Phantom / Solflare / Backpack swaps and no reports, copy `CSP_REPORT_ONLY` in `vite.config.ts` into the enforced header. |
+| Accessibility | Coin rows, Hot cards, trader rows, search results and Pulse rows were buttons with buttons inside (star, copy, follow, safety badge), which screen readers can't operate. | The row's main action is a stretched `RowButton` (controls.tsx); the other controls sit above it. |

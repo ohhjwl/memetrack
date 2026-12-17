@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ReportGate, cleanUrl, fingerprint, normalizeFrame, parseReport, scrub, shouldIgnore, toReport, MAX_PER_PAGE } from "./client-errors-core.ts";
+import { ReportGate, cleanUrl, fingerprint, normalizeFrame, parseReport, parseCspReport, scrub, shouldIgnore, toReport, MAX_PER_PAGE } from "./client-errors-core.ts";
 
 test("ignores noise", () => {
   assert.equal(shouldIgnore("ResizeObserver loop completed with undelivered notifications."), true);
@@ -50,4 +50,29 @@ test("toReport and the per-page gate", () => {
   for (let i = 0; i < 10; i++) gate.allow({ ...r, message: `distinct ${"z".repeat(i + 1)}` });
   assert.equal(gate.allow({ ...r, message: "another one" }), false);
   assert.ok(MAX_PER_PAGE >= 3);
+});
+
+test("CSP violation reports in both browser formats", () => {
+  const old = parseCspReport({
+    "csp-report": {
+      "document-uri": "https://www.memetrack.lol/app?coin=solana:abc",
+      "violated-directive": "script-src-elem",
+      "effective-directive": "script-src-elem",
+      "blocked-uri": "https://evil.example/x.js?y=1",
+      "source-file": "https://www.memetrack.lol/assets/main-abc123.js",
+    },
+  });
+  assert.equal(old?.source, "csp");
+  assert.equal(old?.message, "CSP would block script-src-elem: evil.example");
+  assert.equal(old?.url, "/app");
+  const modern = parseCspReport([{ type: "csp-violation", body: { documentURL: "https://www.memetrack.lol/", effectiveDirective: "script-src-elem", blockedURL: "inline", sample: "alert(1)" } }]);
+  assert.equal(modern?.message, "CSP would block script-src-elem: inline");
+  assert.match(modern?.stack ?? "", /sample alert\(1\)/);
+  assert.equal(parseCspReport({ "csp-report": { "effective-directive": "script-src", "blocked-uri": "chrome-extension://abc/inject.js" } }), null);
+  assert.equal(parseCspReport({ nope: 1 }), null);
+  assert.equal(parseCspReport([{ type: "deprecation", body: {} }]), null);
+  // The same blocked host groups together whatever page it was on.
+  const a = parseCspReport({ "csp-report": { "effective-directive": "connect-src", "blocked-uri": "http://x.io/a", "document-uri": "https://m.lol/a" } })!;
+  const b = parseCspReport({ "csp-report": { "effective-directive": "connect-src", "blocked-uri": "http://x.io/b", "document-uri": "https://m.lol/b" } })!;
+  assert.equal(fingerprint(a), fingerprint(b));
 });

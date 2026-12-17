@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MAX_BODY, fingerprint, parseReport } from "@/lib/client-errors-core";
+import { MAX_BODY, fingerprint, parseCspReport, parseReport } from "@/lib/client-errors-core";
 import { RateLimiter, clientKey } from "@/lib/public-api-core";
 
 /** Crash reports from the browser (see src/lib/client-errors.ts). Always 204 so pages never retry. */
@@ -21,7 +21,9 @@ async function receive(request: Request): Promise<Response> {
   } catch {
     return done;
   }
-  const report = parseReport(body);
+  // The same endpoint takes the browser's Content-Security-Policy violation reports (report-uri).
+  const type = request.headers.get("content-type") ?? "";
+  const report = /csp-report|reports\+json/i.test(type) ? parseCspReport(body) : parseReport(body);
   if (!report) return done;
   const ua = (request.headers.get("user-agent") ?? "").slice(0, 300);
   try {
