@@ -24,3 +24,13 @@ export async function countAttempt(key: string, windowSec: number): Promise<numb
     return 1;
   }
 }
+
+/** Forget the attempts counted against `key` (after a successful sign-in). */
+export async function clearAttempts(key: string): Promise<void> {
+  try {
+    const sql = await getSql();
+    await sql`delete from auth_attempts where key = ${key}`;
+  } catch (err) {
+    console.error("[auth] attempt reset failed", err);
+  }
+}

@@ -271,3 +271,26 @@ export function evmSwapValue(side: "buy" | "sell", quotedIn: bigint, built: stri
   if (side === "sell") return value === 0n ? value : null;
   return value > 0n && value <= quotedIn ? value : null;
 }
+
+/* ---------- same-origin browser requests ---------- */
+
+type HeaderBag = { get(name: string): string | null };
+
+/**
+ * True only for a request a browser made from one of our own pages. `Sec-Fetch-Site` decides when
+ * the browser sends it; older browsers fall back to `Origin` / `Referer` pointing at our host.
+ * A script (curl, a bot) that sends none of them is refused, so the keyed Jupiter relay can't be
+ * driven without a browser page. (A script can still fake the headers; the rate limit is what
+ * bounds that, this only removes the lazy case.)
+ */
+export function isSameOriginBrowserRequest(headers: HeaderBag, host: string): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const from = headers.get("origin") ?? headers.get("referer");
+  if (!from) return false;
+  try {
+    return new URL(from).host === host;
+  } catch {
+    return false;
+  }
+}

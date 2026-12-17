@@ -10,6 +10,7 @@ import { createAuthMiddleware, APIError } from "better-auth/api";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
+import { eventForPath } from "../security-events-core";
 import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
@@ -153,6 +154,17 @@ export const auth = betterAuth({
   // spread over many addresses still hits this).
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // Passwords on the lists attackers try first are refused when one is set or changed.
+      if (ctx.path === "/sign-up/email" || ctx.path === "/change-password" || ctx.path === "/reset-password") {
+        const body = (ctx.body ?? {}) as { password?: unknown; newPassword?: unknown; email?: unknown; name?: unknown };
+        const candidate = ctx.path === "/sign-up/email" ? body.password : body.newPassword;
+        const { weakPasswordProblem } = await import("../password-policy-core");
+        const problem = weakPasswordProblem(candidate, {
+          email: typeof body.email === "string" ? body.email : ctx.context.session?.user?.email,
+          name: typeof body.name === "string" ? body.name : ctx.context.session?.user?.name,
+        });
+        if (problem) throw new APIError("BAD_REQUEST", { message: problem, code: "PASSWORD_TOO_WEAK" });
+      }
       if (ctx.path !== "/sign-in/email") return;
       const { signInKey, SIGN_IN_MAX_PER_EMAIL, SIGN_IN_WINDOW_SEC } = await import("../security-core");
       const key = signInKey((ctx.body as { email?: unknown } | undefined)?.email);
@@ -163,6 +175,26 @@ export const auth = betterAuth({
         throw new APIError("TOO_MANY_REQUESTS", {
           message: "Too many sign-in attempts for this account. Wait 15 minutes and try again.",
         });
+      }
+    }),
+    // The account security log, and a good sign-in clears the per-email attempt counter so a
+    // person who signs in from many devices is never locked out by their own successful logins.
+    after: createAuthMiddleware(async (ctx) => {
+      const failed = ctx.context.returned instanceof Error;
+      const kind = eventForPath(ctx.path, !failed);
+      if (!kind) return;
+      const headers = ctx.request?.headers ?? ctx.headers;
+      const body = (ctx.body ?? {}) as { email?: unknown };
+      const userId = failed
+        ? await (await import("./security-events.server")).userIdForEmail(body.email)
+        : (ctx.context.newSession?.user.id ?? ctx.context.session?.user.id ?? null);
+      if (!userId) return;
+      const { recordSecurityEvent } = await import("./security-events.server");
+      await recordSecurityEvent(userId, kind, headers);
+      if (kind === "sign_in" && ctx.path === "/sign-in/email") {
+        const { signInKey } = await import("../security-core");
+        const key = signInKey(body.email);
+        if (key) await (await import("./attempts.server")).clearAttempts(key);
       }
     }),
   },

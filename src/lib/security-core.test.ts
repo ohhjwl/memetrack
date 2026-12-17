@@ -12,6 +12,7 @@ import {
   isKyberRouter,
   isPushEndpoint,
   isSafeAvatar,
+  isSameOriginBrowserRequest,
   signInKey,
   tooManyMessage,
   type SwapMessage,
@@ -193,4 +194,15 @@ test("an EVM swap never sends more native coin than quoted", () => {
   assert.equal(evmSwapValue("sell", 1000n, undefined), 0n);
   assert.equal(evmSwapValue("sell", 1000n, "5"), null);
   assert.equal(evmSwapValue("buy", 1000n, "abc"), null);
+});
+
+test("only browser requests from our own pages may use the Jupiter relay", () => {
+  const h = (map: Record<string, string>) => ({ get: (k: string) => map[k] ?? null });
+  assert.equal(isSameOriginBrowserRequest(h({ "sec-fetch-site": "same-origin" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ "sec-fetch-site": "cross-site" }), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({}), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "https://memetrack.lol" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ referer: "https://memetrack.lol/app" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "https://memetrack.lol.evil.com" }), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "not a url" }), "memetrack.lol"), false);
 });

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { weakPasswordProblem } from "@/lib/password-policy-core";
 import { RESET_PREFIX, RESET_TTL_MS, isExpired, looksLikeToken, passwordProblem, resetIdentifier, resetPath } from "@/lib/password-reset-core";
 
 /**
@@ -74,7 +75,7 @@ export const applyResetLink = createServerFn({ method: "POST" })
     password: typeof input?.password === "string" ? input.password : "",
   }))
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; reason: string }> => {
-    const problem = passwordProblem(data.password);
+    const problem = passwordProblem(data.password) || weakPasswordProblem(data.password);
     if (problem) return { ok: false, reason: problem };
     const sql = await getSql();
     const row = await findReset(sql, data.token);

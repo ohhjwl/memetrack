@@ -19,8 +19,8 @@ async function relay(request: Request): Promise<Response> {
   if (!ALLOWED.has(path)) return new Response("Not allowed", { status: 404 });
   // MemeTrack's own pages only: other sites can't spend our Jupiter key from their visitors'
   // browsers. (Scripts without a browser are held back by the rate limit in src/start.ts.)
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin") return new Response("Not allowed", { status: 403 });
+  const { isSameOriginBrowserRequest } = await import("@/lib/security-core");
+  if (!isSameOriginBrowserRequest(request.headers, url.host)) return new Response("Not allowed", { status: 403 });
   const headers: Record<string, string> = { "x-api-key": key, accept: "application/json" };
   let body: string | undefined;
   if (request.method === "POST") {
@@ -33,6 +33,7 @@ async function relay(request: Request): Promise<Response> {
       method: request.method,
       headers,
       body,
+      signal: AbortSignal.timeout(10_000),
     });
     // A refused key would look like "relay off" to the browser and fall back to keyless hosts.
     if (res.status === 401 || res.status === 403)

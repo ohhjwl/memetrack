@@ -5,6 +5,10 @@ import { RateLimiter, clientKey } from "@/lib/public-api-core";
 /** Crash reports from the browser (see src/lib/client-errors.ts). Always 204 so pages never retry. */
 const limiter = new RateLimiter({ capacity: 20, refillPerSec: 20 / 60 });
 let lastPrune = 0;
+/** Distinct crash reports kept at once: a script posting endless unique messages can't fill the table. */
+const MAX_ROWS = 5000;
+let fullCheckedAt = 0;
+let full = false;
 
 async function receive(request: Request): Promise<Response> {
   const done = new Response(null, { status: 204 });
@@ -23,6 +27,16 @@ async function receive(request: Request): Promise<Response> {
   try {
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+    if (Date.now() - fullCheckedAt > 60_000) {
+      fullCheckedAt = Date.now();
+      const rows = await sql<{ n: number }>`select count(*)::int as n from (select 1 from client_errors limit ${MAX_ROWS + 1}) t`;
+      full = (rows[0]?.n ?? 0) > MAX_ROWS;
+    }
+    if (full) {
+      // Full: only known reports keep counting; new ones wait until old rows age out.
+      await sql`update client_errors set count = least(count + 1, 1000000000), last_seen = now() where fingerprint = ${fingerprint(report)}`;
+      return done;
+    }
     await sql`
       insert into client_errors (fingerprint, message, stack, source, url, user_agent, release)
       values (${fingerprint(report)}, ${report.message}, ${report.stack}, ${report.source}, ${report.url}, ${ua}, ${report.release})

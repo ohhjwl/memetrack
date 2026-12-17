@@ -46,6 +46,17 @@ export const rescanWalletHistory = createServerFn({ method: "POST" })
   .validator((input: { address?: string }) => ({ address: address(input?.address) }))
   .handler(async ({ context, data }) => {
     await ownsWallet(context.userId, data.address);
+    // Any member can save any public address, and the history is shared per address, so a
+    // rescan is limited per wallet (not per person): one every 15 minutes.
+    const sql = await getSql();
+    const key = `rescan:${data.address}`;
+    const claimed = await sql<{ key: string }>`
+      insert into safety_checks (key, data, checked_at) values (${key}, '{}'::jsonb, now())
+      on conflict (key) do update set checked_at = now()
+      where safety_checks.checked_at < now() - interval '15 minutes'
+      returning key
+    `;
+    if (!claimed[0]) throw new Error("This wallet was just read again. Try again in about 15 minutes.");
     const { resetHistory } = await import("./wallet-history.server");
     await resetHistory(data.address);
     return { ok: true as const };
