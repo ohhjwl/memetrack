@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, CircleHelp, Copy, GraduationCap, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, CircleHelp, Command, Copy, GraduationCap, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -46,6 +46,9 @@ import { useDeskLayout } from "@/lib/use-desk-layout";
 import type { WalletCoin } from "@/components/wallet-desk";
 import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { useModal } from "@/lib/a11y";
+import { CommandPalette } from "@/components/command-palette";
+import { LiveNumber } from "@/components/live-number";
+import { parseRecent, pushRecent } from "@/lib/command-palette-core";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { useWalletHistory } from "@/lib/use-wallet-history";
 import { mergeWalletFills } from "@/lib/wallet-history-core";
@@ -357,7 +360,7 @@ export function Discover() {
   const [meReady, setMeReady] = useState(false);
   const deskLayout = useDeskLayout(me?.userId ?? null, meReady);
   const [layoutOpen, setLayoutOpen] = useState(false);
-  const [mission, setMission] = useState("");
+  const [mission] = useState("");
   const [notes, setNotes] = useState<DeskNote[]>([]);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [activeNote, setActiveNote] = useState<string | null>(null);
@@ -365,6 +368,8 @@ export function Discover() {
   const [onboard, setOnboard] = useState<OnboardingState | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [guidesOpen, setGuidesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [recentCoins, setRecentCoins] = useState<string[]>([]);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
@@ -636,6 +641,8 @@ export function Discover() {
 
   useEffect(() => {
     void refreshWallet();
+    // Re-read only when the active wallet changes, not whenever refreshWallet gets a new identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walletAddr, selected?.address]);
 
   useEffect(() => {
@@ -1108,7 +1115,35 @@ export function Discover() {
   }, []);
 
   useEffect(() => {
+    try {
+      setRecentCoins(parseRecent(localStorage.getItem("mt-recent-coins")));
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId) return;
+    setRecentCoins((list) => {
+      const next = pushRecent(list, selectedId);
+      try {
+        localStorage.setItem("mt-recent-coins", JSON.stringify(next));
+      } catch {
+        /* storage full or blocked: the list still works for this visit */
+      }
+      return next;
+    });
+  }, [selectedId]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Ctrl/Cmd + K opens the command palette from anywhere, even while typing.
+      if (event.code === "KeyK" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
       // Single-key shortcuts never fire while typing, with a modifier held, or inside an open dialog.
       const target = event.target instanceof HTMLElement ? event.target : null;
       const typing = !!target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -1194,6 +1229,11 @@ export function Discover() {
   }, [tokens, chainExtra]);
   // Every starred coin, trending or not (looked up by id when it isn't in the list).
   const watchedTokens = useWatchedTokens(watch, deskTokens);
+  // Coins the command palette can find: the desk list plus starred coins that are not trending.
+  const paletteCoins = useMemo(() => {
+    const have = new Set(deskTokens.map((token) => token.id));
+    return [...deskTokens, ...watchedTokens.list.filter((token) => !have.has(token.id))];
+  }, [deskTokens, watchedTokens.list]);
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
@@ -2876,7 +2916,7 @@ export function Discover() {
               ) : filter === "pulse" ? (
                 <PulseBoard tokens={tokens.filter((token) => chain === "all" || token.chain === chain)} onPick={setSelected} />
               ) : loading && tokens.length === 0 ? (
-                <p className="px-4 py-10 text-center text-sm text-faint">Loading live coins…</p>
+                <CoinRowsSkeleton />
               ) : error && tokens.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-down">{error}</p>
               ) : visible.length === 0 ? (
@@ -2938,7 +2978,9 @@ export function Discover() {
                           CA
                         </button>
                       </span>
-                      <span className="text-right text-[0.8125rem] font-semibold tabular-nums">{money(token.marketCap)}</span>
+                      <span className="text-right text-[0.8125rem] font-semibold tabular-nums">
+                        <LiveNumber value={token.marketCap} text={money(token.marketCap)} />
+                      </span>
                       <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
                         {pct(change)}
                       </span>
@@ -2966,7 +3008,6 @@ export function Discover() {
         return (
           <TradeTape
             tokens={tokens}
-            paperOn={paperOn}
             sound={book.sound}
             onToggleSound={() => setBook((current) => ({ ...current, sound: !current.sound }))}
             onPick={(print) => setSelected(tokenFromPrint(print))}
@@ -3184,6 +3225,17 @@ export function Discover() {
               <span className="hidden md:inline">Admin</span>
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-label="Command palette"
+            aria-keyshortcuts="Control+K Meta+K"
+            aria-haspopup="dialog"
+            title="Command palette (Ctrl K)"
+            onClick={() => setPaletteOpen(true)}
+            className="tap hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg sm:grid"
+          >
+            <Command aria-hidden className="size-4" />
+          </button>
           <button
             type="button"
             aria-label="Guides"
@@ -3612,6 +3664,37 @@ export function Discover() {
           setSelected(token);
         }}
       />
+      <CommandPalette
+        open={paletteOpen}
+        coins={paletteCoins}
+        recentIds={recentCoins}
+        hideLayout={typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches}
+        onClose={() => setPaletteOpen(false)}
+        onCoin={(coin) => setSelected(coin)}
+        onCommand={(id) => {
+          if (id === "guides") return setGuidesOpen(true);
+          // The coin screen and trader card cover the desk, so close them or the command would happen out of sight.
+          setSelected(null);
+          setTrader(null);
+          if (id === "layout") {
+            setView("discover");
+            return setLayoutOpen(true);
+          }
+          if (id === "search") {
+            setView("discover");
+            window.setTimeout(() => searchRef.current?.focus(), 0);
+            return;
+          }
+          const views: Record<string, View> = { portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", settings: "settings" };
+          if (views[id]) return setView(views[id]);
+          setView("discover");
+          if (id === "launches") {
+            setFilter("launches");
+            setPane("tokens");
+          } else if (id === "traders") setPane("traders");
+          else setPane("tokens");
+        }}
+      />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
 
       {alertFor ? (
@@ -4023,13 +4106,30 @@ function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
+/** Placeholder rows while the first coin list loads, shaped like the real rows so nothing jumps. */
+function CoinRowsSkeleton() {
   return (
-    <div className="rounded-xl border border-line/60 bg-raise px-2.5 py-2">
-      <div className="text-[0.6875rem] text-faint">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down")}>
-        {value}
-      </div>
+    <div role="status" aria-live="polite" aria-label="Loading live coins">
+      <span className="sr-only">Loading live coins…</span>
+      {Array.from({ length: 9 }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden
+          className="grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-3 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
+        >
+          <span className="flex items-center gap-2">
+            <span className="skeleton size-7 rounded-full" />
+            <span className="skeleton size-8 rounded-full" />
+            <span className="flex flex-col gap-1.5">
+              <span className="skeleton h-3 w-16 rounded" />
+              <span className="skeleton h-2.5 w-24 rounded" />
+            </span>
+          </span>
+          <span className="hidden sm:block" />
+          <span className="skeleton ml-auto h-3 w-14 rounded" />
+          <span className="skeleton ml-auto h-3 w-10 rounded" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -4111,47 +4211,6 @@ function SearchBox({
           {!searching && hits.length === 0 ? <p className="px-3 py-2 text-sm text-muted">No token matches.</p> : null}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
-  const chains = rows.filter((row) => row.group === "chain");
-  const stocks = rows.filter((row) => row.group === "stock");
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Perpetuals</h2>
-          <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
-            Back
-          </button>
-        </div>
-        <section className="rounded-2xl border border-line bg-panel">
-          <PanelHead title="Chains" extra={<span className="text-xs text-faint">BTC · XRP · SOL · ETH · BNB</span>} />
-          {chains.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Loading quotes…</p> : chains.map((row) => <PerpRow key={row.symbol} row={row} />)}
-        </section>
-        <section className="rounded-2xl border border-line bg-panel">
-          <PanelHead title="AI and crypto-linked stocks" extra={<span className="text-xs text-faint">moves that pull memecoins</span>} />
-          {stocks.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Loading quotes…</p> : stocks.map((row) => <PerpRow key={row.symbol} row={row} />)}
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function PerpRow({ row }: { row: Perp }) {
-  return (
-    <div className="flex items-center gap-3 border-t border-line px-3 py-3">
-      <span style={tint(row.symbol)} className="grid size-9 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{row.symbol}</span>
-        <span className="block truncate text-xs text-faint">{row.name}</span>
-      </span>
-      <span className="text-sm tabular-nums">{price(row.price)}</span>
-      <span className={cn("w-16 text-right text-sm font-medium tabular-nums", row.change >= 0 ? "text-up" : "text-down")}>
-        {pct(row.change)}
-      </span>
     </div>
   );
 }

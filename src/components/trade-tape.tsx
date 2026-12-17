@@ -30,14 +30,12 @@ function beep() {
 
 export function TradeTape({
   tokens,
-  paperOn,
   sound,
   onToggleSound,
   onCopy,
   onPick,
 }: {
   tokens: Token[];
-  paperOn: boolean;
   sound: boolean;
   onToggleSound: () => void;
   onCopy: (print: Print, size: number) => void;

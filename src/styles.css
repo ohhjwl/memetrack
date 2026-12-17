@@ -589,6 +589,16 @@ html.standalone nav a {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Command palette field: the dialog frames it, so no focus ring of its own. 16px on phones so iOS does not zoom. */
+.palette-input:focus-visible {
+  box-shadow: none;
+}
+@media (max-width: 767.98px) {
+  .palette-input {
+    font-size: 16px;
+  }
+}
+
 /* iOS zooms the page when a field under 16px gets focus; the desk search stays at 16px on phones. */
 @media (max-width: 767.98px) {
   .desk-search {
@@ -620,6 +630,46 @@ html.standalone nav a {
 .range-hot {
   accent-color: var(--color-hot);
 }
+/* Skeleton rows while the first list loads. */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+.skeleton {
+  display: block;
+  background: var(--color-chip);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* Live numbers (coin rows) flash green or red when they tick. */
+@keyframes tick-up {
+  from {
+    background-color: color-mix(in srgb, var(--color-up) 32%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes tick-down {
+  from {
+    background-color: color-mix(in srgb, var(--color-down) 32%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.tick-up {
+  animation: tick-up 0.9s ease-out;
+}
+.tick-down {
+  animation: tick-down 0.9s ease-out;
+}
+
 /* Settings search: the card a result jumps to flashes briefly. */
 @keyframes find-flash {
   0%,

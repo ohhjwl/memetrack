@@ -1,6 +1,6 @@
 # MemeTrack — project brief for Claude
 
-Non-custodial Solana memecoin desk. Paper trading + real wallet swaps through Jupiter. TanStack Start + React 19 + Tailwind v4. Deployed by dragging the folder onto Vercel (not the zip).
+Non-custodial Solana memecoin desk. Paper trading + real wallet swaps through Jupiter. TanStack Start + React 19 + Tailwind v4. Deployed on Vercel from this GitHub repo (push to `main` = production, every PR gets a preview).
 
 ## Stack
 
@@ -22,7 +22,7 @@ Open http://localhost:8080
 
 ## Environment variables
 
-These live in Vercel project settings (or a local `.env.local` that is not in this zip):
+These live in Vercel project settings (or a local `.env` that is git-ignored):
 
 | Name | Notes |
 | --- | --- |
@@ -46,7 +46,7 @@ These live in Vercel project settings (or a local `.env.local` that is not in th
 | `SOLANA_TRACKER_API_KEY` | Optional. Secret. Free Solana Tracker data API key. Turns on the Axiom tab of the Traders board (`/v2/pnl/leaderboard/top?platform=axiom`). Unset: the tab says it needs the key. |
 | `COPYTOP_API_KEY` | Optional. Secret. copy.top key (free, by email). pump.fun and Fomo tabs work without it at about 20 calls a minute; the server caches each board 3 minutes. |
 
-Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
+Neon project: see the Neon console (ids kept out of the repo).
 
 ## Key files
 
@@ -108,7 +108,9 @@ Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
 - Security (Dec 2026, see `SECURITY.md`): `src/lib/security-core.ts` (pure + tests: rate-limit buckets `RATE_LIMITS` / `classifyRequest` / `classifyFunction` with `HEAVY_FUNCTIONS`, `isPushEndpoint`, `isSafeAvatar`, `checkSwapMessage` pre-sign check for Jupiter swaps, `isKyberRouter` / `evmSwapValue`). `src/start.ts` holds the global middleware: TanStack's CSRF check (must stay first; declaring a start instance drops the built-in one), a per-IP limit on every request (`rate-limit.server.ts`, in-memory per instance) and a per-function limit for RPC-heavy server functions (add new public functions that call upstreams to `HEAVY_FUNCTIONS`). Better Auth: rate limits in the database (`"rateLimit"`), sign-in caps in `auth_attempts` (`auth/attempts.server.ts`; rules `signInBlock`: 10 per email + network (IPv6 /64), 50 per email from anywhere that networks the account signed in from in the last 30 days skip; a good sign-in clears both), optional 2FA (`twoFactor` plugin, Settings > Account > Security in `src/components/security-card.tsx`, code step on `/login`), `bearer` plugin only when `BETTER_AUTH_URL` is unset. Migration `0029_security.sql`. A Jupiter swap that fails `checkSwapMessage` is never signed ("MemeTrack stopped this swap").
 - Account security log + passwords (Dec 17 2026): `src/lib/password-policy-core.ts` (blocklist, tests; used by the Better Auth `before` hook in `src/lib/auth/server.ts`, `applyResetLink`), `src/lib/security-events-core.ts` (+ tests) / `auth/security-events.server.ts` / `security-events.ts` (server fn `getSecurityEvents`), migration `0040_security_events.sql` (`security_events`, 90 days). The Better Auth `after` hook records sign-ups, sign-ins (incl. 2FA verify), wrong passwords on a real account, password / 2FA changes and "sign out others"; a good sign-in clears the per-email counter. Settings > Account > Security (`ActivityBlock` in `security-card.tsx`) lists signed-in devices (per-device sign-out) and recent activity. Paper and contest sells take their coins in one statement (`delete/update ... returning`) so simultaneous sells can't be paid twice. `money()`/`pnl()` return a dash for NaN/Infinity and roll 999,999 up to $1.00M. See `SECURITY.md` "Second pass".
 - Polish pass (Dec 17 2026, SECURITY.md "Third pass"): contest book caps a coin's position at 5% of pool liquidity (`contestBuyRoom` in contest-core, liquidity from `knownLiquidity()` in paper-ledger.server, read with the fill's price). Enforced CSP adds `form-action 'self'`; the full policy `CSP_REPORT_ONLY` (vite.config.ts) is sent report-only and the browser posts violations to `/api/client-errors` (`parseCspReport`, admin Errors desk source `csp`); enforce it once real wallet swaps show no reports. `/embed/**` drops the report-only header. List rows with buttons inside use a stretched `RowButton` (controls.tsx) instead of a button-in-button. `/settings` and `/portfolio` redirect to `/app?tab=…` (tabs also: wallets, contest, chain); a signed-in visit to `/login` goes to the desk; the login page's Instagram card sits under the form.
-- `DEPLOY.txt` — Vercel drag-and-drop steps
+- Command palette (Dec 17 2026): Ctrl/Cmd + K or the header ⌘ button. `src/lib/command-palette-core.ts` (pure + tests: `scoreMatch`, `filterCommands`, `rankCoins`, recent-coins list, `PALETTE_COMMANDS`), `src/components/command-palette.tsx` (combobox/listbox dialog on `useModal`), wired in discover.tsx (`onCommand` maps ids to views, filters and panels; recent coin ids in `mt-recent-coins`, newest first, only coins in the loaded list show). `LiveNumber` (`live-number.tsx`, `tick-core.ts`) flashes the market cap cell on a tick; `.skeleton` rows (`CoinRowsSkeleton`) show while the first list loads; Guides sheet lists shortcuts. Reduce motion kills all three animations through the global rule in styles.css.
+- Open source (Dec 17 2026): MIT `LICENSE`, `README.md` (screenshots in `docs/images/`, made with demo coins), `CONTRIBUTING.md`, `SECURITY.md` ("Open source audit"), PR template. Better Auth is 1.7.x: its generic OAuth client plugin is gone and was unused (email and password only), and `twoFactor.enable` can answer with an email-code method, so `security-card.tsx` checks for `totpURI`. ESLint is at zero warnings; the files that export helpers beside components turn `react-refresh/only-export-components` off in `eslint.config.mjs`.
+- `DEPLOY.txt` — Vercel env var list and deploy steps
 - Installable app (PWA): `public/manifest.webmanifest` (start `/app`, shortcuts `?tab=tokens|traders|portfolio`), `public/sw.js` (offline page, cached `/assets/`, web push; bump `VERSION` when the precache list changes), `public/offline.html`, maskable icons, `public/splash/` iOS launch screens (`node scripts/make-app-icons.mjs "$PWD"`, list in `src/lib/pwa-splash.ts`). `src/lib/pwa.ts` registers the worker and holds the install prompt; `src/components/install-app.tsx` has the desk install banner (second visit, snoozes 14 days) and the Settings "MemeTrack app" card. `src/components/bottom-nav.tsx` is the phone/tablet tab bar (below `lg`) with a lime Buy button in the middle that opens `src/components/quick-buy.tsx` (pick a coin, preset or custom size, one Buy button; Paper in dollars or Wallet in SOL through `tradeLiveSol`; paper Sell 25/50/all; choices saved in `mt-quick-buy`); `src/lib/back-close.ts` makes phone Back close the coin, trader card or open view. Safe-area helpers `pt-safe`/`pb-safe`/`px-safe` in `styles.css`.
 
 ## Current behavior
@@ -151,4 +153,4 @@ Neon project: `crimson-grass-44692187` in org `org-lingering-frost-54079152`.
 
 ## Deploy
 
-Unzip, then drag the `memetrack` folder (the one with `package.json`) onto vercel.com/new. Do not drag the zip. Set the env vars above, then redeploy. See `DEPLOY.txt`.
+Vercel is linked to the GitHub repo: merging to `main` deploys production, and each pull request gets a preview. Set the env vars above, then redeploy. See `DEPLOY.txt`.
