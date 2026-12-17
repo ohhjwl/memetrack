@@ -3,7 +3,7 @@
  * Pure rules + tests: what to send, how to group, what to ignore.
  */
 
-export type ErrorSource = "error" | "rejection" | "boundary";
+export type ErrorSource = "error" | "rejection" | "boundary" | "csp";
 
 export type ErrorReport = {
   message: string;
@@ -126,4 +126,50 @@ export class ReportGate {
     this.seen.add(fp);
     return true;
   }
+}
+
+/* ---------- Content-Security-Policy violation reports ---------- */
+
+/** Where a CSP report's blocked thing came from, as a short host or keyword ("inline", "eval"). */
+function blockedLabel(raw: unknown): string {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return "unknown";
+  if (text === "inline" || text === "eval" || text === "wasm-eval" || text === "self" || text === "data" || text === "blob") return text;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.host : url.protocol.replace(":", "");
+  } catch {
+    return text.slice(0, 60);
+  }
+}
+
+/**
+ * One browser CSP violation report, in either format browsers send: the old `report-uri` body
+ * (`{"csp-report": {...}}`, kebab-case) or a Reporting API list (`[{type: "csp-violation", body}]`,
+ * camelCase; the first entry is used). Grouped by directive + blocked host, so a week of reports
+ * reads as a short list in the admin Errors desk. Extensions' own scripts are ignored.
+ */
+export function parseCspReport(body: unknown, release = ""): ErrorReport | null {
+  let r: Record<string, unknown> | null = null;
+  if (Array.isArray(body)) {
+    const first = body.find((item) => item && typeof item === "object" && (item as { type?: unknown }).type === "csp-violation") as { body?: unknown } | undefined;
+    if (first?.body && typeof first.body === "object") r = first.body as Record<string, unknown>;
+  } else if (body && typeof body === "object" && (body as Record<string, unknown>)["csp-report"]) {
+    r = (body as Record<string, Record<string, unknown>>)["csp-report"];
+  }
+  if (!r || typeof r !== "object") return null;
+  const pick = (...keys: string[]) => keys.map((key) => r![key]).find((value) => typeof value === "string" && value) as string | undefined;
+  const directive = (pick("effectiveDirective", "effective-directive", "violated-directive") ?? "").split(" ")[0].slice(0, 40);
+  const blocked = pick("blockedURL", "blocked-uri") ?? "";
+  const sourceFile = pick("sourceFile", "source-file") ?? "";
+  if (!directive) return null;
+  if (/^(chrome|moz|safari|safari-web)-extension:/i.test(blocked) || /^(chrome|moz|safari|safari-web)-extension:/i.test(sourceFile)) return null;
+  const sample = scrub(pick("sample", "script-sample") ?? "", 80);
+  return {
+    message: scrub(`CSP would block ${directive}: ${blockedLabel(blocked)}`, MAX_MESSAGE),
+    stack: [sourceFile && `source ${scrub(cleanUrl(sourceFile) || sourceFile, 200)}`, sample && `sample ${sample}`].filter(Boolean).join("\n"),
+    source: "csp",
+    url: cleanUrl(pick("documentURL", "document-uri") ?? ""),
+    release: release.slice(0, 40),
+  };
 }

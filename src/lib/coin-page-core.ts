@@ -67,10 +67,14 @@ const UNITS: [number, string][] = [
 
 export function compact(value: number) {
   if (!(value > 0) || !Number.isFinite(value)) return "—";
-  for (const [size, unit] of UNITS) {
+  for (let i = 0; i < UNITS.length; i += 1) {
+    const [size, unit] = UNITS[i];
     if (value >= size) {
       const n = value / size;
-      return `$${n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2)}${unit}`;
+      const text = n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2);
+      // 999,999.5 rounds to "1000K": say "1.00M" instead.
+      if (Number(text) >= 1000 && i > 0) return `$${(value / UNITS[i - 1][0]).toFixed(2)}${UNITS[i - 1][1]}`;
+      return `$${text}${unit}`;
     }
   }
   return `$${value.toFixed(0)}`;

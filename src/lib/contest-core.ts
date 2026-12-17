@@ -79,12 +79,28 @@ export function prizeFor(place: number) {
 }
 
 /**
+ * One coin's contest position may cost at most this share of its pool liquidity, so nobody "buys"
+ * $10,000 of a coin with $2,000 in its pool at the quoted price (a fill no real trade could get).
+ */
+export const CONTEST_MAX_LIQUIDITY_SHARE = 0.05;
+
+/**
+ * Dollars a contest position in one coin can still grow by: 5% of the pool's liquidity minus what
+ * is already in it. Unknown liquidity (0) means no cap, so a data hiccup never blocks a buy.
+ */
+export function contestBuyRoom(liquidityUsd: number, heldCost: number): number {
+  const liq = num(liquidityUsd);
+  if (!(liq > 0)) return Number.POSITIVE_INFINITY;
+  return Math.max(0, liq * CONTEST_MAX_LIQUIDITY_SHARE - Math.max(0, num(heldCost)));
+}
+
+/**
  * How much of a buy the contest book takes. The contest book can be smaller
  * than the main paper book (it starts over each week), so a buy is capped at
- * the contest cash left. Returns 0 when it's too small to count.
+ * the contest cash left, and at `room` (see contestBuyRoom). Returns 0 when it's too small to count.
  */
-export function contestSpend(requested: number, cash: number) {
-  const spend = Math.min(num(requested), num(cash));
+export function contestSpend(requested: number, cash: number, room = Number.POSITIVE_INFINITY) {
+  const spend = Math.min(num(requested), num(cash), room >= 0 ? room : 0);
   return spend >= CONTEST_MIN_BUY ? Math.round(spend * 100) / 100 : 0;
 }
 

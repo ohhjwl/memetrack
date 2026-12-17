@@ -218,7 +218,7 @@ export function FirstTradeGuide({
 
   return (
     <section aria-labelledby={titleId} className={cn(place, "shadow-pop guide-in rounded-2xl border border-line bg-panel")}>
-      <div className="flex items-center gap-2 px-4 pt-3">
+      <div className="flex items-center gap-2 px-4 pt-2 sm:pt-3">
         <ProgressRing done={done} total={total} />
         <h2 id={titleId} className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-[0.08em] text-faint">
           First trade · {done}/{total}
@@ -230,15 +230,16 @@ export function FirstTradeGuide({
           <X className="size-4" aria-hidden />
         </button>
       </div>
-      <div className="mx-4 mt-2 h-1 overflow-hidden rounded-full bg-raise" aria-hidden>
+      <div className="mx-4 mt-2 hidden h-1 overflow-hidden rounded-full bg-raise sm:block" aria-hidden>
         <div className="h-full rounded-full bg-hot transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
       </div>
 
       {meta ? (
-        <div className="px-4 pb-4 pt-3" aria-live="polite">
-          <p className="font-display text-xl font-bold leading-tight tracking-[-0.02em]">{meta.title}</p>
-          <p className="mt-1 text-sm">{stepBody(step, coinOpen, meta.body)}</p>
-          <p className="mt-1 text-xs text-faint">{meta.why}</p>
+        <div className="px-4 pb-3 pt-1.5 sm:pb-4 sm:pt-3" aria-live="polite">
+          <p className="font-display text-lg font-bold leading-tight tracking-[-0.02em] sm:text-xl">{meta.title}</p>
+          <p className="mt-1 text-[0.8125rem] leading-snug sm:text-sm">{stepBody(step, coinOpen, meta.body)}</p>
+          {/* Phones keep the card short so it doesn't cover the list it points at. */}
+          <p className="mt-1 hidden text-xs text-faint sm:block">{meta.why}</p>
           {lot && (step === "protect" || step === "portfolio" || step === "sell") ? (
             <p className="mt-2 flex items-center justify-between rounded-xl bg-raise px-3 py-2 text-xs">
               <span className="font-semibold">{lot.symbol}</span>
@@ -251,7 +252,7 @@ export function FirstTradeGuide({
         </div>
       ) : null}
 
-      <div className="border-t border-line">
+      <div className="hidden border-t border-line sm:block">
         <button
           type="button"
           aria-expanded={list}

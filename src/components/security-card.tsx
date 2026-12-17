@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { renderSVG } from "uqr";
 import { Copy, Download, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
+import { getSecurityEvents } from "@/lib/security-events";
+import { deviceLabel, groupEvents, type SecurityEvent } from "@/lib/security-events-core";
 import { cn } from "@/lib/utils";
 
 /**
@@ -356,11 +358,114 @@ function PasswordBlock() {
   );
 }
 
+type DeviceSession = { id: string; token: string; userAgent: string | null; createdAt: string | Date; current: boolean };
+
+function ago(value: string | Date) {
+  const sec = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000));
+  if (sec < 90) return "just now";
+  if (sec < 5400) return `${Math.round(sec / 60)} min ago`;
+  if (sec < 129600) return `${Math.round(sec / 3600)} h ago`;
+  return `${Math.round(sec / 86400)} days ago`;
+}
+
+/** Where the account is signed in (with a sign-out per device) and its recent security activity. */
+function ActivityBlock() {
+  const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
+  const [events, setEvents] = useState<SecurityEvent[] | null>(null);
+  const [busy, setBusy] = useState("");
+
+  async function load() {
+    try {
+      const [list, current, log] = await Promise.all([authClient.listSessions(), authClient.getSession(), getSecurityEvents()]);
+      const here = current.data?.session?.token ?? "";
+      const rows = ((list.data ?? []) as { id: string; token: string; userAgent?: string | null; createdAt: string | Date }[]).map((row) => ({
+        id: row.id,
+        token: row.token,
+        userAgent: row.userAgent ?? null,
+        createdAt: row.createdAt,
+        current: row.token === here,
+      }));
+      setSessions(rows.sort((a, b) => Number(b.current) - Number(a.current) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+      setEvents(log);
+    } catch {
+      setSessions([]);
+      setEvents([]);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function signOutDevice(row: DeviceSession) {
+    setBusy(row.token);
+    try {
+      const res = await authClient.revokeSession({ token: row.token });
+      if (res.error) throw res.error;
+      toast.success("That device is signed out");
+      await load();
+    } catch (err) {
+      toast.error(errorText(err, "Couldn't sign that device out."));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const grouped = useMemo(() => groupEvents(events ?? []).slice(0, 10), [events]);
+  if (sessions === null) return <p className="text-sm text-muted">Loading devices…</p>;
+  return (
+    <div className="grid gap-4">
+      <div>
+        <p className="text-sm font-semibold">Where you're signed in</p>
+        <ul className="mt-2 grid gap-2" aria-label="Signed-in devices">
+          {sessions.length === 0 ? <li className="text-sm text-muted">Couldn't load your devices.</li> : null}
+          {sessions.slice(0, 8).map((row) => (
+            <li key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="font-semibold">{deviceLabel(row.userAgent)}</span>
+                {row.current ? <span className="ml-2 rounded-full bg-hot/15 px-2 py-0.5 text-xs font-semibold text-hot">This device</span> : null}
+                <span className="block text-xs text-muted">Signed in {ago(row.createdAt)}</span>
+              </span>
+              {row.current ? null : (
+                <button type="button" onClick={() => void signOutDevice(row)} disabled={busy === row.token} className={cn(secondary, "h-9 shrink-0 px-3 text-xs")}>
+                  <LogOut className="size-3.5" aria-hidden />
+                  Sign out
+                </button>
+              )}
+            </li>
+          ))}
+          {sessions.length > 8 ? <li className="text-xs text-muted">and {sessions.length - 8} older devices. "Sign out other devices" above ends all of them.</li> : null}
+        </ul>
+      </div>
+      {grouped.length ? (
+        <div>
+          <p className="text-sm font-semibold">Recent activity</p>
+          <p className="text-xs text-muted">See something you don't recognise? Change your password and sign out the other devices.</p>
+          <ul className="mt-2 grid gap-1" aria-label="Recent security activity">
+            {grouped.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                <span className={row.kind === "sign_in_failed" ? "text-down" : ""}>
+                  {row.label}
+                  {row.count > 1 ? ` (${row.count} times)` : ""}
+                </span>
+                <span className="text-xs text-muted">
+                  {row.device}
+                  {row.ip ? ` · ${row.ip}` : ""} · {ago(row.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SecurityCard() {
   return (
     <Section title="Security" note="Protect the account that holds your paper record, saved wallets, copy rules and plan.">
       <TwoFactorBlock />
       <PasswordBlock />
+      <ActivityBlock />
     </Section>
   );
 }

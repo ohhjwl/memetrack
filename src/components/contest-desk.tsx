@@ -6,6 +6,7 @@ import { getContest, type Contest } from "@/lib/contest";
 import {
   CONTEST_MIN_ACCOUNT_DAYS,
   CONTEST_START_CASH,
+  CONTEST_MAX_LIQUIDITY_SHARE,
   blockMessage,
   placeLabel,
   timeLeft,
@@ -142,9 +143,9 @@ export function ContestStrip({ contest, onOpen }: { contest: Contest | null; onO
       className="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[11px] hover:bg-raise"
     >
       <Trophy className="size-3.5 shrink-0 text-up" aria-hidden />
-      <span className="font-semibold text-fg">{seasonTitle(contest.week)}</span>
-      <span className="text-faint">{timeLeft(contest.endsAt - now)}</span>
-      <span className="ml-auto truncate text-muted">{mine?.rank ? `You're #${mine.rank}` : prizeSummary(contest.prizes)}</span>
+      <span className="shrink-0 whitespace-nowrap font-semibold text-fg">{seasonTitle(contest.week)}</span>
+      <span className="shrink-0 whitespace-nowrap text-faint">{timeLeft(contest.endsAt - now)}</span>
+      <span className="ml-auto min-w-0 truncate text-muted">{mine?.rank ? `You're #${mine.rank}` : prizeSummary(contest.prizes)}</span>
     </button>
   );
 }
@@ -347,7 +348,7 @@ export function ContestDesk({
                 Past seasons
               </h3>
               {contest.history.length === 0 ? (
-                <p className="px-4 py-5 text-sm text-muted">The first winners are announced when this season ends.</p>
+                <p className="px-4 py-5 text-sm text-muted">No finished season has winners yet. They show up here when a season ends.</p>
               ) : (
                 <ul>
                   {contest.history.map((week) => (
@@ -404,6 +405,10 @@ export function ContestDesk({
                   {CONTEST_START_CASH.toLocaleString()} contest book for that week, at the price our server checks, not the one your browser shows.
                 </li>
                 <li>Only trades made this week count. Selling a coin you bought before Monday doesn't change your contest score.</li>
+                <li>
+                  One coin can take at most {Math.round(CONTEST_MAX_LIQUIDITY_SHARE * 100)}% of its pool's liquidity in your contest book, so a $2,000 pool
+                  allows a $100 position. Bigger buys still fill on paper; only that much counts for the contest.
+                </li>
                 <li>Your score is contest cash plus open positions at market price, minus $10,000. Holding a loser doesn't hide it.</li>
                 <li>
                   To win a prize: close at least {contest.minSells} paper trades in the week, finish up, be visible on the leaderboard, and have an

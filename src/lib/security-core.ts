@@ -137,9 +137,21 @@ export function tooManyMessage(retryAfterSec: number): string {
 
 /* ---------- sign-in attempts per account ---------- */
 
-/** Sign-in attempts allowed per email address in `SIGN_IN_WINDOW_SEC`, from any IP. */
-export const SIGN_IN_MAX_PER_EMAIL = 10;
+/**
+ * Wrong passwords are limited two ways, so a stranger can't lock someone out by typing their
+ * email ten times:
+ * - per email + network: `SIGN_IN_MAX_PER_PAIR` tries in the window. Locks only the network
+ *   doing the guessing (an IPv6 /64 counts as one network, so rotating addresses inside one
+ *   home or server block doesn't help).
+ * - per email from anywhere: `SIGN_IN_MAX_PER_EMAIL` tries, which stops guessing spread over many
+ *   networks. The owner's own networks (where this account signed in during the last
+ *   `TRUSTED_NETWORK_DAYS`) skip this one, so even a big distributed attack can't lock them out.
+ * A good sign-in clears both counters.
+ */
+export const SIGN_IN_MAX_PER_PAIR = 10;
+export const SIGN_IN_MAX_PER_EMAIL = 50;
 export const SIGN_IN_WINDOW_SEC = 15 * 60;
+export const TRUSTED_NETWORK_DAYS = 30;
 
 /** The key a sign-in attempt counts against (lower-cased, trimmed email). Null for junk. */
 export function signInKey(email: unknown): string | null {
@@ -147,6 +159,42 @@ export function signInKey(email: unknown): string | null {
   const clean = email.trim().toLowerCase();
   if (!clean || clean.length > 254 || !clean.includes("@")) return null;
   return `signin:${clean}`;
+}
+
+/** The network an address belongs to: the address itself for IPv4, the /64 for IPv6. "" if unknown. */
+export function networkOf(ip: string): string {
+  const clean = (ip ?? "").trim().toLowerCase();
+  if (!clean) return "";
+  if (!clean.includes(":")) return /^\d{1,3}(\.\d{1,3}){3}$/.test(clean) ? clean : "";
+  // IPv4-mapped IPv6 (::ffff:1.2.3.4) is really IPv4.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(clean);
+  if (mapped) return mapped[1];
+  if (!/^[0-9a-f:]+$/.test(clean)) return "";
+  const [head, tail = ""] = clean.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const fill = clean.includes("::") ? Array(Math.max(0, 8 - left.length - right.length)).fill("0") : [];
+  const groups = [...left, ...fill, ...right];
+  if (groups.length !== 8) return "";
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** The email + network key. Null when either is unknown (then only the account cap applies). */
+export function signInPairKey(email: unknown, ip: string): string | null {
+  const account = signInKey(email);
+  const network = networkOf(ip);
+  return account && network ? `${account}|${network}` : null;
+}
+
+/** What to tell a sign-in attempt, given the counts so far (this one included). Null = go ahead. */
+export function signInBlock(input: { pairCount: number; accountCount: number; trustedNetwork: boolean }): string | null {
+  if (input.pairCount > SIGN_IN_MAX_PER_PAIR) {
+    return "Too many wrong passwords from this network. Wait 15 minutes, or reset your password.";
+  }
+  if (!input.trustedNetwork && input.accountCount > SIGN_IN_MAX_PER_EMAIL) {
+    return "This account is getting a lot of sign-in attempts, so new devices are paused for 15 minutes. Sign in from a network you've used before, or reset your password.";
+  }
+  return null;
 }
 
 /* ---------- web push endpoints ---------- */
@@ -270,4 +318,27 @@ export function evmSwapValue(side: "buy" | "sell", quotedIn: bigint, built: stri
   }
   if (side === "sell") return value === 0n ? value : null;
   return value > 0n && value <= quotedIn ? value : null;
+}
+
+/* ---------- same-origin browser requests ---------- */
+
+type HeaderBag = { get(name: string): string | null };
+
+/**
+ * True only for a request a browser made from one of our own pages. `Sec-Fetch-Site` decides when
+ * the browser sends it; older browsers fall back to `Origin` / `Referer` pointing at our host.
+ * A script (curl, a bot) that sends none of them is refused, so the keyed Jupiter relay can't be
+ * driven without a browser page. (A script can still fake the headers; the rate limit is what
+ * bounds that, this only removes the lazy case.)
+ */
+export function isSameOriginBrowserRequest(headers: HeaderBag, host: string): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const from = headers.get("origin") ?? headers.get("referer");
+  if (!from) return false;
+  try {
+    return new URL(from).host === host;
+  } catch {
+    return false;
+  }
 }

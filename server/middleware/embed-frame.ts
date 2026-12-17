@@ -17,6 +17,9 @@ export default async function embedFrame(event: EmbedEvent, next: () => unknown)
   if (event.url.pathname.startsWith("/embed/")) {
     event.res.headers.delete("x-frame-options");
     event.res.headers.set("content-security-policy", "frame-ancestors *; base-uri 'self'; object-src 'none'");
+    // The site-wide report-only policy says frame-ancestors 'none', which would report every
+    // widget a site embeds. Widgets don't run the desk's scripts, so they go without it.
+    event.res.headers.delete("content-security-policy-report-only");
   }
   return result;
 }

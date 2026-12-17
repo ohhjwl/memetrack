@@ -95,6 +95,7 @@ import { WatchAlertSheet, WatchlistPanel } from "@/components/watchlist-panel";
 import { useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
 import { ruleActive } from "@/lib/watch-alerts-core";
 import { SIGN_IN_PATH } from "@/lib/auth/gates";
+import { RowButton } from "@/components/controls";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
@@ -468,7 +469,7 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyReady, me?.userId, stored]);
 
-  // Home-screen shortcuts open a section: /app?tab=tokens|traders|feed|hot|portfolio.
+  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -483,6 +484,10 @@ export function Discover() {
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
     else if (tab === "learn") setView("learn");
+    else if (tab === "settings") setView("settings");
+    else if (tab === "wallets") setView("wallets");
+    else if (tab === "contest") setView("contest");
+    else if (tab === "chain") setView("chain");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");
@@ -2662,12 +2667,15 @@ export function Discover() {
                 : movers.map((token) => {
                     const move = dollarMove(token, "h24");
                     return (
-                      <button
+                      <div
                         key={token.id}
-                        type="button"
-                        onClick={() => setSelected(token)}
-                        className="flex min-w-0 flex-col gap-2 rounded-xl border border-line/60 bg-raise p-2.5 text-left hover:border-line hover:bg-chip"
+                        className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-line/60 bg-raise p-2.5 text-left hover:border-line hover:bg-chip"
                       >
+                        <RowButton
+                          label={`${token.symbol}, ${move >= 0 ? "up" : "down"} ${money(Math.abs(move))} today. Open chart`}
+                          onClick={() => setSelected(token)}
+                          className="rounded-xl"
+                        />
                         <span className="flex min-w-0 items-center gap-2">
                           <Mark token={token} className="size-7" />
                           <span className="truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
@@ -2677,9 +2685,9 @@ export function Discover() {
                             {move >= 0 ? "+" : ""}
                             {money(move)}
                           </span>
-                          <SafetyBadge token={token} compact />
+                          <SafetyBadge token={token} compact className="relative z-10" />
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
             </div>
@@ -2881,19 +2889,9 @@ export function Discover() {
                   return (
                     <div
                       key={token.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`}
-                      onClick={() => setSelected(token)}
-                      onKeyDown={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          setSelected(token);
-                        }
-                      }}
-                      className="group grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
+                      className="group relative grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
                     >
+                      <RowButton label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`} onClick={() => setSelected(token)} />
                       <span className="flex min-w-0 items-center gap-2">
                         <button
                           type="button"
@@ -2903,7 +2901,7 @@ export function Discover() {
                             event.stopPropagation();
                             toggleWatch(token);
                           }}
-                          className={cn("tap -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
+                          className={cn("tap relative z-10 -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
                         >
                           <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
                         </button>
@@ -2917,7 +2915,7 @@ export function Discover() {
                                 <span className="sr-only sm:not-sr-only">Hot</span>
                               </span>
                             ) : null}
-                            <SafetyBadge token={token} compact="phone" />
+                            <SafetyBadge token={token} compact="phone" className="relative z-10" />
                           </span>
                           <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
                             <ChainChip chain={token.chain} />
@@ -2933,7 +2931,8 @@ export function Discover() {
                             event.stopPropagation();
                             copyCa(token.address);
                           }}
-                          className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
+                          aria-label={`Copy ${token.symbol} contract address`}
+                          className="relative z-10 inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
                         >
                           <Copy className="size-3" />
                           CA
@@ -3100,7 +3099,7 @@ export function Discover() {
           <button
             type="button"
             onClick={() => setView(view === "wallets" ? "discover" : "wallets")}
-            aria-label="Wallet tracker"
+            aria-label="Wallets"
             aria-pressed={view === "wallets"}
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
@@ -4095,12 +4094,8 @@ function SearchBox({
           <p className="eyebrow px-2 pt-3 pb-1">Tokens</p>
           {searching ? <p className="px-3 py-2 text-sm text-muted">Searching…</p> : null}
           {hits.map((token) => (
-            <button
-              key={token.id}
-              type="button"
-              onClick={() => onToken(token)}
-              className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-raise"
-            >
+            <div key={token.id} className="relative flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-raise">
+              <RowButton label={`${token.symbol}, ${token.name}, ${pct(token.change.h24)} today`} onClick={() => onToken(token)} className="rounded-xl" />
               <Mark token={token} className="size-7" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{token.symbol}</span>
@@ -4109,9 +4104,9 @@ function SearchBox({
                   <span className="truncate">{token.name}</span>
                 </span>
               </span>
-              <SafetyBadge token={token} />
+              <SafetyBadge token={token} className="relative z-10" />
               <span className={cn("text-xs", token.change.h24 >= 0 ? "text-up" : "text-down")}>{pct(token.change.h24)}</span>
-            </button>
+            </div>
           ))}
           {!searching && hits.length === 0 ? <p className="px-3 py-2 text-sm text-muted">No token matches.</p> : null}
         </div>

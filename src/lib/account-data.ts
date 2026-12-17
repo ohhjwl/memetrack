@@ -78,9 +78,16 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     `;
     const hash = login[0]?.password;
     if (!hash) return { ok: false, reason: "This account has no password to check" };
+    // This form checks the password like the sign-in page does, so it is counted like it: five
+    // wrong tries in 15 minutes and it stops (someone on a borrowed session can't guess here).
+    const { countAttempt, clearAttempts } = await import("@/lib/auth/attempts.server");
+    const attemptKey = `delete:${userId}`;
+    if ((await countAttempt(attemptKey, 15 * 60)) > 5)
+      return { ok: false, reason: "Too many wrong passwords. Wait 15 minutes and try again." };
     const { verifyPassword } = await import("better-auth/crypto");
     if (!(await verifyPassword({ hash, password: data.password })))
       return { ok: false, reason: "That password isn't right" };
+    await clearAttempts(attemptKey);
 
     // Stop card billing first. If Stripe won't cancel, keep the account so nobody is billed for a deleted one.
     const subId = profile[0]?.stripe_subscription_id ?? "";

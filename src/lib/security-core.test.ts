@@ -12,7 +12,13 @@ import {
   isKyberRouter,
   isPushEndpoint,
   isSafeAvatar,
+  isSameOriginBrowserRequest,
   signInKey,
+  signInPairKey,
+  signInBlock,
+  networkOf,
+  SIGN_IN_MAX_PER_PAIR,
+  SIGN_IN_MAX_PER_EMAIL,
   tooManyMessage,
   type SwapMessage,
 } from "./security-core.ts";
@@ -193,4 +199,31 @@ test("an EVM swap never sends more native coin than quoted", () => {
   assert.equal(evmSwapValue("sell", 1000n, undefined), 0n);
   assert.equal(evmSwapValue("sell", 1000n, "5"), null);
   assert.equal(evmSwapValue("buy", 1000n, "abc"), null);
+});
+
+test("only browser requests from our own pages may use the Jupiter relay", () => {
+  const h = (map: Record<string, string>) => ({ get: (k: string) => map[k] ?? null });
+  assert.equal(isSameOriginBrowserRequest(h({ "sec-fetch-site": "same-origin" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ "sec-fetch-site": "cross-site" }), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({}), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "https://memetrack.lol" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ referer: "https://memetrack.lol/app" }), "memetrack.lol"), true);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "https://memetrack.lol.evil.com" }), "memetrack.lol"), false);
+  assert.equal(isSameOriginBrowserRequest(h({ origin: "not a url" }), "memetrack.lol"), false);
+});
+
+test("sign-in lockout is per email + network, with a looser account cap the owner's networks skip", () => {
+  assert.equal(networkOf("1.2.3.4"), "1.2.3.4");
+  assert.equal(networkOf("::ffff:1.2.3.4"), "1.2.3.4");
+  assert.equal(networkOf("2001:db8:0:1:aaaa::1"), "2001:db8:0:1::/64");
+  assert.equal(networkOf("2001:db8:0:1:bbbb:cccc:dddd:eeee"), "2001:db8:0:1::/64");
+  assert.equal(networkOf("2001:0db8::1"), "2001:db8:0:0::/64");
+  assert.equal(networkOf("nonsense"), "");
+  assert.equal(networkOf(""), "");
+  assert.equal(signInPairKey("Me@x.com", "1.2.3.4"), "signin:me@x.com|1.2.3.4");
+  assert.equal(signInPairKey("Me@x.com", ""), null);
+  assert.equal(signInBlock({ pairCount: 3, accountCount: 3, trustedNetwork: false }), null);
+  assert.match(signInBlock({ pairCount: SIGN_IN_MAX_PER_PAIR + 1, accountCount: 11, trustedNetwork: true }) ?? "", /this network/);
+  assert.match(signInBlock({ pairCount: 1, accountCount: SIGN_IN_MAX_PER_EMAIL + 1, trustedNetwork: false }) ?? "", /new devices are paused/);
+  assert.equal(signInBlock({ pairCount: 1, accountCount: SIGN_IN_MAX_PER_EMAIL + 500, trustedNetwork: true }), null);
 });

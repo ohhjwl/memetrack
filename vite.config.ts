@@ -54,6 +54,29 @@ function pgliteBootstrapPlugin(): Plugin {
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
+/**
+ * Candidate full policy (report-only for now). Scripts only from this site (plus inline, which
+ * TanStack's hydration and the display-prefs boot script need) and Vercel's analytics; data from
+ * any https/wss host (DexScreener, RPCs, Jupiter fallbacks run in the browser).
+ */
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://va.vercel-scripts.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https: wss:",
+  "frame-src 'self' https:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "media-src 'self' data: blob:",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "report-uri /api/client-errors",
+].join("; ");
+
 export default defineConfig(({ command, isPreview }) => ({
   // Short build id for crash reports (Admin desk > Errors): which deploy an error came from.
   define: { __RELEASE__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 7)) },
@@ -93,9 +116,12 @@ export default defineConfig(({ command, isPreview }) => ({
               "/**": {
                 headers: {
                   "X-Frame-Options": "DENY",
-                  // Framing refused; no <base> hijack or plugin objects. A full script-src policy would
-                  // also need every wallet, chart and analytics origin listed; see SECURITY.md.
-                  "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+                  // Framing refused; no <base> hijack, plugin objects, or forms posting off-site.
+                  "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+                  // The full policy runs report-only first: the browser enforces nothing, it only reports
+                  // what it would block to /api/client-errors (admin Errors desk, source "csp"). Once a
+                  // week of real wallet swaps shows no reports, move it into the header above. SECURITY.md.
+                  "Content-Security-Policy-Report-Only": CSP_REPORT_ONLY,
                   "Strict-Transport-Security": "max-age=63072000",
                   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
                   "X-Content-Type-Options": "nosniff",
@@ -109,6 +135,9 @@ export default defineConfig(({ command, isPreview }) => ({
               "/embed/**": {
                 headers: {
                   "Content-Security-Policy": "frame-ancestors *; base-uri 'self'; object-src 'none'",
+                  // Same report-only policy but framing allowed, in case the platform merges this
+                  // rule with the site-wide one (the embed-frame middleware also drops it).
+                  "Content-Security-Policy-Report-Only": CSP_REPORT_ONLY.replace("frame-ancestors 'none'", "frame-ancestors *"),
                   "Strict-Transport-Security": "max-age=63072000",
                   "X-Content-Type-Options": "nosniff",
                   "Referrer-Policy": "strict-origin-when-cross-origin",
