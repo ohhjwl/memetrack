@@ -718,7 +718,7 @@ export function CoinChart({
       nowLineRef.current = null;
       linesRef.current = [];
     };
-  }, [hasCandles, token.id, frame, axis, paneKey]);
+  }, [hasCandles, token.id, frame, spec.group, axis, paneKey]);
 
   const studies = useMemo(() => computeIndicators(candles, ind, spec), [candles, ind, spec]);
 

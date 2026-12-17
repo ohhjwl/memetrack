@@ -1,9 +1,9 @@
 // Makes the maskable icons, notification badge and iOS launch screens.
 // Run: node scripts/make-app-icons.mjs "$PWD"
 import { Resvg } from "@resvg/resvg-js";
-import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 const root = process.argv[2];
-const mark = (s) => `<path d="M15 47V20l17 17 17-20" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M38.5 15.5H50.5V27.5" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="47" r="3.6" fill="#3DDC84"/>`;
+const mark = () => `<path d="M15 47V20l17 17 17-20" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M38.5 15.5H50.5V27.5" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="47" r="3.6" fill="#3DDC84"/>`;
 const png = (svg, w, fonts) => new Resvg(svg, { fitTo: { mode: "width", value: w }, font: fonts ? { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: "Inter" } : { loadSystemFonts: false } }).render().asPng();
 // Maskable: full-bleed background, mark inside the 80% safe zone (scaled to 62%).
 const maskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#07070A"/><g transform="translate(32 32) scale(0.62) translate(-32 -32)">${mark()}</g></svg>`;

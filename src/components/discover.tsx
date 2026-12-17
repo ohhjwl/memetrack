@@ -357,7 +357,7 @@ export function Discover() {
   const [meReady, setMeReady] = useState(false);
   const deskLayout = useDeskLayout(me?.userId ?? null, meReady);
   const [layoutOpen, setLayoutOpen] = useState(false);
-  const [mission, setMission] = useState("");
+  const [mission] = useState("");
   const [notes, setNotes] = useState<DeskNote[]>([]);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [activeNote, setActiveNote] = useState<string | null>(null);
@@ -636,6 +636,8 @@ export function Discover() {
 
   useEffect(() => {
     void refreshWallet();
+    // Re-read only when the active wallet changes, not whenever refreshWallet gets a new identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walletAddr, selected?.address]);
 
   useEffect(() => {
@@ -2966,7 +2968,6 @@ export function Discover() {
         return (
           <TradeTape
             tokens={tokens}
-            paperOn={paperOn}
             sound={book.sound}
             onToggleSound={() => setBook((current) => ({ ...current, sound: !current.sound }))}
             onPick={(print) => setSelected(tokenFromPrint(print))}
@@ -4023,17 +4024,6 @@ function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
-  return (
-    <div className="rounded-xl border border-line/60 bg-raise px-2.5 py-2">
-      <div className="text-[0.6875rem] text-faint">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down")}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
 function SearchBox({
   inputRef,
   query,
@@ -4111,47 +4101,6 @@ function SearchBox({
           {!searching && hits.length === 0 ? <p className="px-3 py-2 text-sm text-muted">No token matches.</p> : null}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function PerpsPanel({ rows, onClose }: { rows: Perp[]; onClose: () => void }) {
-  const chains = rows.filter((row) => row.group === "chain");
-  const stocks = rows.filter((row) => row.group === "stock");
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Perpetuals</h2>
-          <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
-            Back
-          </button>
-        </div>
-        <section className="rounded-2xl border border-line bg-panel">
-          <PanelHead title="Chains" extra={<span className="text-xs text-faint">BTC · XRP · SOL · ETH · BNB</span>} />
-          {chains.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Loading quotes…</p> : chains.map((row) => <PerpRow key={row.symbol} row={row} />)}
-        </section>
-        <section className="rounded-2xl border border-line bg-panel">
-          <PanelHead title="AI and crypto-linked stocks" extra={<span className="text-xs text-faint">moves that pull memecoins</span>} />
-          {stocks.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Loading quotes…</p> : stocks.map((row) => <PerpRow key={row.symbol} row={row} />)}
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function PerpRow({ row }: { row: Perp }) {
-  return (
-    <div className="flex items-center gap-3 border-t border-line px-3 py-3">
-      <span style={tint(row.symbol)} className="grid size-9 place-items-center rounded-full bg-chip text-[0.625rem] font-semibold ring-1 ring-inset ring-fg/10">{row.symbol.slice(0, 3)}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{row.symbol}</span>
-        <span className="block truncate text-xs text-faint">{row.name}</span>
-      </span>
-      <span className="text-sm tabular-nums">{price(row.price)}</span>
-      <span className={cn("w-16 text-right text-sm font-medium tabular-nums", row.change >= 0 ? "text-up" : "text-down")}>
-        {pct(row.change)}
-      </span>
     </div>
   );
 }
