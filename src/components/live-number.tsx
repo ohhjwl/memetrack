@@ -13,7 +13,10 @@ export function LiveNumber({ value, text, className }: { value: number; text: st
   useEffect(() => {
     const dir = tickDirection(last.current, value);
     last.current = value;
-    if (!dir) return;
+    if (!dir) {
+      setTick(null);
+      return;
+    }
     setTick((current) => ({ dir, n: (current?.n ?? 0) + 1 }));
     const timer = window.setTimeout(() => setTick(null), 900);
     return () => window.clearTimeout(timer);

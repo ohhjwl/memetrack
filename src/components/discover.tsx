@@ -1122,10 +1122,11 @@ export function Discover() {
     }
   }, []);
 
+  const selectedId = selected?.id;
   useEffect(() => {
-    if (!selected) return;
+    if (!selectedId) return;
     setRecentCoins((list) => {
-      const next = pushRecent(list, selected.id);
+      const next = pushRecent(list, selectedId);
       try {
         localStorage.setItem("mt-recent-coins", JSON.stringify(next));
       } catch {
@@ -1133,12 +1134,12 @@ export function Discover() {
       }
       return next;
     });
-  }, [selected]);
+  }, [selectedId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Ctrl/Cmd + K opens the command palette from anywhere, even while typing.
-      if ((event.key === "k" || event.key === "K") && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+      if (event.code === "KeyK" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         setPaletteOpen((open) => !open);
         return;
@@ -1228,6 +1229,11 @@ export function Discover() {
   }, [tokens, chainExtra]);
   // Every starred coin, trending or not (looked up by id when it isn't in the list).
   const watchedTokens = useWatchedTokens(watch, deskTokens);
+  // Coins the command palette can find: the desk list plus starred coins that are not trending.
+  const paletteCoins = useMemo(() => {
+    const have = new Set(deskTokens.map((token) => token.id));
+    return [...deskTokens, ...watchedTokens.list.filter((token) => !have.has(token.id))];
+  }, [deskTokens, watchedTokens.list]);
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
@@ -3660,13 +3666,16 @@ export function Discover() {
       />
       <CommandPalette
         open={paletteOpen}
-        coins={tokens}
+        coins={paletteCoins}
         recentIds={recentCoins}
         hideLayout={typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches}
         onClose={() => setPaletteOpen(false)}
         onCoin={(coin) => setSelected(coin)}
         onCommand={(id) => {
           if (id === "guides") return setGuidesOpen(true);
+          // The coin screen and trader card cover the desk, so close them or the command would happen out of sight.
+          setSelected(null);
+          setTrader(null);
           if (id === "layout") {
             setView("discover");
             return setLayoutOpen(true);

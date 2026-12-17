@@ -4,7 +4,7 @@ Thanks for looking. MemeTrack is a small, opinionated project, so a quick issue 
 
 ## Set up
 
-You need Node.js 22 or newer.
+You need Node.js 22.6 or newer.
 
 ```bash
 git clone https://github.com/ohhjwl/memetrack.git
@@ -24,7 +24,7 @@ Run what CI runs:
 
 ```bash
 npm run ci      # migrations check, typecheck, tests, lint
-npm run build   # needs the same env as a deploy; at least BETTER_AUTH_SECRET
+npm run build   # the build also runs migrations when DATABASE_URL is set
 ```
 
 - Lint is at zero warnings. Please keep it there.

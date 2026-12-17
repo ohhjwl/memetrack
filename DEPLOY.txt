@@ -1,6 +1,6 @@
 MemeTrack release v3 — deploy to Vercel (memetrack.lol)
 
-This build is release-v2 (original colours and home page, Rising M logo, card +
+This app started as release-v2 (original colours and home page, Rising M logo, card +
 SOL/USDC plans, real paper leaderboard, phone/Telegram alerts, safety scores,
 Terms/Privacy/Risk, referrals, share cards, admin Revenue tab) plus all twelve
 v3 pieces in one build:

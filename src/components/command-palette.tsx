@@ -12,6 +12,8 @@ type Row = { key: string; kind: "coin"; coin: Token } | { key: string; kind: "co
  * Ctrl/Cmd + K palette: jump to a coin, a view or an action from the keyboard. Coins come from the
  * desk's current list (trending, watchlist, whatever is loaded) with your recently opened ones first.
  */
+const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 export function CommandPalette({
   open,
   coins,
@@ -122,7 +124,7 @@ export function CommandPalette({
           <kbd className="hidden rounded-md border border-line bg-raise px-1.5 font-sans text-[0.6875rem] text-faint sm:block">Esc</kbd>
         </div>
         <div ref={listRef} id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-1.5">
-          {rows.length === 0 ? <p className="px-3 py-6 text-center text-sm text-muted">Nothing matches “{query.trim()}”.</p> : null}
+          
           {rows.map((row, index) => {
             const heading = row.kind === "coin" ? (query.trim() ? "Coins" : "Recent coins") : row.command.group;
             const showHeading = heading !== lastHeading;
@@ -130,7 +132,11 @@ export function CommandPalette({
             const selected = index === current;
             return (
               <div key={row.key} role="presentation">
-                {showHeading ? <p className="eyebrow px-2.5 pt-2 pb-1">{heading}</p> : null}
+                {showHeading ? (
+                  <p role="presentation" aria-hidden className="eyebrow px-2.5 pt-2 pb-1">
+                    {heading}
+                  </p>
+                ) : null}
                 <div
                   id={`${listId}-${index}`}
                   data-row={index}
@@ -172,6 +178,9 @@ export function CommandPalette({
             );
           })}
         </div>
+        <p role="status" className={rows.length === 0 ? "px-3 py-6 text-center text-sm text-muted" : "sr-only"}>
+          {rows.length === 0 ? `Nothing matches “${query.trim()}”.` : `${rows.length} result${rows.length === 1 ? "" : "s"}`}
+        </p>
         <div className="flex items-center gap-3 border-t border-line px-3.5 py-2 text-[0.6875rem] text-faint">
           <span>
             <kbd className="font-sans">↑↓</kbd> move
@@ -180,7 +189,7 @@ export function CommandPalette({
             <kbd className="font-sans">Enter</kbd> open
           </span>
           <span className="ml-auto">
-            <kbd className="font-sans">Ctrl</kbd> + <kbd className="font-sans">K</kbd> anywhere
+            <kbd className="font-sans">{isMac() ? "Cmd" : "Ctrl"}</kbd> + <kbd className="font-sans">K</kbd> anywhere
           </span>
         </div>
       </div>

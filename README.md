@@ -39,7 +39,7 @@ _Screenshots use made-up demo coins, not live market data._
 
 ## Run it locally
 
-You need Node.js 22 or newer.
+You need Node.js 22.6 or newer.
 
 ```bash
 git clone https://github.com/ohhjwl/memetrack.git
@@ -67,7 +67,7 @@ Everything else in `.env.example` is optional and turns a feature on: the swap f
 | `npm test` | Unit tests (Node's built-in test runner) |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
-| `npm run ci` | Everything CI runs: migrations check, typecheck, tests, lint |
+| `npm run ci` | The full check: migrations, typecheck, tests, lint (GitHub Actions runs the same steps) |
 
 ## Project layout
 

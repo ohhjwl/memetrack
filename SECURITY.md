@@ -92,15 +92,21 @@ scanner output with no demonstrated impact.
 The repository is public, so the full git history (198 commits at the time) was searched for
 secrets before the open-source release:
 
-- No API keys, tokens, webhook secrets, private keys, `.env` files or database URLs with real
-  passwords were ever committed. Matches for `sk_live_`, `whsec_` and `postgresql://` are
-  documentation text or test placeholders (`sk_live_secret999`, `u:p@ep-x.neon.tech`).
+- No payment, database, Telegram, push, Stripe, GitHub or cloud keys, private keys or filled-in `.env`
+  files were ever committed. Matches for `sk_live_`, `whsec_` and `postgresql://` are documentation
+  text or test placeholders (`sk_live_secret999`, `u:p@ep-x.neon.tech`).
+- **One finding:** the old Grok-generated code hard-coded `PREVIEW_CLIENT_SECRET`, an OAuth client
+  secret for the third-party Grok auth broker's preview client (`src/lib/auth/preview.ts`, commits
+  5b237fc to 37024ca; it also sits inside the old release zip). MemeTrack no longer uses that sign-in
+  path (email and password only), and the secret belongs to the broker, not to MemeTrack. Treat it as
+  public and burned. It is still in the git history; rewriting history is the owner's call.
 - Every Solana and 0x address in the source is a well-known public program or token (wrapped SOL,
   USDC, USDT, BONK, token programs, KyberSwap's router) or a made-up address inside a test. The
   fee and payment wallets are read from environment variables (`VITE_JUPITER_FEE_WALLET`,
   `VITE_EVM_FEE_WALLET`, `PAYMENTS_SOL_WALLET`), never written in code.
-- Two old release zips (`memetrack-release-v2.zip`, `-v3.zip`) sat in the repo root. They contained
-  only `.env.example` (blank values) and were removed from the tree; they stay in the history.
+- Two old release zips (`memetrack-release-v2.zip`, `-v3.zip`) sat in the repo root. They held a full
+  copy of the source at the time (their only env file was a blank `.env.example`) and were removed
+  from the tree; they stay in the history.
 - Commit metadata carries the owner's personal email. That is normal for git, but anyone who wants
   to avoid it on future commits can use their GitHub `noreply` address.
 

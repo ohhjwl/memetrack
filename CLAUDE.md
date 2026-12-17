@@ -1,6 +1,6 @@
 # MemeTrack — project brief for Claude
 
-Non-custodial Solana memecoin desk. Paper trading + real wallet swaps through Jupiter. TanStack Start + React 19 + Tailwind v4. Deployed by dragging the folder onto Vercel (not the zip).
+Non-custodial Solana memecoin desk. Paper trading + real wallet swaps through Jupiter. TanStack Start + React 19 + Tailwind v4. Deployed on Vercel from this GitHub repo (push to `main` = production, every PR gets a preview).
 
 ## Stack
 
@@ -22,7 +22,7 @@ Open http://localhost:8080
 
 ## Environment variables
 
-These live in Vercel project settings (or a local `.env.local` that is not in this zip):
+These live in Vercel project settings (or a local `.env` that is git-ignored):
 
 | Name | Notes |
 | --- | --- |
@@ -153,4 +153,4 @@ Neon project: see the Neon console (ids kept out of the repo).
 
 ## Deploy
 
-Unzip, then drag the `memetrack` folder (the one with `package.json`) onto vercel.com/new. Do not drag the zip. Set the env vars above, then redeploy. See `DEPLOY.txt`.
+Vercel is linked to the GitHub repo: merging to `main` deploys production, and each pull request gets a preview. Set the env vars above, then redeploy. See `DEPLOY.txt`.
