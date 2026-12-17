@@ -138,7 +138,8 @@ export function TradeTape({
   }, []);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    // A container, so narrow panels drop the $50 button and keep room for the coin's name.
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5">
         <h2 className="text-sm font-semibold tracking-tight">Live tape</h2>
         <div className="flex items-center gap-2">
@@ -175,7 +176,7 @@ export function TradeTape({
             <button type="button" onClick={() => onPick(print)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
               <span
                 className={cn(
-                  "w-10 text-xs font-semibold",
+                  "w-8 shrink-0 text-xs font-semibold",
                   print.side === "sell" ? "text-down" : print.side === "new" ? "text-hot" : "text-up",
                 )}
               >
@@ -190,16 +191,22 @@ export function TradeTape({
                   </span>
                 ) : null}
               </span>
-              <span className="text-xs tabular-nums text-muted">{print.usd > 0 ? money(print.usd) : "new"}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted">{print.usd > 0 ? money(print.usd) : "new"}</span>
             </button>
             {print.side === "buy" && print.price > 0 ? (
               <span className="flex shrink-0 gap-1">
                 {[50, 100].map((size) => (
-                  <button key={size} type="button" onClick={() => onCopy(print, size)} className="h-7 rounded-full border border-line px-2.5 text-xs font-medium tabular-nums hover:bg-chip">
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => onCopy(print, size)}
+                    aria-label={`Buy $${size} of ${print.symbol} on paper`}
+                    className={cn("h-7 items-center rounded-full border border-line px-2.5 text-xs font-medium tabular-nums hover:bg-chip", size === 50 ? "hidden @sm:inline-flex" : "inline-flex")}
+                  >
                     ${size}
                   </button>
                 ))}
-                <button type="button" onClick={() => onCopy(print, print.usd || 100)} className="h-7 rounded-full bg-pay px-2.5 text-xs font-semibold text-bg hover:brightness-105">
+                <button type="button" onClick={() => onCopy(print, print.usd || 100)} aria-label={`Match this ${print.symbol} buy on paper`} className="h-7 rounded-full bg-pay px-2.5 text-xs font-semibold text-bg hover:brightness-105">
                   Match
                 </button>
               </span>

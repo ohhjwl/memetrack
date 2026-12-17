@@ -55,7 +55,7 @@ function SeasonsPage() {
       <section className="mt-5 overflow-hidden rounded-2xl bg-white/[0.03] ring-1 ring-inset ring-white/10" aria-label="Past seasons">
         <h2 className="border-b border-white/10 px-4 py-3 text-sm font-semibold">Past seasons</h2>
         {past.length === 0 ? (
-          <p className="px-4 py-5 text-sm text-white/55">The first season&apos;s winners are announced when this week ends.</p>
+          <p className="px-4 py-5 text-sm text-white/55">No finished season has winners yet. They show up here when a season ends.</p>
         ) : (
           <ul>
             {past.map((week) => (

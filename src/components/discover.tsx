@@ -469,7 +469,7 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyReady, me?.userId, stored]);
 
-  // Home-screen shortcuts open a section: /app?tab=tokens|traders|feed|hot|portfolio.
+  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -484,6 +484,10 @@ export function Discover() {
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
     else if (tab === "learn") setView("learn");
+    else if (tab === "settings") setView("settings");
+    else if (tab === "wallets") setView("wallets");
+    else if (tab === "contest") setView("contest");
+    else if (tab === "chain") setView("chain");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");

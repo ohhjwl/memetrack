@@ -78,7 +78,18 @@ function Login() {
       // Storage blocked: keep the defaults.
     }
     setIgOpen(!seenInstagram());
-  }, []);
+    // Already signed in (a bookmark, the Back button): go straight to the desk.
+    let live = true;
+    authClient
+      .getSession()
+      .then((result) => {
+        if (live && result.data?.user) void navigate({ to: "/app", replace: true });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [navigate]);
   const creating = mode === "create";
 
   function dismissIg() {

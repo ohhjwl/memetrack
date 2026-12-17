@@ -143,9 +143,9 @@ export function ContestStrip({ contest, onOpen }: { contest: Contest | null; onO
       className="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left text-[11px] hover:bg-raise"
     >
       <Trophy className="size-3.5 shrink-0 text-up" aria-hidden />
-      <span className="font-semibold text-fg">{seasonTitle(contest.week)}</span>
-      <span className="text-faint">{timeLeft(contest.endsAt - now)}</span>
-      <span className="ml-auto truncate text-muted">{mine?.rank ? `You're #${mine.rank}` : prizeSummary(contest.prizes)}</span>
+      <span className="shrink-0 whitespace-nowrap font-semibold text-fg">{seasonTitle(contest.week)}</span>
+      <span className="shrink-0 whitespace-nowrap text-faint">{timeLeft(contest.endsAt - now)}</span>
+      <span className="ml-auto min-w-0 truncate text-muted">{mine?.rank ? `You're #${mine.rank}` : prizeSummary(contest.prizes)}</span>
     </button>
   );
 }
@@ -348,7 +348,7 @@ export function ContestDesk({
                 Past seasons
               </h3>
               {contest.history.length === 0 ? (
-                <p className="px-4 py-5 text-sm text-muted">The first winners are announced when this season ends.</p>
+                <p className="px-4 py-5 text-sm text-muted">No finished season has winners yet. They show up here when a season ends.</p>
               ) : (
                 <ul>
                   {contest.history.map((week) => (

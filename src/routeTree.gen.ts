@@ -15,11 +15,13 @@ import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RiskRouteImport } from './routes/risk'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SeasonsRouteImport } from './routes/seasons'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -78,6 +80,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PortfolioRoute = PortfolioRouteImport.update({
+  id: '/portfolio',
+  path: '/portfolio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -101,6 +108,11 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
 const SeasonsRoute = SeasonsRouteImport.update({
   id: '/seasons',
   path: '/seasons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -248,11 +260,13 @@ export interface FileRoutesByFullPath {
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
+  '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
@@ -288,11 +302,13 @@ export interface FileRoutesByTo {
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
+  '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
@@ -329,11 +345,13 @@ export interface FileRoutesById {
   '/developers': typeof DevelopersRoute
   '/help': typeof HelpRoute
   '/login': typeof LoginRoute
+  '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/risk': typeof RiskRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/seasons': typeof SeasonsRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
@@ -371,11 +389,13 @@ export interface FileRouteTypes {
     | '/developers'
     | '/help'
     | '/login'
+    | '/portfolio'
     | '/pricing'
     | '/privacy'
     | '/risk'
     | '/robots.txt'
     | '/seasons'
+    | '/settings'
     | '/sitemap.xml'
     | '/status'
     | '/terms'
@@ -411,11 +431,13 @@ export interface FileRouteTypes {
     | '/developers'
     | '/help'
     | '/login'
+    | '/portfolio'
     | '/pricing'
     | '/privacy'
     | '/risk'
     | '/robots.txt'
     | '/seasons'
+    | '/settings'
     | '/sitemap.xml'
     | '/status'
     | '/terms'
@@ -451,11 +473,13 @@ export interface FileRouteTypes {
     | '/developers'
     | '/help'
     | '/login'
+    | '/portfolio'
     | '/pricing'
     | '/privacy'
     | '/risk'
     | '/robots.txt'
     | '/seasons'
+    | '/settings'
     | '/sitemap.xml'
     | '/status'
     | '/terms'
@@ -492,11 +516,13 @@ export interface RootRouteChildren {
   DevelopersRoute: typeof DevelopersRoute
   HelpRoute: typeof HelpRoute
   LoginRoute: typeof LoginRoute
+  PortfolioRoute: typeof PortfolioRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   RiskRoute: typeof RiskRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SeasonsRoute: typeof SeasonsRoute
+  SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
@@ -570,6 +596,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portfolio': {
+      id: '/portfolio'
+      path: '/portfolio'
+      fullPath: '/portfolio'
+      preLoaderRoute: typeof PortfolioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
@@ -603,6 +636,13 @@ declare module '@tanstack/react-router' {
       path: '/seasons'
       fullPath: '/seasons'
       preLoaderRoute: typeof SeasonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -804,11 +844,13 @@ const rootRouteChildren: RootRouteChildren = {
   DevelopersRoute: DevelopersRoute,
   HelpRoute: HelpRoute,
   LoginRoute: LoginRoute,
+  PortfolioRoute: PortfolioRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   RiskRoute: RiskRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SeasonsRoute: SeasonsRoute,
+  SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
