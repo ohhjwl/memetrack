@@ -87,6 +87,7 @@ import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
 import { QuickBuy } from "@/components/quick-buy";
+import { modalOpen } from "@/lib/a11y";
 import { glance as portfolioGlance, pctLabel } from "@/lib/portfolio-glance-core";
 import { InstallBanner } from "@/components/install-app";
 import { SiteBanner } from "@/components/site-banner";
@@ -370,6 +371,9 @@ export function Discover() {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [guidesOpen, setGuidesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Read by the global key handler, which is bound once: true while something covers the desk.
+  const overlayRef = useRef(false);
+  overlayRef.current = selected != null || trader != null || inboxOpen || layoutOpen || paletteOpen;
   const [recentCoins, setRecentCoins] = useState<string[]>([]);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
@@ -1161,10 +1165,10 @@ export function Discover() {
       if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
       }
-      if ((event.key === "b" || event.key === "B") && !typing && !inDialog && plain) {
+      // B = quick buy. The coin screen's ticket uses B for its Buy side, and cards that cover the desk
+      // (trader card, inbox, layout) would hide the sheet's context, so B stays quiet while any is open.
+      if ((event.key === "b" || event.key === "B") && !typing && !inDialog && plain && !overlayRef.current && !modalOpen()) {
         event.preventDefault();
-        setSelected(null);
-        setTrader(null);
         setQuickBuyOpen(true);
       }
       if ((event.key === "l" || event.key === "L") && !typing && !inDialog && plain && window.matchMedia("(min-width: 1024px)").matches) {
@@ -1292,9 +1296,11 @@ export function Discover() {
       }),
     [paperStats.equity, book.equity, book.lots.length, book.fills.length],
   );
-  const glanceLabel = `Paper book ${money(glanceNow.equity)}${
-    glanceNow.dayPct != null ? `, ${pctLabel(glanceNow.dayPct)} in 24 hours` : ""
-  }, ${glanceNow.open} open ${glanceNow.open === 1 ? "position" : "positions"}. Open Portfolio`;
+  const glanceLabel = paperOn
+    ? `Book ${money(glanceNow.equity)}${glanceNow.dayPct != null ? ` ${pctLabel(glanceNow.dayPct)} in ${glanceNow.span}` : ""}, ${glanceNow.open} open ${
+        glanceNow.open === 1 ? "position" : "positions"
+      }`
+    : undefined;
 
   const traderHits = searchBoard(leaders.board?.rows ?? [], query);
 
@@ -3165,7 +3171,7 @@ export function Discover() {
                 <span className="text-faint">Book</span>
                 <span className="ml-1.5">{money(glanceNow.equity)}</span>
                 {glanceNow.dayPct != null ? (
-                  <span className={cn("ml-1.5", glanceNow.dayPct < 0 ? "text-down" : "text-up")}>{pctLabel(glanceNow.dayPct)}</span>
+                  <span className={cn("ml-1.5", pctLabel(glanceNow.dayPct) === "0.0%" ? "text-muted" : glanceNow.dayPct < 0 ? "text-down" : "text-up")}>{pctLabel(glanceNow.dayPct)}</span>
                 ) : null}
               </>
             ) : (
@@ -3490,6 +3496,8 @@ export function Discover() {
             setView("wallets");
           }}
           onClose={() => setView("discover")}
+          paperOn={paperOn}
+          onEnablePaper={() => setPaperOn(true)}
           onQuickBuy={() => setQuickBuyOpen(true)}
           onGuides={() => setGuidesOpen(true)}
           onSell={tradeSell}

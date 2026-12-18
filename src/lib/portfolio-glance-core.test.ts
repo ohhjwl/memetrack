@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dayBaseline, glance, pctLabel } from "./portfolio-glance-core.ts";
+import { dayBaseline, glance, pctLabel, spanLabel } from "./portfolio-glance-core.ts";
 
 const H = 60 * 60 * 1000;
 const now = 1_800_000_000_000;
@@ -11,34 +11,39 @@ test("dayBaseline uses the newest point at least a day old", () => {
     { t: now - 25 * H, v: 10000 },
     { t: now - 2 * H, v: 10500 },
   ];
-  assert.equal(dayBaseline(curve, now), 10000);
+  assert.deepEqual(dayBaseline(curve, now), { value: 10000, ageMs: 25 * H });
 });
 
 test("dayBaseline falls back to the oldest point on a young history, and needs 5 minutes", () => {
-  assert.equal(dayBaseline([{ t: now - 3 * H, v: 10000 }], now), 10000);
+  assert.equal(dayBaseline([{ t: now - 3 * H, v: 10000 }], now)?.value, 10000);
   assert.equal(dayBaseline([{ t: now - 60_000, v: 10000 }], now), null);
   assert.equal(dayBaseline([], now), null);
+});
+
+test("dayBaseline drops a baseline from a long absence", () => {
+  assert.equal(dayBaseline([{ t: now - 72 * H, v: 10000 }], now), null);
 });
 
 test("dayBaseline ignores broken points", () => {
   assert.equal(dayBaseline([{ t: now - 3 * H, v: Number.NaN }, { t: now - 2 * H, v: 0 }], now), null);
 });
 
-test("glance reports change, total and a fresh book", () => {
+test("glance reports change and the span it covers", () => {
   const g = glance({ equity: 10_500, startCash: 10_000, curve: [{ t: now - 3 * H, v: 10_000 }], openLots: 1, fills: 2, now });
   assert.equal(g.dayChange, 500);
   assert.equal(g.dayPct, 5);
-  assert.equal(g.total, 500);
-  assert.equal(g.totalPct, 5);
-  assert.equal(g.fresh, false);
-  const fresh = glance({ equity: 10_000, startCash: 10_000, curve: [], openLots: 0, fills: 0, now });
-  assert.equal(fresh.fresh, true);
-  assert.equal(fresh.dayChange, null);
-  assert.equal(fresh.dayPct, null);
+  assert.equal(g.span, "3h");
+  assert.equal(glance({ equity: 10_000, startCash: 10_000, curve: [], openLots: 0, fills: 0, now }).dayPct, null);
 });
 
-test("glance survives a NaN equity", () => {
-  assert.equal(glance({ equity: Number.NaN, startCash: 10_000, curve: [], openLots: 0, fills: 0, now }).equity, 0);
+test("glance gives no move for a NaN equity", () => {
+  const g = glance({ equity: Number.NaN, startCash: 10_000, curve: [{ t: now - 3 * H, v: 10_000 }], openLots: 0, fills: 0, now });
+  assert.equal(g.dayPct, null);
+});
+
+test("spanLabel", () => {
+  assert.equal(spanLabel(45 * 60_000), "45m");
+  assert.equal(spanLabel(24 * H), "24h");
 });
 
 test("pctLabel signs and rounds", () => {

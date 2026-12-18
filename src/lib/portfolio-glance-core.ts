@@ -7,32 +7,40 @@ import type { EquityPoint } from "./paper.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Fewer minutes of history than this and a "change" is just noise. */
 const MIN_HISTORY_MS = 5 * 60 * 1000;
+const MAX_BASELINE_MS = 36 * 60 * 60 * 1000;
 
 export type Glance = {
   equity: number;
-  /** Equity change over the last 24 h in dollars, or null while there isn't enough history. */
+  /** Equity change since the baseline in dollars, or null while there isn't enough history. */
   dayChange: number | null;
-  /** The same change as a percent of where the day started. */
+  /** The same change as a percent of where it started. */
   dayPct: number | null;
-  /** All-time paper P&L against the starting cash. */
-  total: number;
-  totalPct: number;
+  /** How far back the move is measured ("2h", "24h"): the equity curve only keeps a few hours on an open desk. */
+  span: string | null;
   open: number;
-  /** True when nothing has been traded yet: drives the "Start here" card. */
-  fresh: boolean;
 };
 
 /**
- * Equity now against the newest point that is at least 24 h old; with a younger history,
- * against the oldest point once it is 5+ minutes old. `curve` is oldest first.
+ * The point to measure the move from: the newest point at least 24 h old, else the oldest
+ * point once it is 5+ minutes old. Returns its value and age so the label can say the real span.
+ * A baseline over 36 h old (a long absence) is dropped: it would not be "the last day".
+ * `curve` is oldest first.
  */
-export function dayBaseline(curve: EquityPoint[], now: number): number | null {
+export function dayBaseline(curve: EquityPoint[], now: number): { value: number; ageMs: number } | null {
   const points = curve.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v) && p.v > 0 && p.t <= now);
   if (points.length === 0) return null;
   const old = points.filter((p) => p.t <= now - DAY_MS);
-  if (old.length > 0) return old[old.length - 1].v;
-  const first = points[0];
-  return now - first.t >= MIN_HISTORY_MS ? first.v : null;
+  const pick = old.length > 0 ? old[old.length - 1] : points[0];
+  const ageMs = now - pick.t;
+  if (ageMs < MIN_HISTORY_MS || ageMs > MAX_BASELINE_MS) return null;
+  return { value: pick.v, ageMs };
+}
+
+/** "2h", "45m", "24h": how far back a move is measured. */
+export function spanLabel(ageMs: number): string {
+  const minutes = Math.round(ageMs / 60_000);
+  if (minutes < 60) return `${Math.max(minutes, 1)}m`;
+  return `${Math.round(minutes / 60)}h`;
 }
 
 export function glance(input: {
@@ -44,18 +52,16 @@ export function glance(input: {
   now?: number;
 }): Glance {
   const now = input.now ?? Date.now();
-  const equity = Number.isFinite(input.equity) ? input.equity : 0;
-  const base = dayBaseline(input.curve, now);
-  const dayChange = base == null ? null : equity - base;
-  const total = equity - input.startCash;
+  const valid = Number.isFinite(input.equity);
+  const equity = valid ? input.equity : 0;
+  const base = valid ? dayBaseline(input.curve, now) : null;
+  const dayChange = base == null ? null : equity - base.value;
   return {
     equity,
     dayChange,
-    dayPct: base == null || base <= 0 ? null : (dayChange! / base) * 100,
-    total,
-    totalPct: input.startCash > 0 ? (total / input.startCash) * 100 : 0,
+    dayPct: base == null ? null : (dayChange! / base.value) * 100,
+    span: base == null ? null : spanLabel(base.ageMs),
     open: input.openLots,
-    fresh: input.openLots === 0 && input.fills === 0,
   };
 }
 
