@@ -33,6 +33,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "contest", label: "Weekly contest", group: "Go to", keywords: "season prize" },
   { id: "learn", label: "Learn course", group: "Go to", keywords: "lessons tutorial quiz" },
   { id: "settings", label: "Settings", group: "Go to", keywords: "preferences account display alerts" },
+  { id: "quickbuy", label: "Quick buy", group: "Actions", keywords: "buy trade paper wallet", shortcut: "B" },
   { id: "guides", label: "Guides and shortcuts", group: "Actions", keywords: "help tutorial keyboard", shortcut: "?" },
   { id: "layout", label: "Customize desk layout", group: "Actions", keywords: "panels columns", shortcut: "L" },
   { id: "search", label: "Search coins and traders", group: "Actions", keywords: "find", shortcut: "/" },

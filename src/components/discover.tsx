@@ -87,6 +87,7 @@ import type { Print } from "@/lib/tape";
 import { LogoMark } from "@/components/logo";
 import { BottomNav, type BottomTab } from "@/components/bottom-nav";
 import { QuickBuy } from "@/components/quick-buy";
+import { glance as portfolioGlance, pctLabel } from "@/lib/portfolio-glance-core";
 import { InstallBanner } from "@/components/install-app";
 import { SiteBanner } from "@/components/site-banner";
 import { walletPauseMessage } from "@/lib/site-controls";
@@ -1160,6 +1161,12 @@ export function Discover() {
       if ((event.key === "p" || event.key === "P") && !typing && !inDialog && plain) {
         setView((current) => (current === "paper" ? "discover" : "paper"));
       }
+      if ((event.key === "b" || event.key === "B") && !typing && !inDialog && plain) {
+        event.preventDefault();
+        setSelected(null);
+        setTrader(null);
+        setQuickBuyOpen(true);
+      }
       if ((event.key === "l" || event.key === "L") && !typing && !inDialog && plain && window.matchMedia("(min-width: 1024px)").matches) {
         setView("discover");
         setLayoutOpen((open) => !open);
@@ -1272,6 +1279,22 @@ export function Discover() {
       }),
     [book, tokens],
   );
+
+  // Header chip: paper equity and its move over the last 24 h (from the saved equity curve).
+  const glanceNow = useMemo(
+    () =>
+      portfolioGlance({
+        equity: paperStats.equity,
+        startCash: START_CASH,
+        curve: book.equity,
+        openLots: book.lots.length,
+        fills: book.fills.length,
+      }),
+    [paperStats.equity, book.equity, book.lots.length, book.fills.length],
+  );
+  const glanceLabel = `Paper book ${money(glanceNow.equity)}${
+    glanceNow.dayPct != null ? `, ${pctLabel(glanceNow.dayPct)} in 24 hours` : ""
+  }, ${glanceNow.open} open ${glanceNow.open === 1 ? "position" : "positions"}. Open Portfolio`;
 
   const traderHits = searchBoard(leaders.board?.rows ?? [], query);
 
@@ -3129,13 +3152,25 @@ export function Discover() {
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
             aria-pressed={view === "paper"}
             aria-keyshortcuts="P"
+            aria-label={glanceLabel}
+            title={glanceLabel}
             data-tour-target="portfolio"
             className={cn(
               "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
               view === "paper" ? "bg-hot text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
-            {paperOn ? `Book ${pnl(paperStats.equity - START_CASH)}` : "Portfolio"}
+            {paperOn ? (
+              <>
+                <span className="text-faint">Book</span>
+                <span className="ml-1.5">{money(glanceNow.equity)}</span>
+                {glanceNow.dayPct != null ? (
+                  <span className={cn("ml-1.5", glanceNow.dayPct < 0 ? "text-down" : "text-up")}>{pctLabel(glanceNow.dayPct)}</span>
+                ) : null}
+              </>
+            ) : (
+              "Portfolio"
+            )}
           </button>
           <button
             type="button"
@@ -3455,6 +3490,8 @@ export function Discover() {
             setView("wallets");
           }}
           onClose={() => setView("discover")}
+          onQuickBuy={() => setQuickBuyOpen(true)}
+          onGuides={() => setGuidesOpen(true)}
           onSell={tradeSell}
           onStops={tradeStops}
           orders={
@@ -3673,6 +3710,11 @@ export function Discover() {
         onCoin={(coin) => setSelected(coin)}
         onCommand={(id) => {
           if (id === "guides") return setGuidesOpen(true);
+          if (id === "quickbuy") {
+            setSelected(null);
+            setTrader(null);
+            return setQuickBuyOpen(true);
+          }
           // The coin screen and trader card cover the desk, so close them or the command would happen out of sight.
           setSelected(null);
           setTrader(null);
