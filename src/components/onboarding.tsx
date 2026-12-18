@@ -502,6 +502,7 @@ export function GuidesSheet({
 const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ["Ctrl/Cmd K", "Command palette"],
   ["/", "Search"],
+  ["B", "Quick buy"],
   ["P", "Portfolio"],
   ["L", "Desk layout"],
   ["?", "This sheet"],

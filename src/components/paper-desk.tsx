@@ -19,6 +19,10 @@ export function PaperDesk({
   book,
   tokens,
   onClose,
+  paperOn = true,
+  onEnablePaper,
+  onQuickBuy,
+  onGuides,
   onSell,
   onReset,
   onCopySize,
@@ -35,6 +39,12 @@ export function PaperDesk({
   book: Book;
   tokens: Token[];
   onClose: () => void;
+  /** Paper trading switch: the empty-book card offers to turn it on. */
+  paperOn?: boolean;
+  onEnablePaper?: () => void;
+  /** Opens the quick buy sheet (the empty-book guide points at it). */
+  onQuickBuy?: () => void;
+  onGuides?: () => void;
   onSell: (tokenId: string, fraction: number) => void;
   onReset: () => void;
   onCopySize: (usd: number) => void;
@@ -95,6 +105,7 @@ export function PaperDesk({
           onOpenCoin={onOpenCoin}
           onOpenWallet={onOpenWallet}
         />
+        {book.lots.length === 0 && book.fills.length === 0 ? <StartHere paperOn={paperOn} onEnablePaper={onEnablePaper} onQuickBuy={onQuickBuy} onGuides={onGuides} /> : null}
         <section className="rounded-2xl border border-line bg-panel p-3">
           <h3 className="text-sm font-semibold tracking-tight">Equity</h3>
           {curve.length < 2 ? (
@@ -387,5 +398,60 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
       <div className={cn("mt-1.5 text-xl font-semibold tracking-tight tabular-nums", tone !== undefined && (tone >= 0 ? "text-up" : "text-down"))}>{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-faint">{hint}</div> : null}
     </div>
+  );
+}
+
+/** Shown on an untouched paper book: three steps and the buttons to start them. */
+function StartHere({
+  paperOn,
+  onEnablePaper,
+  onQuickBuy,
+  onGuides,
+}: {
+  paperOn: boolean;
+  onEnablePaper?: () => void;
+  onQuickBuy?: () => void;
+  onGuides?: () => void;
+}) {
+  const steps = [
+    ["Pick a coin", "Open one from the Coins list, or press / to search."],
+    ["Buy $100 of paper money", "Nothing real moves. Your $10,000 starter balance is free."],
+    ["Set a stop loss", "Decide where you would get out before you get in."],
+  ];
+  return (
+    <section aria-labelledby="start-here-title" className="rounded-2xl border border-hot/30 bg-hot/5 p-4">
+      <h3 id="start-here-title" className="font-display text-lg font-bold tracking-[-0.02em]">Start here</h3>
+      <p className="mt-0.5 text-sm text-muted">This book is empty. Your first paper trade takes about a minute.</p>
+      <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+        {steps.map(([title, body], index) => (
+          <li key={title} className="rounded-xl border border-line bg-panel p-3">
+            <span className="grid size-6 place-items-center rounded-full bg-hot text-xs font-bold text-bg" aria-hidden>
+              {index + 1}
+            </span>
+            <p className="mt-2 text-sm font-semibold">{title}</p>
+            <p className="mt-0.5 text-xs text-muted">{body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!paperOn && onEnablePaper ? (
+          <button type="button" onClick={onEnablePaper} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            Turn on paper trading
+          </button>
+        ) : onQuickBuy ? (
+          <button type="button" onClick={onQuickBuy} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            Quick buy
+          </button>
+        ) : null}
+        {onGuides ? (
+          <button type="button" onClick={onGuides} className="h-9 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+            Guides
+          </button>
+        ) : null}
+        <span className="hidden text-xs text-faint sm:inline">
+          Tip: press <kbd className="rounded border border-line px-1">B</kbd> any time to quick buy.
+        </span>
+      </div>
+    </section>
   );
 }
