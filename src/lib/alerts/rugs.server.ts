@@ -6,6 +6,7 @@
  */
 import { getSql } from "@/lib/db";
 import { rugEvents } from "@/lib/rug-watch-core";
+import { recordRugFlags } from "@/lib/rug-flags.server";
 import type { Message } from "./engine.server";
 
 /** Coins read per run. The rest rotate in over the next runs. */
@@ -57,6 +58,21 @@ export async function runRugAlerts(prefs: Pref[], send: Send, now = Date.now()):
     if (!mint) continue;
     const watch = await rugWatch(mint).catch(() => null);
     const events = rugEvents(watch, quote?.symbol ?? symbols.get(id) ?? `${mint.slice(0, 4)}…`, now);
+    // The public track record keeps every flag, whether or not anyone's alert goes out for it.
+    if (events.length) {
+      await recordRugFlags(
+        sql,
+        events.map((event) => ({
+          key: event.key,
+          mint,
+          symbol: quote?.symbol ?? symbols.get(id) ?? "",
+          kind: event.kind,
+          price: quote?.price ?? null,
+          marketCap: quote?.marketCap ?? null,
+          liquidity: watch?.liquidity ?? null,
+        })),
+      ).catch((err) => console.error("[track-record] save failed", err));
+    }
     for (const event of events) {
       for (const userId of users.get(id) ?? []) {
         if (await send(userId, event.key, { title: event.title, body: event.body, tokenId: id })) sent += 1;

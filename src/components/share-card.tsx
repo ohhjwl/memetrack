@@ -3,7 +3,7 @@ import { useModal } from "@/lib/a11y";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Segmented } from "@/components/controls";
-import { getMyPositionShare, getMyShare, getMyTradeShare, type ShareBundle } from "@/lib/share";
+import { getMyPositionShare, getMySeasonShare, getMyShare, getMyTradeShare, type ShareBundle } from "@/lib/share";
 import { SHARE_PERIODS, xIntentUrl, type SharePeriod } from "@/lib/share-card-core";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils";
 export type ShareTarget =
   | { kind: "results" }
   | { kind: "trade"; fillId?: string; tradeId?: string; symbol?: string }
-  | { kind: "position"; tokenId: string; symbol?: string };
+  | { kind: "position"; tokenId: string; symbol?: string }
+  | { kind: "season"; week: string; season: number };
 
 /** "Share results" pill. Opens the share sheet for the signed-in trader's own card. */
 export function ShareResultsButton({ className, label = "Share results" }: { className?: string; label?: string }) {
@@ -53,7 +54,7 @@ export function ShareCardButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={target.symbol ? `Share ${target.symbol} card` : "Share card"}
+        aria-label={target.kind === "season" ? `Share Season ${target.season} result` : target.symbol ? `Share ${target.symbol} card` : "Share card"}
         className={cn("inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise", className)}
       >
         <ShareIcon />
@@ -85,17 +86,19 @@ const TITLES: Record<ShareTarget["kind"], string> = {
   results: "Share your results",
   trade: "Share this trade",
   position: "Share this position",
+  season: "Share your season",
 };
 
 function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClose: () => void; fallback?: () => void }) {
   const loadResults = useServerFn(getMyShare);
   const loadTrade = useServerFn(getMyTradeShare);
   const loadPosition = useServerFn(getMyPositionShare);
+  const loadSeason = useServerFn(getMySeasonShare);
   const [period, setPeriod] = useState<SharePeriod>("all");
   const [bundles, setBundles] = useState<Partial<Record<string, ShareBundle>>>({});
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState<"" | "link" | "profile">("");
-  const key = target.kind === "results" ? `results:${period}` : target.kind;
+  const key = target.kind === "results" ? `results:${period}` : target.kind === "season" ? `season:${target.week}` : target.kind;
   const data = bundles[key] ?? null;
 
   useEffect(() => {
@@ -107,7 +110,9 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
         ? loadResults({ data: { period } })
         : target.kind === "trade"
           ? loadTrade({ data: { fillId: target.fillId, tradeId: target.tradeId } })
-          : loadPosition({ data: { tokenId: target.tokenId } });
+          : target.kind === "season"
+            ? loadSeason({ data: { season: target.week } })
+            : loadPosition({ data: { tokenId: target.tokenId } });
     void run
       .then((next) => {
         if (live) setBundles((prev) => ({ ...prev, [key]: next }));
@@ -130,7 +135,9 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
   const fileName =
     target.kind === "results"
       ? `memetrack-results${period === "all" ? "" : `-${period}`}.png`
-      : `memetrack-${(data?.trade?.symbol || target.symbol || "coin").toLowerCase().replace(/[^a-z0-9]+/g, "")}-${target.kind}.png`;
+      : target.kind === "season"
+        ? `memetrack-season-${target.season}.png`
+        : `memetrack-${(data?.trade?.symbol || target.symbol || "coin").toLowerCase().replace(/[^a-z0-9]+/g, "")}-${target.kind}.png`;
 
   async function copy(value: string, which: "link" | "profile") {
     try {
@@ -175,7 +182,9 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
         : "Closed paper trades in this window, priced by the server."
       : target.kind === "trade"
         ? "This sell from the leaderboard ledger, at the server's price."
-        : "Your open paper position, marked to the live price.";
+        : target.kind === "season"
+          ? "Your final result that week, from the season's settled standings."
+          : "Your open paper position, marked to the live price.";
   const emptyText =
     target.kind === "results"
       ? period === "all"
@@ -183,7 +192,9 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
         : "No paper trades in this window yet. Pick a longer one."
       : target.kind === "trade"
         ? "This sell isn't on the server ledger yet. Give it a few seconds, or save a simple card instead."
-        : "This position isn't on the server ledger yet. Give it a few seconds, or save a simple card instead.";
+        : target.kind === "season"
+          ? "No result was kept for you that season."
+          : "This position isn't on the server ledger yet. Give it a few seconds, or save a simple card instead.";
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
@@ -214,7 +225,7 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
 
         <div className="mt-3 overflow-hidden rounded-2xl ring-1 ring-line">
           {data?.image ? (
-            <img src={data.image} alt={`Your MemeTrack ${target.kind === "results" ? "results" : target.kind} card`} width={1200} height={630} className="block h-auto w-full" />
+            <img src={data.image} alt={`Your MemeTrack ${target.kind === "results" ? "results" : target.kind === "season" ? `Season ${target.season} result` : target.kind} card`} width={1200} height={630} className="block h-auto w-full" />
           ) : (
             <div className={cn("grid aspect-[1200/630] w-full place-items-center bg-raise px-6 text-center text-sm text-muted", !failed && !data && "animate-pulse")}>
               {failed

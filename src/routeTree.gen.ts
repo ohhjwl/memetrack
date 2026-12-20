@@ -25,6 +25,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TrackRecordRouteImport } from './routes/track-record'
 import { Route as ApiClientErrorsRouteImport } from './routes/api/client-errors'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
@@ -46,6 +47,7 @@ import { Route as SIdTradeRouteImport } from './routes/s/$id_.$trade'
 import { Route as ApiShareImageInviteCodeRouteImport } from './routes/api/share-image/invite/$code'
 import { Route as ApiV1TradersIdRouteImport } from './routes/api/v1/traders/$id'
 import { Route as ApiShareImageCoinChainAddressRouteImport } from './routes/api/share-image/coin/$chain.$address'
+import { Route as ApiShareImageSeasonIdSeasonRouteImport } from './routes/api/share-image/season/$id.$season'
 import { Route as ApiShareImageTradeIdTradeRouteImport } from './routes/api/share-image/trade/$id.$trade'
 import { Route as ApiV1CoinsChainAddressRouteImport } from './routes/api/v1/coins/$chain.$address'
 import { Route as ApiV1SafetyChainAddressRouteImport } from './routes/api/v1/safety/$chain.$address'
@@ -128,6 +130,11 @@ const StatusRoute = StatusRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrackRecordRoute = TrackRecordRouteImport.update({
+  id: '/track-record',
+  path: '/track-record',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiClientErrorsRoute = ApiClientErrorsRouteImport.update({
@@ -236,6 +243,12 @@ const ApiShareImageCoinChainAddressRoute =
     path: '/api/share-image/coin/$chain/$address',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiShareImageSeasonIdSeasonRoute =
+  ApiShareImageSeasonIdSeasonRouteImport.update({
+    id: '/api/share-image/season/$id/$season',
+    path: '/api/share-image/season/$id/$season',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiShareImageTradeIdTradeRoute =
   ApiShareImageTradeIdTradeRouteImport.update({
     id: '/api/share-image/trade/$id/$trade',
@@ -270,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
@@ -291,6 +305,7 @@ export interface FileRoutesByFullPath {
   '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
+  '/api/share-image/season/$id/$season': typeof ApiShareImageSeasonIdSeasonRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
   '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
@@ -312,6 +327,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
@@ -333,6 +349,7 @@ export interface FileRoutesByTo {
   '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
+  '/api/share-image/season/$id/$season': typeof ApiShareImageSeasonIdSeasonRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
   '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
@@ -355,6 +372,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/status': typeof StatusRoute
   '/terms': typeof TermsRoute
+  '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
   '/embed/$kind': typeof EmbedKindRoute
@@ -376,6 +394,7 @@ export interface FileRoutesById {
   '/api/share-image/invite/$code': typeof ApiShareImageInviteCodeRoute
   '/api/v1/traders/$id': typeof ApiV1TradersIdRoute
   '/api/share-image/coin/$chain/$address': typeof ApiShareImageCoinChainAddressRoute
+  '/api/share-image/season/$id/$season': typeof ApiShareImageSeasonIdSeasonRoute
   '/api/share-image/trade/$id/$trade': typeof ApiShareImageTradeIdTradeRoute
   '/api/v1/coins/$chain/$address': typeof ApiV1CoinsChainAddressRoute
   '/api/v1/safety/$chain/$address': typeof ApiV1SafetyChainAddressRoute
@@ -399,6 +418,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/status'
     | '/terms'
+    | '/track-record'
     | '/api/client-errors'
     | '/api/health'
     | '/embed/$kind'
@@ -420,6 +440,7 @@ export interface FileRouteTypes {
     | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
+    | '/api/share-image/season/$id/$season'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
     | '/api/v1/safety/$chain/$address'
@@ -441,6 +462,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/status'
     | '/terms'
+    | '/track-record'
     | '/api/client-errors'
     | '/api/health'
     | '/embed/$kind'
@@ -462,6 +484,7 @@ export interface FileRouteTypes {
     | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
+    | '/api/share-image/season/$id/$season'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
     | '/api/v1/safety/$chain/$address'
@@ -483,6 +506,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/status'
     | '/terms'
+    | '/track-record'
     | '/api/client-errors'
     | '/api/health'
     | '/embed/$kind'
@@ -504,6 +528,7 @@ export interface FileRouteTypes {
     | '/api/share-image/invite/$code'
     | '/api/v1/traders/$id'
     | '/api/share-image/coin/$chain/$address'
+    | '/api/share-image/season/$id/$season'
     | '/api/share-image/trade/$id/$trade'
     | '/api/v1/coins/$chain/$address'
     | '/api/v1/safety/$chain/$address'
@@ -526,6 +551,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StatusRoute: typeof StatusRoute
   TermsRoute: typeof TermsRoute
+  TrackRecordRoute: typeof TrackRecordRoute
   ApiClientErrorsRoute: typeof ApiClientErrorsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   EmbedKindRoute: typeof EmbedKindRoute
@@ -547,6 +573,7 @@ export interface RootRouteChildren {
   ApiShareImageInviteCodeRoute: typeof ApiShareImageInviteCodeRoute
   ApiV1TradersIdRoute: typeof ApiV1TradersIdRoute
   ApiShareImageCoinChainAddressRoute: typeof ApiShareImageCoinChainAddressRoute
+  ApiShareImageSeasonIdSeasonRoute: typeof ApiShareImageSeasonIdSeasonRoute
   ApiShareImageTradeIdTradeRoute: typeof ApiShareImageTradeIdTradeRoute
   ApiV1CoinsChainAddressRoute: typeof ApiV1CoinsChainAddressRoute
   ApiV1SafetyChainAddressRoute: typeof ApiV1SafetyChainAddressRoute
@@ -664,6 +691,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/track-record': {
+      id: '/track-record'
+      path: '/track-record'
+      fullPath: '/track-record'
+      preLoaderRoute: typeof TrackRecordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/client-errors': {
@@ -813,6 +847,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShareImageCoinChainAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/share-image/season/$id/$season': {
+      id: '/api/share-image/season/$id/$season'
+      path: '/api/share-image/season/$id/$season'
+      fullPath: '/api/share-image/season/$id/$season'
+      preLoaderRoute: typeof ApiShareImageSeasonIdSeasonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/share-image/trade/$id/$trade': {
       id: '/api/share-image/trade/$id/$trade'
       path: '/api/share-image/trade/$id/$trade'
@@ -854,6 +895,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StatusRoute: StatusRoute,
   TermsRoute: TermsRoute,
+  TrackRecordRoute: TrackRecordRoute,
   ApiClientErrorsRoute: ApiClientErrorsRoute,
   ApiHealthRoute: ApiHealthRoute,
   EmbedKindRoute: EmbedKindRoute,
@@ -875,6 +917,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShareImageInviteCodeRoute: ApiShareImageInviteCodeRoute,
   ApiV1TradersIdRoute: ApiV1TradersIdRoute,
   ApiShareImageCoinChainAddressRoute: ApiShareImageCoinChainAddressRoute,
+  ApiShareImageSeasonIdSeasonRoute: ApiShareImageSeasonIdSeasonRoute,
   ApiShareImageTradeIdTradeRoute: ApiShareImageTradeIdTradeRoute,
   ApiV1CoinsChainAddressRoute: ApiV1CoinsChainAddressRoute,
   ApiV1SafetyChainAddressRoute: ApiV1SafetyChainAddressRoute,

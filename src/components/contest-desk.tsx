@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ExternalLink, Link2, Trophy } from "lucide-react";
+import { ShareCardButton } from "@/components/share-card";
 import { getContest, type Contest } from "@/lib/contest";
 import {
   CONTEST_MIN_ACCOUNT_DAYS,
@@ -12,6 +13,7 @@ import {
   timeLeft,
   weekLabel,
 } from "@/lib/contest-core";
+import { SEASON_TIPS, seasonGuide } from "@/lib/season-guide-core";
 import { prizeChip, prizeSummary, prizeText, seasonPath, seasonTitle, trophyLine } from "@/lib/season-core";
 import { cn, pnl } from "@/lib/utils";
 
@@ -278,6 +280,8 @@ export function ContestDesk({
               </div>
             </section>
 
+            <SeasonGuideCard mine={mine} onTrade={onClose} />
+
             {mine?.block ? (
               <p className="rounded-xl border border-line bg-raise px-3 py-2 text-xs text-muted" role="status">
                 {blockMessage(mine.block, mine.sells)}
@@ -429,6 +433,89 @@ export function ContestDesk({
   );
 }
 
+const GUIDE_OPEN_KEY = "mt-season-guide";
+
+/** Four-step checklist for winning this week's season, from your standing. Collapses once you've seen it. */
+function SeasonGuideCard({ mine, onTrade }: { mine: Contest["mine"]; onTrade: () => void }) {
+  const guide = seasonGuide(mine);
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(GUIDE_OPEN_KEY) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    try {
+      localStorage.setItem(GUIDE_OPEN_KEY, next ? "open" : "closed");
+    } catch {
+      /* storage blocked */
+    }
+  }
+  return (
+    <section className="rounded-2xl border border-line bg-panel" aria-labelledby="season-guide">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls="season-guide-body"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span>
+          <span id="season-guide" className="block text-sm font-semibold tracking-tight">
+            {guide.eligible ? "You're prize-eligible" : "How to win this season"}
+          </span>
+          <span className="block text-xs text-faint">
+            {guide.done} of {guide.steps.length} steps done{guide.eligible ? ". Stay up until Sunday night." : ""}
+          </span>
+        </span>
+        <span aria-hidden className="text-faint">
+          {open ? "−" : "+"}
+        </span>
+      </button>
+      {open ? (
+        <div id="season-guide-body" className="border-t border-line px-4 py-3">
+          <ol className="space-y-2.5">
+            {guide.steps.map((step) => (
+              <li key={step.id} className="flex items-start gap-3">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                    step.done ? "bg-up text-bg" : step.id === guide.next ? "bg-hot text-bg" : "border border-line text-faint",
+                  )}
+                >
+                  {step.done ? "✓" : ""}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block text-sm font-medium", step.done && "text-muted")}>
+                    {step.title}
+                    {step.progress ? <span className="ml-2 text-xs font-semibold tabular-nums text-faint">{step.progress}</span> : null}
+                    <span className="sr-only">{step.done ? " (done)" : ""}</span>
+                  </span>
+                  <span className="block text-xs leading-relaxed text-muted">{step.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <ul className="mt-3 list-disc space-y-1 border-t border-line/60 pl-4 pt-3 text-xs leading-relaxed text-muted">
+            {SEASON_TIPS.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+          {!guide.eligible ? (
+            <button type="button" onClick={onTrade} className="mt-3 h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg hover:opacity-90">
+              Go paper trade
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function MySeasons({ contest }: { contest: Contest }) {
   const list = contest.mySeasons;
   const line = trophyLine(contest.trophies);
@@ -459,6 +546,7 @@ function MySeasons({ contest }: { contest: Contest }) {
                 <span className="min-w-0 flex-1 truncate text-xs text-faint">
                   #{item.rank} of {item.entrants} · {item.sells} closed
                 </span>
+                <ShareCardButton target={{ kind: "season", week: item.week, season: item.season }} label="Share" className="h-7 shrink-0 px-2.5" />
                 {item.place ? (
                   <span className="shrink-0 rounded-full bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up">{placeLabel(item.place)}</span>
                 ) : null}

@@ -15,6 +15,8 @@ import {
   type ShareStats,
   type ShareTrade,
 } from "@/lib/share-card-core";
+import { seasonCardPnl, topPercentText, type SeasonCard } from "@/lib/season-card-core";
+import { placeLabel } from "@/lib/contest-core";
 import { CHAIN_LABEL, ageText, compact, pctText, priceText, type CoinPageData } from "@/lib/coin-page-core";
 
 /**
@@ -482,6 +484,81 @@ export async function renderShareImage(stats: ShareStats | null): Promise<Uint8A
 /** PNG for one closed trade or open position. Null or not found draws the neutral card. */
 export async function renderTradeImage(trade: ShareTrade | null): Promise<Uint8Array> {
   return toPng(trade?.found ? <TradeTree trade={trade} /> : <PrivateTree />);
+}
+
+function SeasonTree({ card }: { card: SeasonCard }) {
+  const up = card.pnl >= 0;
+  const tone = up ? T.up : T.down;
+  const name = printable(card.name || "Trader", 28);
+  const podium = card.place >= 1 && card.place <= 3;
+  const top = topPercentText(card.rank, card.entrants);
+  const headline = podium ? `${placeLabel(card.place)} place` : `#${card.rank.toLocaleString("en-US")}`;
+  const sub = podium ? `of ${card.entrants.toLocaleString("en-US")} traders` : `of ${card.entrants.toLocaleString("en-US")}${top ? ` · ${top}` : ""}`;
+  const pctText = signedPct(card.returnPct);
+  return (
+    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Inter", color: T.fg }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          width: SHARE_IMAGE_WIDTH - 72,
+          height: SHARE_IMAGE_HEIGHT - 72,
+          boxSizing: "border-box",
+          background: T.panel,
+          borderRadius: 34,
+          border: `2px solid ${T.line}`,
+          padding: "34px 44px 30px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+          </div>
+          <div
+            style={{
+              display: "flex",
+              fontSize: 20,
+              fontWeight: 700,
+              color: podium ? T.bg : T.muted,
+              background: podium ? T.hot : T.chip,
+              borderRadius: 999,
+              padding: "8px 18px",
+              textTransform: "uppercase",
+              letterSpacing: 2,
+            }}
+          >
+            {`Season ${card.season} · paper`}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 22 }}>
+          <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 44, fontWeight: 700, letterSpacing: -1.2 }}>{name}</div>
+          <div style={{ display: "flex", alignItems: "flex-end", marginTop: 4 }}>
+            <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 120, fontWeight: 700, color: podium ? T.hot : T.fg, letterSpacing: -4, lineHeight: 1 }}>{headline}</div>
+            <div style={{ display: "flex", fontSize: 30, fontWeight: 600, color: T.muted, marginLeft: 24, marginBottom: 14 }}>{sub}</div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", marginTop: "auto" }}>
+          <Tile label="Return" value={pctText} sub="on a $10,000 paper book" tone={tone} />
+          <div style={{ display: "flex", width: 18 }} />
+          <Tile label="P&L" value={seasonCardPnl(card)} sub="open coins at market price" tone={tone} />
+          <div style={{ display: "flex", width: 18 }} />
+          <Tile label="Closed trades" value={String(card.sells)} sub={card.winRate != null ? `${card.winRate}% win rate` : "no sells yet"} />
+        </div>
+        <div style={{ display: "flex", marginTop: 20, alignItems: "center" }}>
+          <div style={{ fontSize: 22, fontWeight: 600, color: T.muted, display: "flex" }}>Weekly paper-trading season · everyone starts with $10,000</div>
+          <div style={{ marginLeft: "auto", fontSize: 24, fontWeight: 700, color: T.muted, display: "flex" }}>memetrack.lol</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** PNG for one trader's finished season. Null or not found draws the neutral card. */
+export async function renderSeasonImage(card: SeasonCard | null): Promise<Uint8Array> {
+  return toPng(card?.found ? <SeasonTree card={card} /> : <PrivateTree />);
 }
 
 /** PNG preview for a public coin page. Null (no pool found) draws the neutral card. */

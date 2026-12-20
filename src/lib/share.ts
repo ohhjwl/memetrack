@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { isPublicId, type TraderCard } from "@/lib/leaderboard-core";
+import { seasonCardPath, seasonCardText, type SeasonCard } from "@/lib/season-card-core";
+import { parseSeasonParam } from "@/lib/season-core";
 import {
   emptyShare,
   emptyTrade,
@@ -24,7 +26,7 @@ export type { ShareStats, ShareTrade, SharePeriod } from "@/lib/share-card-core"
  * the trader is hidden or there's nothing to show) and the post text.
  */
 export type ShareBundle = {
-  kind: "results" | "trade" | "position";
+  kind: "results" | "trade" | "position" | "season";
   /** "empty": nothing to show yet (no trades, or the fill isn't on the server). */
   state: "ok" | "empty";
   hidden: boolean;
@@ -36,6 +38,7 @@ export type ShareBundle = {
   profile: string;
   stats?: ShareStats;
   trade?: ShareTrade;
+  season?: SeasonCard;
 };
 
 function dataUrl(png: Uint8Array) {
@@ -157,3 +160,28 @@ function tradeBundle(kind: "trade" | "position", trade: ShareTrade, origin: stri
     trade,
   };
 }
+
+/** The caller's finished season as a card ("12" = Season 12, or a week key). Image works even when hidden; the link doesn't. */
+export const getMySeasonShare = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => ({ week: parseSeasonParam((input as { season?: unknown } | undefined)?.season) }))
+  .handler(async ({ context, data }): Promise<ShareBundle> => {
+    const sql = await getSql();
+    const { buildSeasonCard } = await import("@/lib/season.server");
+    const { siteOrigin } = await import("@/lib/share.server");
+    const { renderSeasonImage } = await import("@/lib/share-image.server");
+    const { emptySeasonCard } = await import("@/lib/season-card-core");
+    const card = data.week ? await buildSeasonCard(sql, { week: data.week, userId: context.userId }) : emptySeasonCard();
+    const origin = siteOrigin();
+    const pub = card.found && !card.hidden;
+    return {
+      kind: "season",
+      state: card.found ? "ok" : "empty",
+      hidden: card.hidden,
+      image: card.found ? dataUrl(await renderSeasonImage(card)) : "",
+      link: pub ? `${origin}${seasonCardPath(card.id, card.season)}` : "",
+      text: card.found ? seasonCardText(card) : "",
+      profile: pub ? `${origin}${sharePath(card.id)}` : "",
+      season: card,
+    };
+  });

@@ -2,12 +2,18 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Countdown, PrizeTable, SeasonShell, Standings } from "@/components/season-public";
 import { placeLabel, weekLabel } from "@/lib/contest-core";
 import { getSeason } from "@/lib/season";
+import { cleanCardParam, seasonCardImagePath, seasonCardText } from "@/lib/season-card-core";
 import { prizeText, seasonTitle } from "@/lib/season-core";
 import { cn } from "@/lib/utils";
 
 /** One season's public standings: live for this week, final for a finished one. `/seasons/12` or `/seasons/2026-12-07`. */
 export const Route = createFileRoute("/seasons_/$season")({
-  loader: ({ params }) => getSeason({ data: { season: params.season } }),
+  validateSearch: (search: Record<string, unknown>): { t?: string } => {
+    const t = cleanCardParam(search.t);
+    return t ? { t } : {};
+  },
+  loaderDeps: ({ search }) => ({ t: search.t ?? "" }),
+  loader: ({ params, deps }) => getSeason({ data: { season: params.season, t: deps.t } }),
   head: ({ loaderData }) => {
     const found = loaderData && loaderData.state !== "none";
     const name = found ? seasonTitle(loaderData.week) : "Season";
@@ -23,15 +29,29 @@ export const Route = createFileRoute("/seasons_/$season")({
         : `${weekLabel(loaderData.week)}: ${loaderData.entrants} paper traders and counting. Everyone starts with $10,000.`
       : "Weekly paper-trading seasons on MemeTrack.";
     const url = found ? `${loaderData.origin}/seasons/${loaderData.season || loaderData.week}` : undefined;
+    // A shared result (?t=<board id>) previews as that trader's season card; the server only fills `card` for visible traders.
+    const card = loaderData && found ? loaderData.card : null;
+    const image = card && loaderData ? `${loaderData.origin}${seasonCardImagePath(card.id, card.season)}` : "";
+    const cardTitle = card && loaderData ? `${card.name} · ${seasonTitle(loaderData.week)} on MemeTrack` : title;
     return {
       meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
+        { title: cardTitle },
+        { name: "description", content: card ? seasonCardText(card) : description },
+        { property: "og:title", content: cardTitle },
+        { property: "og:description", content: card ? seasonCardText(card) : description },
         ...(url ? [{ property: "og:url", content: url }] : []),
-        { name: "twitter:title", content: title },
-        { name: "twitter:description", content: description },
+        ...(image
+          ? [
+              { property: "og:image", content: image },
+              { property: "og:image:width", content: "1200" },
+              { property: "og:image:height", content: "630" },
+              { name: "twitter:card", content: "summary_large_image" },
+              { name: "twitter:image", content: image },
+              { name: "share-card", content: "own" },
+            ]
+          : []),
+        { name: "twitter:title", content: cardTitle },
+        { name: "twitter:description", content: card ? seasonCardText(card) : description },
         ...(found ? [] : [{ name: "robots", content: "noindex" }]),
       ],
       links: url ? [{ rel: "canonical", href: url }] : [],

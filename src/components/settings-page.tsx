@@ -340,6 +340,9 @@ export function SettingsPage(props: SettingsProps) {
           <Link to="/status" className="inline-flex min-h-10 items-center hover:text-fg">
             Status
           </Link>
+          <Link to="/track-record" className="inline-flex min-h-10 items-center hover:text-fg">
+            Track record
+          </Link>
           <Link to="/developers" className="inline-flex min-h-10 items-center hover:text-fg">
             API &amp; widgets
           </Link>

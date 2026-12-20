@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-20-digest-track-record",
+    date: "2026-12-20",
+    title: "Daily digest, rug-watch track record and season cards",
+    points: [
+      "Settings > Alerts > Daily digest: one push or Telegram note a day with your biggest watchlist moves, rug flags on coins you follow, your paper book and when the season ends. Off until you turn it on.",
+      "The new Track record page shows every rug-watch flag and how the coin did a day later, so you can see how far to trust a red flag.",
+      "The Contest view has a four-step checklist for winning the season, and each finished season in Your seasons has a Share button for a result card.",
+    ],
+    path: "/app?tab=contest",
+  },
+  {
     id: "2026-12-17-command-palette",
     date: "2026-12-17",
     title: "Command palette and live price flashes",

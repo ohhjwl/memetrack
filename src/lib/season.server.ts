@@ -7,6 +7,7 @@ import {
   seasonNumber,
   type RewardStatus,
 } from "@/lib/season-core";
+import { emptySeasonCard, type SeasonCard } from "@/lib/season-card-core";
 import {
   forgetSeasonPrizes,
   loadHallOfFame,
@@ -156,6 +157,68 @@ export async function buildSeasonDetail(sql: Sql, week: string): Promise<SeasonD
     .sort((a, b) => a.place - b.place)
     .map((row) => ({ place: row.place, planDays: row.prize, reward: row.reward }));
   return { ...base, state: "final", entrants: num(header[0].entrants), prizes, rows: list };
+}
+
+/**
+ * One trader's finished season as a card. Public lookups go by the board id and
+ * never resolve a hidden or banned trader; the owner (by user id) still gets
+ * their own card, flagged `hidden`, so they can download the image.
+ */
+export async function buildSeasonCard(sql: Sql, ref: { week: string; id?: string; userId?: string }): Promise<SeasonCard> {
+  const empty = emptySeasonCard(ref.id ?? "", ref.week);
+  if (!ref.week || (!ref.id && !ref.userId)) return empty;
+  type CardRow = {
+    tid: string;
+    rank: number;
+    pnl: number;
+    return_pct: number;
+    sells: number;
+    wins: number;
+    place: number;
+    entrants: number | null;
+    display_name: string | null;
+    hidden: boolean | null;
+    banned: boolean | null;
+  };
+  const rows = ref.userId
+    ? await sql<CardRow>`
+        select left(md5(r.user_id), 12) as tid, r.rank, r.pnl, r.return_pct, r.sells, r.wins, r.place, w.entrants,
+          p.display_name, p.leaderboard_hidden as hidden, p.banned
+        from contest_results r
+        join contest_weeks w on w.week = r.week
+        left join profiles p on p.user_id = r.user_id
+        where r.week = ${ref.week} and r.user_id = ${ref.userId}
+        limit 1
+      `
+    : await sql<CardRow>`
+        select left(md5(r.user_id), 12) as tid, r.rank, r.pnl, r.return_pct, r.sells, r.wins, r.place, w.entrants,
+          p.display_name, p.leaderboard_hidden as hidden, p.banned
+        from contest_results r
+        join contest_weeks w on w.week = r.week
+        left join profiles p on p.user_id = r.user_id
+        where r.week = ${ref.week} and left(md5(r.user_id), 12) = ${ref.id ?? ""}
+        limit 1
+      `;
+  const row = rows[0];
+  if (!row || row.banned) return empty;
+  const hidden = Boolean(row.hidden);
+  if (hidden && !ref.userId) return empty;
+  const sells = num(row.sells);
+  return {
+    found: true,
+    id: row.tid,
+    name: publicName(row.display_name, row.tid),
+    week: ref.week,
+    season: seasonNumber(ref.week),
+    rank: num(row.rank),
+    entrants: num(row.entrants),
+    pnl: num(row.pnl),
+    returnPct: num(row.return_pct),
+    sells,
+    winRate: sells > 0 ? Math.round((num(row.wins) / sells) * 100) : null,
+    place: num(row.place),
+    hidden,
+  };
 }
 
 /* ---------------------------------------------------------------- admin --- */
