@@ -36,14 +36,19 @@ export type FlagInput = {
   liquidity: number | null;
 };
 
-/** Save new flags. The same rug-watch event is never saved twice (event_key). Returns how many were new. */
+/** Save new flags. The same rug-watch event is never saved twice (event_key), and a coin gets at most one flag of each kind a day. Returns how many were new. */
 export async function recordRugFlags(sql: Sql, flags: FlagInput[]): Promise<number> {
   let added = 0;
   for (const flag of flags) {
     if (!isFlagKind(flag.kind) || !flag.mint) continue;
     const rows = await sql<{ event_key: string }>`
       insert into rug_flags (event_key, mint, symbol, kind, price_at_flag, mc_at_flag, liq_at_flag)
-      values (${flag.key.slice(0, 200)}, ${flag.mint}, ${flag.symbol.slice(0, 24)}, ${flag.kind}, ${flag.price}, ${flag.marketCap}, ${flag.liquidity})
+      select ${flag.key.slice(0, 200)}, ${flag.mint}, ${flag.symbol.slice(0, 24)}, ${flag.kind}, ${flag.price}, ${flag.marketCap}, ${flag.liquidity}
+      -- One flag per coin and kind a day: ten dev sells in an hour are one call, not ten, so a single coin
+      -- can't swing the public rate.
+      where not exists (
+        select 1 from rug_flags where mint = ${flag.mint} and kind = ${flag.kind} and flagged_at > now() - interval '24 hours'
+      )
       on conflict (event_key) do nothing returning event_key
     `;
     added += rows.length;
@@ -86,7 +91,7 @@ export async function settleRugFlags(sql: Sql, now = Date.now(), limit = 40): Pr
   const due = await sql<{ event_key: string; mint: string; flagged_at: Date | string; price_at_flag: number | null; liq_at_flag: number | null }>`
     select event_key, mint, flagged_at, price_at_flag, liq_at_flag from rug_flags
     where checked_at is null and flagged_at <= ${new Date(now - GRADE_AFTER_MS).toISOString()}
-    order by flagged_at asc limit ${limit}
+    order by tried_at asc nulls first, flagged_at asc limit ${limit}
   `;
   if (!due.length) return { graded: 0, unknown: 0 };
   const snaps = await snapshots([...new Set(due.map((row) => row.mint))]).catch(() => new Map<string, { price: number; liq: number }>());
@@ -97,7 +102,11 @@ export async function settleRugFlags(sql: Sql, now = Date.now(), limit = 40): Pr
     const age = now - (row.flagged_at instanceof Date ? row.flagged_at.getTime() : Date.parse(String(row.flagged_at)));
     // DexScreener not knowing the coin is not proof of a rug (pairs also vanish for other reasons):
     // try again next run, and after three days close the flag as "unknown", counted neither way.
-    if (!snap && age < GIVE_UP_MS) continue;
+    if (!snap && age < GIVE_UP_MS) {
+      // Not found this time: move it to the back of the queue so newer flags still get graded.
+      await sql`update rug_flags set tried_at = ${new Date(now).toISOString()} where event_key = ${row.event_key}`;
+      continue;
+    }
     const after = snap ?? { price: null, liq: null };
     const outcome = snap ? gradeFlag({ price: orNull(row.price_at_flag), liq: orNull(row.liq_at_flag) }, snap) : "unknown";
     await sql`

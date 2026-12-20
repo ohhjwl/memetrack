@@ -42,11 +42,11 @@ export function topPercentText(rank: number, entrants: number) {
 }
 
 /** Page a season card link opens: the season's standings, with this card as the preview image. */
-export function seasonCardPath(id: string, season: number) {
+export function seasonCardPath(id: string, season: number | string) {
   return `/seasons/${season}?t=${id}`;
 }
 
-export function seasonCardImagePath(id: string, season: number, version = 0) {
+export function seasonCardImagePath(id: string, season: number | string, version = 0) {
   return `/api/share-image/season/${id}/${season}${version ? `?v=${version}` : ""}`;
 }
 

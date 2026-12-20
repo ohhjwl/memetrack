@@ -130,7 +130,7 @@ function TrackRecordPage() {
       <section className="mt-5 rounded-2xl bg-white/[0.04] px-4 py-3 text-xs leading-relaxed text-white/60 ring-1 ring-inset ring-white/10">
         <h2 className="text-sm font-semibold text-white/80">How to read this</h2>
         <ul className="mt-1.5 list-disc space-y-1 pl-4">
-          <li>A flag counts as followed by a drop when the price fell 50%+ (or liquidity fell 70%+) within a day. Rugged means liquidity down 70%+ or price down 80%+.</li>
+          <li>A flag counts as followed by a drop when the price fell 50%+ (or liquidity fell 70%+) within a day. Crashed means liquidity down 70%+ or price down 80%+. Grades describe what the price and pool did, not why, and are not a claim that anyone acted in bad faith.</li>
           <li>Only coins that MemeTrack users star or hold in paper are watched (up to 30 per run, Solana, under $50M market cap), so this is a sample, not every coin.</li>
           <li>Rugs the watch did not flag are not counted here, so this shows how reliable a flag is, not how many rugs we catch.</li>
           <li>Coins we could not find again after three days are left out of the rate. Past results are not a promise about the next flag. This is not financial advice.</li>

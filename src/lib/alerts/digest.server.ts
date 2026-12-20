@@ -25,7 +25,7 @@ function ids(value: unknown): string[] {
 }
 
 export async function runDigests(prefs: Pref[], quotes: Map<string, Quote>, send: Send, now = Date.now()): Promise<number> {
-  const due = prefs.filter((pref) => pref.digest_on && digestDue(num(pref.digest_hour), now)).slice(0, PER_RUN);
+  const due = prefs.filter((pref) => pref.digest_on && digestDue(num(pref.digest_hour), now));
   if (due.length === 0) return 0;
   const sql = await getSql();
   const userIds = due.map((pref) => pref.user_id);
@@ -35,7 +35,8 @@ export async function runDigests(prefs: Pref[], quotes: Map<string, Quote>, send
     select user_id, key from alert_log where key like 'digest:%' and sent_at > ${new Date(now - 30 * 3_600_000).toISOString()} and user_id = any(${userIds})
   `;
   const sentKeys = new Set(sentRows.map((row) => `${row.user_id}|${row.key}`));
-  const todo = due.filter((pref) => !sentKeys.has(`${pref.user_id}|${digestKey(num(pref.digest_hour), now)}`));
+  // Cap after dropping the ones already sent, or the same first 60 would fill every run and the rest never get one.
+  const todo = due.filter((pref) => !sentKeys.has(`${pref.user_id}|${digestKey(num(pref.digest_hour), now)}`)).slice(0, PER_RUN);
   if (todo.length === 0) return 0;
   const todoIds = todo.map((pref) => pref.user_id);
 

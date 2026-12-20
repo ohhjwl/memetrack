@@ -32,3 +32,9 @@ test("all done means eligible; being down or hidden opens a step", () => {
 test("the minimum is a parameter", () => {
   assert.equal(seasonGuide(mine({ trades: 2, sells: 2, pnl: 1 }), 2).steps[1].done, true);
 });
+
+test("every step done but a prize block (new account) is not eligible", () => {
+  const guide = seasonGuide(mine({ trades: 6, sells: 3, pnl: 120, block: "new_account" }));
+  assert.equal(guide.done, 4);
+  assert.equal(guide.eligible, false);
+});

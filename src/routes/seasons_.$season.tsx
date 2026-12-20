@@ -31,7 +31,7 @@ export const Route = createFileRoute("/seasons_/$season")({
     const url = found ? `${loaderData.origin}/seasons/${loaderData.season || loaderData.week}` : undefined;
     // A shared result (?t=<board id>) previews as that trader's season card; the server only fills `card` for visible traders.
     const card = loaderData && found ? loaderData.card : null;
-    const image = card && loaderData ? `${loaderData.origin}${seasonCardImagePath(card.id, card.season)}` : "";
+    const image = card && loaderData ? `${loaderData.origin}${seasonCardImagePath(card.id, card.season || card.week)}` : "";
     const cardTitle = card && loaderData ? `${card.name} · ${seasonTitle(loaderData.week)} on MemeTrack` : title;
     return {
       meta: [

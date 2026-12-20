@@ -31,9 +31,12 @@ export function digestKey(hour: number, now: number): string {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
-/** UTC hour that is `localHour` on a clock `offsetMinutes` behind UTC (Date#getTimezoneOffset). Rounds to the hour. */
+/**
+ * UTC hour that is `localHour` on a clock `offsetMinutes` behind UTC (Date#getTimezoneOffset). Half-hour
+ * zones round down (7:00 in India sends at 6:30), so `localHourForUtc` reads back the same hour that was picked.
+ */
 export function utcHourForLocal(localHour: number, offsetMinutes: number): number {
-  return mod(Math.round((localHour * 60 + offsetMinutes) / 60), 24);
+  return mod(Math.floor((localHour * 60 + offsetMinutes) / 60), 24);
 }
 
 export function localHourForUtc(utcHour: number, offsetMinutes: number): number {

@@ -60,3 +60,7 @@ test("labels", () => {
   assert.equal(outcomeLabel("pending"), "Checking after 24h");
   assert.equal(outcomeLabel("held"), "Held up");
 });
+
+test("outcome labels never call a coin rugged", () => {
+  assert.equal(outcomeLabel("rugged"), "Crashed 80%+");
+});

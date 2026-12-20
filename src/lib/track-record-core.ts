@@ -117,8 +117,9 @@ export function enoughData(summary: Pick<TrackSummary, "graded">) {
 }
 
 export function outcomeLabel(outcome: string) {
+  // "Crashed", not "Rugged": the grade is about the price and pool, never a claim about anyone's intent.
   return outcome === "rugged"
-    ? "Rugged"
+    ? "Crashed 80%+"
     : outcome === "dumped"
       ? "Dumped 50%+"
       : outcome === "held"

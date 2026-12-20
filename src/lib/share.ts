@@ -179,7 +179,7 @@ export const getMySeasonShare = createServerFn({ method: "GET" })
       state: card.found ? "ok" : "empty",
       hidden: card.hidden,
       image: card.found ? dataUrl(await renderSeasonImage(card)) : "",
-      link: pub ? `${origin}${seasonCardPath(card.id, card.season)}` : "",
+      link: pub ? `${origin}${seasonCardPath(card.id, card.season || card.week)}` : "",
       text: card.found ? seasonCardText(card) : "",
       profile: pub ? `${origin}${sharePath(card.id)}` : "",
       season: card,

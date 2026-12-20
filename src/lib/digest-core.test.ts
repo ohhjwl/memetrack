@@ -76,3 +76,9 @@ test("buildDigest handles an unpriced watchlist and a quiet book", () => {
   assert.ok(note);
   assert.equal(note.body, "Watchlist: 2 coins, no prices right now\nPaper book: $10,000 · no closed trades · 0 open");
 });
+
+test("half-hour time zones read back the hour that was picked", () => {
+  for (const offset of [-330, -345, 210, -570]) {
+    for (const hour of [7, 8, 9, 12, 18, 21]) assert.equal(localHourForUtc(utcHourForLocal(hour, offset), offset), hour, `offset ${offset} hour ${hour}`);
+  }
+});

@@ -21,7 +21,7 @@ export type SeasonGuide = {
   done: number;
   /** The first step still open, null when every step is done. */
   next: SeasonStepId | null;
-  /** True when every step is done: a prize place is possible if you stay up. */
+  /** True when every step is done and nothing else blocks a prize (account age, one prize per person). */
   eligible: boolean;
 };
 
@@ -60,7 +60,7 @@ export function seasonGuide(mine: ContestMine | null, minSells = CONTEST_MIN_SEL
     },
   ];
   const done = steps.filter((step) => step.done).length;
-  return { steps, done, next: steps.find((step) => !step.done)?.id ?? null, eligible: done === steps.length };
+  return { steps, done, next: steps.find((step) => !step.done)?.id ?? null, eligible: done === steps.length && !mine?.block };
 }
 
 /** Plain tips shown under the checklist. */
