@@ -420,6 +420,9 @@ export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark";
       <Link to="/status" className={link}>
         Status
       </Link>
+      <Link to="/track-record" className={link}>
+        Track record
+      </Link>
       <Link to="/changelog" className={link}>
         What's new
       </Link>

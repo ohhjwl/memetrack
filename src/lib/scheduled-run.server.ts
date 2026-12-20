@@ -53,6 +53,15 @@ export async function runScheduledJobs() {
   } catch (err) {
     console.error("[wallet-orders] run failed", err);
   }
+  // Track record: grade rug-watch flags that are a day old.
+  let trackRecord: unknown = null;
+  try {
+    const { getSql } = await import("@/lib/db");
+    const { settleRugFlags } = await import("@/lib/rug-flags.server");
+    trackRecord = await settleRugFlags(await getSql());
+  } catch (err) {
+    console.error("[track-record] settle failed", err);
+  }
   // Status page history: one probe round per run (cached 30 s), saved as a 5-minute sample.
   let status: unknown = null;
   try {
@@ -63,5 +72,5 @@ export async function runScheduledJobs() {
   }
   // One line per run, so Vercel logs show the scheduler is calling us.
   console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-  return { ok: true, ...report, contests, copy, sniper, walletOrders, status };
+  return { ok: true, ...report, contests, copy, sniper, walletOrders, trackRecord, status };
 }

@@ -8,6 +8,7 @@ import { describeWatchRule, type WatchAlertRule } from "@/lib/watch-alerts-core"
 import { checkTelegramLink, getAlertSetup, removeAlertTarget, saveAlertPrefs, sendTestAlert, startTelegramLink, unlinkTelegram } from "@/lib/alerts/api";
 import { LAUNCH_ALERT_CAPS, LAUNCH_ALERT_FRESH_MIN, LIQ_STEPS, SCORE_STEPS, liqLabel } from "@/lib/launches-core";
 import { NARRATIVES } from "@/lib/narratives-core";
+import { hourLabel, localHourForUtc, utcHourForLocal } from "@/lib/digest-core";
 import { NARRATIVE_HEAT_STEPS, NARRATIVE_WINDOWS } from "@/lib/narrative-alerts-core";
 import { currentPushEndpoint, disablePush, enablePush, needsHomeScreen, pushSupported } from "@/lib/alerts/client";
 
@@ -366,6 +367,29 @@ export function AlertsCard() {
       <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
         <div className="flex items-center justify-between gap-3">
           <div>
+            <p className="text-sm font-semibold">Daily digest</p>
+            <p className="text-xs text-faint">
+              One note a day: your biggest watchlist moves, rug flags on coins you follow, your paper book and when the season ends. Off until you turn it on.
+            </p>
+          </div>
+          <Toggle label="Daily digest" on={prefs.digestOn} onClick={() => void save({ digestOn: !prefs.digestOn })} />
+        </div>
+        {prefs.digestOn ? (
+          <>
+            <p className="mt-2 text-xs text-faint">Send it around (your local time)</p>
+            <Chips
+              label="Digest time"
+              options={DIGEST_LOCAL_HOURS.map((hour) => ({ id: hour, label: hourLabel(hour) }))}
+              value={localHourForUtc(prefs.digestHour, new Date().getTimezoneOffset())}
+              onPick={(hour) => void save({ digestHour: utcHourForLocal(hour, new Date().getTimezoneOffset()) })}
+            />
+          </>
+        ) : null}
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
             <p className="text-sm font-semibold">MemeTrack news</p>
             <p className="text-xs text-faint">Rare notes from the team about big new features. At most one a day.</p>
           </div>
@@ -438,6 +462,9 @@ function Row({ title, note, children }: { title: string; note: string; children:
     </div>
   );
 }
+
+/** Local hours offered for the daily digest. */
+const DIGEST_LOCAL_HOURS = [7, 8, 9, 12, 18, 21];
 
 function Toggle({ on, disabled, onClick, label }: { on: boolean; disabled?: boolean; onClick: () => void; label: string }) {
   return <Switch on={on} disabled={disabled} onChange={() => onClick()} label={label} />;

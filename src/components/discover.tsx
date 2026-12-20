@@ -3537,6 +3537,9 @@ export function Discover() {
           <Link to="/status" className="text-faint hover:text-fg">
             Status
           </Link>
+          <Link to="/track-record" className="text-faint hover:text-fg">
+            Track record
+          </Link>
           <Link to="/developers" className="text-faint hover:text-fg">
             API
           </Link>

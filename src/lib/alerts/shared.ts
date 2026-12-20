@@ -56,6 +56,10 @@ export type AlertPrefs = {
   rugOn: boolean;
   /** Rare MemeTrack news sent by the team (launches, big features). */
   newsOn: boolean;
+  /** Once-a-day summary of the watchlist, rug flags and paper book. Off until switched on. */
+  digestOn: boolean;
+  /** UTC hour it goes out (the desk shows it in local time). */
+  digestHour: number;
 };
 
 export type AlertSetup = {

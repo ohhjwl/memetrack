@@ -25,6 +25,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "alerts", label: "Price alerts", terms: "popups notifications watchlist targets" },
   { tab: "alerts", label: "Do not disturb", terms: "mute quiet silence" },
   { tab: "alerts", label: "Phone and Telegram alerts", terms: "push notifications telegram bot phone" },
+  { tab: "alerts", label: "Daily digest", terms: "digest summary daily morning email telegram push watchlist portfolio rug flags season" },
   { tab: "alerts", label: "Narrative heat", terms: "narratives themes trends heating hot dogs ai politics alert" },
   { tab: "alerts", label: "Per-coin alerts", terms: "watchlist coin bell volume spike move mute starred" },
   { tab: "layout", label: "Presets", terms: "layout classic focus scanner social" },

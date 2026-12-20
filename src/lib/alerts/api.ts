@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { cleanLaunchAlertRule } from "@/lib/launches-core";
+import { cleanDigestHour } from "@/lib/digest-core";
 import { cleanNarrativeAlertRule } from "@/lib/narrative-alerts-core";
 import { isMoveWindow, type AlertPrefs, type AlertSetup } from "./shared";
 
@@ -28,6 +29,8 @@ type PrefRow = {
   narr_themes: unknown;
   rug_on: boolean | null;
   news_on: boolean | null;
+  digest_on: boolean | null;
+  digest_hour: number | null;
 };
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) => {
@@ -41,7 +44,7 @@ async function ensureRow(userId: string) {
   const rows = await sql<PrefRow>`
     select p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct, p.move_window,
       p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap,
-      p.narr_on, p.narr_heat, p.narr_window, p.narr_themes, p.rug_on, p.news_on
+      p.narr_on, p.narr_heat, p.narr_window, p.narr_themes, p.rug_on, p.news_on, p.digest_on, p.digest_hour
     from alert_prefs p left join watchlists w on w.user_id = p.user_id
     where p.user_id = ${userId}
   `;
@@ -78,6 +81,8 @@ function toPrefs(row: PrefRow): AlertPrefs {
     narrThemes: narr.themes,
     rugOn: row.rug_on !== false,
     newsOn: row.news_on !== false,
+    digestOn: row.digest_on === true,
+    digestHour: cleanDigestHour(row.digest_hour),
   };
 }
 
@@ -143,6 +148,8 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
     launchOn: typeof input?.launchOn === "boolean" ? input.launchOn : undefined,
     rugOn: typeof input?.rugOn === "boolean" ? input.rugOn : undefined,
     newsOn: typeof input?.newsOn === "boolean" ? input.newsOn : undefined,
+    digestOn: typeof input?.digestOn === "boolean" ? input.digestOn : undefined,
+    digestHour: input?.digestHour === undefined ? undefined : cleanDigestHour(input.digestHour),
     launchMinScore: input?.launchMinScore === undefined ? undefined : cleanLaunchAlertRule({ minScore: input.launchMinScore }).minScore,
     launchMinLiq: input?.launchMinLiq === undefined ? undefined : cleanLaunchAlertRule({ minLiq: input.launchMinLiq }).minLiq,
     launchVenue: input?.launchVenue === undefined ? undefined : cleanLaunchAlertRule({ venue: input.launchVenue }).venue,
@@ -167,6 +174,8 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
       launch_on: data.launchOn ?? row.launch_on,
       rug_on: data.rugOn ?? row.rug_on !== false,
       news_on: data.newsOn ?? row.news_on !== false,
+      digest_on: data.digestOn ?? row.digest_on === true,
+      digest_hour: data.digestHour ?? cleanDigestHour(row.digest_hour),
       launch_min_score: data.launchMinScore ?? Number(row.launch_min_score),
       launch_min_liq: data.launchMinLiq ?? Number(row.launch_min_liq),
       launch_venue: data.launchVenue ?? row.launch_venue,
@@ -179,7 +188,7 @@ export const saveAlertPrefs = createServerFn({ method: "POST" })
     await sql`
       update alert_prefs set push_on = ${next.push_on}, tg_on = ${next.tg_on}, move_on = ${next.move_on},
         move_pct = ${next.move_pct}, move_window = ${next.move_window}, grad_on = ${next.grad_on},
-        grad_pct = ${next.grad_pct}, grad_scope = ${next.grad_scope}, launch_on = ${next.launch_on}, rug_on = ${next.rug_on}, news_on = ${next.news_on},
+        grad_pct = ${next.grad_pct}, grad_scope = ${next.grad_scope}, launch_on = ${next.launch_on}, rug_on = ${next.rug_on}, news_on = ${next.news_on}, digest_on = ${next.digest_on}, digest_hour = ${next.digest_hour},
         launch_min_score = ${next.launch_min_score}, launch_min_liq = ${next.launch_min_liq},
         launch_venue = ${next.launch_venue}, launch_cap = ${next.launch_cap}, narr_on = ${next.narr_on},
         narr_heat = ${next.narr_heat}, narr_window = ${next.narr_window}, narr_themes = ${JSON.stringify(next.narr_themes)}::jsonb,

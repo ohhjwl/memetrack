@@ -79,6 +79,8 @@ type PrefRow = {
   narr_window?: string;
   narr_themes?: unknown;
   rug_on?: boolean | null;
+  digest_on?: boolean | null;
+  digest_hour?: number | string | null;
 };
 
 type TargetRow = {
@@ -308,7 +310,7 @@ export async function syncTelegramLinks(): Promise<void> {
 
 // ---------------------------------------------------------------- the run
 
-export type RunReport = { users: number; coins: number; sent: number; wallets?: number; launches?: number; narratives?: number; rugs?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
+export type RunReport = { users: number; coins: number; sent: number; wallets?: number; launches?: number; narratives?: number; rugs?: number; digests?: number; skipped?: string; orders?: { checked: number; filled: number; failed: number } };
 
 /** Fill paper orders whose trigger crossed, and tell their owners (push / Telegram, if on). */
 async function runOrders(): Promise<RunReport["orders"]> {
@@ -354,7 +356,7 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
   const prefs = await sql<PrefRow>`
     select p.user_id, p.push_on, p.tg_on, p.tg_chat_id, coalesce(w.ids, p.watch) as watch, p.move_on, p.move_pct,
       p.move_window, p.grad_on, p.grad_pct, p.grad_scope, p.launch_on, p.launch_min_score, p.launch_min_liq, p.launch_venue, p.launch_cap,
-      p.narr_on, p.narr_heat, p.narr_window, p.narr_themes, p.rug_on
+      p.narr_on, p.narr_heat, p.narr_window, p.narr_themes, p.rug_on, p.digest_on, p.digest_hour
     from alert_prefs p left join watchlists w on w.user_id = p.user_id
     where p.push_on = true or (p.tg_on = true and p.tg_chat_id is not null)
   `;
@@ -540,11 +542,28 @@ export async function runAlerts(now = Date.now()): Promise<RunReport> {
     console.error("[alerts] rug alerts failed", err);
   }
 
+  // Daily digest for people who switched it on.
+  let digests = 0;
+  try {
+    const { runDigests } = await import("./digest.server");
+    digests = await runDigests(
+      prefs,
+      quotes,
+      (userId, key, message) => {
+        const pref = byUser.get(userId);
+        return pref ? send(pref, key, message) : Promise.resolve(false);
+      },
+      now,
+    );
+  } catch (err) {
+    console.error("[alerts] digest failed", err);
+  }
+
   // Keep the log small: move and narrative keys only matter for a cooldown, the rest for a month.
   await sql`delete from alert_log where sent_at < now() - interval '30 days'`;
   await sql`delete from alert_log where (key like 'move:%' or key like 'vol:%' or key like 'narr:%') and sent_at < now() - interval '2 days'`;
 
-  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches, narratives, rugs };
+  return { users: prefs.length, coins: quotes.size + bonding.length, sent, orders, wallets, launches, narratives, rugs, digests };
 }
 
 // ---------------------------------------------------------------- launches

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { cleanCardParam, type SeasonCard } from "@/lib/season-card-core";
 import { isWeekKey } from "@/lib/contest-core";
 import { isRewardStatus, parseSeasonParam } from "@/lib/season-core";
 import type { SeasonAdmin, SeasonDetail, SeasonsOverview } from "@/lib/season.server";
@@ -18,15 +19,24 @@ export const getSeasons = createServerFn({ method: "GET" }).handler(async (): Pr
 
 /** Public: one season's standings ("12" = Season 12, or a week key). */
 export const getSeason = createServerFn({ method: "GET" })
-  .validator((input: unknown) => ({ week: parseSeasonParam((input as { season?: unknown } | null)?.season ?? input) }))
-  .handler(async ({ data }): Promise<SeasonDetail & { origin: string }> => {
+  .validator((input: unknown) => ({
+    week: parseSeasonParam((input as { season?: unknown } | null)?.season ?? input),
+    t: cleanCardParam((input as { t?: unknown } | null)?.t),
+  }))
+  .handler(async ({ data }): Promise<SeasonDetail & { origin: string; card: SeasonCard | null }> => {
     const sql = await getSql();
     const { cdnCache } = await import("@/lib/edge-cache.server");
     const { siteOrigin } = await import("@/lib/share.server");
     const { buildSeasonDetail } = await import("@/lib/season.server");
     const detail = await buildSeasonDetail(sql, data.week);
     cdnCache(detail.state === "final" ? 300 : 30, 600);
-    return { ...detail, origin: siteOrigin() };
+    // A shared result link: the trader's card, only when they're visible.
+    let card: SeasonCard | null = null;
+    if (data.t && detail.state === "final") {
+      const found = await (await import("@/lib/season.server")).buildSeasonCard(sql, { week: data.week, id: data.t });
+      card = found.found ? found : null;
+    }
+    return { ...detail, origin: siteOrigin(), card };
   });
 
 async function requireAdmin(userId: string) {
