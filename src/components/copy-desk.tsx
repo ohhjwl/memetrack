@@ -10,6 +10,7 @@ import {
   defaultRule,
   isSourceId,
   sizeText,
+  sourceKindText,
   sourceText,
   type CopyMode,
   type CopyRule,
@@ -99,7 +100,7 @@ export function CopyRuleEditor({
               {rule ? "Copy settings" : "Copy trade"}
             </h2>
             <p className="truncate text-sm text-muted">
-              {source.kind === "wallet" ? "Wallet" : "Trader"} · {source.label || (source.kind === "wallet" ? shortAddr(source.id) : source.id)}
+              {sourceKindText({ sourceKind: source.kind, sourceId: source.id })} · {source.label || (source.kind === "wallet" ? shortAddr(source.id) : source.id)}
             </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="tap grid size-9 place-items-center rounded-full text-lg text-muted hover:bg-raise hover:text-fg">
@@ -412,7 +413,7 @@ export function CopyDesk({
           <div className="min-w-0">
             <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Copy trading</h2>
             <p className="text-sm text-muted">
-              Follow a wallet or a MemeTrack trader and mirror their buys with your own size, limits and stop loss. Paper copies run on their own; wallet copies wait for your
+              Follow a wallet, a MemeTrack trader or a pump.fun / Fomo trader and mirror their buys with your own size, limits and stop loss. Paper copies run on their own; wallet copies wait for your
               approval.
             </p>
           </div>
@@ -501,7 +502,7 @@ export function CopyDesk({
                           {!rule.enabled ? <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
                         </span>
                         <span className="block truncate text-xs text-faint">
-                          {rule.sourceKind === "wallet" ? shortAddr(rule.sourceId) : "MemeTrack trader"} · {sizeText(rule)}
+                          {rule.sourceKind === "wallet" ? shortAddr(rule.sourceId) : sourceKindText(rule)} · {sizeText(rule)}
                           {rule.stopLossPct > 0 ? ` · SL -${rule.stopLossPct}%` : ""}
                           {rule.takeProfitPct > 0 ? ` · TP +${rule.takeProfitPct}%` : ""}
                           {rule.dailyCap > 0 ? ` · ${rule.mode === "wallet" ? `${rule.dailyCap} SOL` : money(rule.dailyCap)}/day` : ""}

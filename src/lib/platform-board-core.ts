@@ -1,14 +1,15 @@
 /**
- * Cross-platform trader leaderboards (pump.fun, Axiom, Fomo): pure parsing and ranking.
+ * Cross-platform trader leaderboards (pump.fun, Axiom, Fomo, Hyperliquid): pure parsing and ranking.
  *
  * Every row comes from a public data provider; nothing here is made up.
  * - pump.fun and Fomo: copy.top `GET /v1/traders` (free, no key). Its rows carry
  *   `platforms: ["pumpfun" | "fomo"]`, so a mixed answer can be split per platform.
+ * - Hyperliquid: copy.top `GET /v1/hyperliquid/traders`.
  * - Axiom: Solana Tracker `GET /v2/pnl/leaderboard/top?platform=axiom` (needs a free key,
  *   `SOLANA_TRACKER_API_KEY`). Without the key the Axiom tab says so instead of guessing.
  */
 
-export const PLATFORMS = ["pumpfun", "axiom", "fomo"] as const;
+export const PLATFORMS = ["pumpfun", "fomo", "axiom", "hyperliquid"] as const;
 export type PlatformId = (typeof PLATFORMS)[number];
 export type PlatformWindow = "7d" | "30d";
 
@@ -16,6 +17,7 @@ export const PLATFORM_LABEL: Record<PlatformId, string> = {
   pumpfun: "pump.fun",
   axiom: "Axiom",
   fomo: "Fomo",
+  hyperliquid: "Hyperliquid",
 };
 
 export type PlatformSource = "copy.top" | "Solana Tracker";
@@ -23,11 +25,14 @@ export type PlatformSource = "copy.top" | "Solana Tracker";
 export const PLATFORM_SOURCE: Record<PlatformId, { name: PlatformSource; url: string }> = {
   pumpfun: { name: "copy.top", url: "https://copy.top" },
   fomo: { name: "copy.top", url: "https://copy.top" },
+  hyperliquid: { name: "copy.top", url: "https://copy.top" },
   axiom: { name: "Solana Tracker", url: "https://www.solanatracker.io/leaderboard/axiom" },
 };
 
 export type PlatformRow = {
   rank: number;
+  /** Profile id: copy.top handle, Solana wallet (Axiom) or 0x address (Hyperliquid). */
+  id: string;
   /** Display name the provider gives (pump.fun / Fomo username, Solana Tracker identity) or a short wallet. */
   name: string;
   /** Solana wallet, when the provider gives one (Axiom). Opens in the MemeTrack wallet tracker. */
@@ -64,6 +69,8 @@ export type PlatformBoard = {
 };
 
 export const BOARD_SIZE = 50;
+/** Most rows copy.top gives in one answer. */
+export const COPY_TOP_MAX = 20;
 
 export function cleanPlatform(value: unknown): PlatformId {
   return PLATFORMS.includes(value as PlatformId) ? (value as PlatformId) : "pumpfun";
@@ -87,12 +94,12 @@ export function isSolanaAddress(value: unknown): value is string {
   return typeof value === "string" && BASE58.test(value);
 }
 
-function num(value: unknown): number | null {
+export function num(value: unknown): number | null {
   const n = typeof value === "string" ? Number(value) : value;
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 }
 
-function text(value: unknown, max = 40): string | null {
+export function text(value: unknown, max = 40): string | null {
   if (typeof value !== "string") return null;
   // Drop control characters and trim; names come from other sites.
   const clean = [...value]
@@ -109,7 +116,7 @@ export function asFraction(value: unknown): number | null {
   return Math.abs(n) > 1 ? n / 100 : n;
 }
 
-function shortWallet(address: string) {
+export function shortWallet(address: string) {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
@@ -155,7 +162,7 @@ export function copyTopUrl(platform: PlatformId, window: PlatformWindow, filtere
   const params = new URLSearchParams({
     window,
     sort: "realized",
-    limit: filtered ? String(BOARD_SIZE) : "100",
+    limit: String(COPY_TOP_MAX),
   });
   if (filtered) params.set("platform", platform);
   return `https://copy.top/v1/traders?${params.toString()}`;
@@ -176,6 +183,7 @@ export function parseCopyTop(answer: CopyTopAnswer | null | undefined, platform:
     seen.add(handle);
     const badge = Array.isArray(item.badges) ? (item.badges[0] as { label?: unknown } | undefined) : undefined;
     rows.push({
+      id: handle,
       name: text(item.name) ?? handle,
       wallet: null,
       realized,
@@ -189,6 +197,39 @@ export function parseCopyTop(answer: CopyTopAnswer | null | undefined, platform:
   }
   return rank(rows);
 }
+
+/* ---------- copy.top (Hyperliquid) ---------- */
+
+export function hyperliquidUrl(window: PlatformWindow) {
+  return `https://copy.top/v1/hyperliquid/traders?window=${window}&sort=pnl&limit=${COPY_TOP_MAX}`;
+}
+
+export function parseHyperliquidBoard(answer: { traders?: unknown } | null | undefined): PlatformRow[] {
+  const list = Array.isArray(answer?.traders) ? (answer.traders as Record<string, unknown>[]) : [];
+  const rows: Omit<PlatformRow, "rank">[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    const id = item && typeof item === "object" && typeof item.address === "string" ? item.address.toLowerCase() : "";
+    const pnl = num(item?.pnl);
+    if (!/^0x[a-f0-9]{40}$/.test(id) || pnl == null || seen.has(id)) continue;
+    seen.add(id);
+    rows.push({
+      id,
+      name: text(item.displayName) ?? `${id.slice(0, 6)}…${id.slice(-4)}`,
+      wallet: null,
+      realized: pnl,
+      total: pnl,
+      roi: num(item.roi),
+      winRate: num(item.winRate),
+      trades: null,
+      tag: text(item.style, 16),
+      url: `https://copy.top/t/hl/${id}`,
+    });
+  }
+  return rank(rows);
+}
+
+export const HYPERLIQUID_NOTE = "Account P&L for the window, open positions included.";
 
 /* ---------- Solana Tracker (Axiom) ---------- */
 
@@ -229,6 +270,7 @@ export function parseTracker(answer: TrackerAnswer | null | undefined): Platform
     const invested = num(item.invested);
     const roi = invested && invested > 0 ? realized / invested : asFraction(item.period?.roi);
     rows.push({
+      id: wallet,
       name: text(item.identity?.name) ?? shortWallet(wallet),
       wallet,
       realized,

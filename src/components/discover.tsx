@@ -54,6 +54,7 @@ import { useWalletHistory } from "@/lib/use-wallet-history";
 import { mergeWalletFills } from "@/lib/wallet-history-core";
 import type { ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
+import { parseRef } from "@/lib/platform-profile-core";
 import { searchBoard, TraderBoard, useLeaderboard } from "@/components/leaderboard";
 import { PlatformPanel } from "@/components/platform-board";
 import { PnlCalendar } from "@/components/pnl-calendar";
@@ -855,16 +856,18 @@ export function Discover() {
     setView("wallets");
   }, [stored]);
 
-  // /app?trader=<board id> opens that trader's profile.
+  // /app?trader=<board id> or ?trader=pumpfun:<handle> opens that trader's profile.
   useEffect(() => {
     if (!stored || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const id = params.get("trader")?.trim().toLowerCase();
+    const id = params.get("trader")?.trim();
     if (!id) return;
     params.delete("trader");
     const rest = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
-    if (isPublicId(id)) setTrader(id);
+    // Handles and wallets are case-sensitive; board ids are not.
+    if (parseRef(id)) setTrader(id);
+    else if (isPublicId(id.toLowerCase())) setTrader(id.toLowerCase());
   }, [stored]);
 
   /** A coin picked on a trader profile: open it from the desk list, or look it up. */
@@ -3053,6 +3056,7 @@ export function Discover() {
       case "platforms":
         return (
           <PlatformPanel
+            onOpen={setTrader}
             onWallet={(address) => {
               setWalletOpen(address);
               setView("wallets");
@@ -3849,10 +3853,14 @@ export function Discover() {
           followed={followed.includes(trader)}
           onClose={() => setTrader(null)}
           onOpenCoin={openProfileCoin}
-          boardIds={leaders.board?.rows.map((row) => row.id)}
-          onStep={setTrader}
-          onCopy={(id, name) => openCopyEditor({ kind: "trader", id, label: name })}
-          copying={copyTrading.rules.some((rule) => rule.sourceKind === "trader" && rule.sourceId === trader)}
+          onWallet={(address) => {
+            setTrader(null);
+            setWalletOpen(address);
+            setView("wallets");
+          }}
+          board={leaders.board?.rows}
+          onOpen={setTrader}
+          copy={{ rules: copyTrading.rules, signedIn: me != null, onSave: copyTrading.save, onAdvanced: openCopyEditor }}
           onLocal={(on) =>
             setFollowed((current) =>
               on ? (current.includes(trader) ? current : [...current, trader]) : current.filter((handle) => handle !== trader),

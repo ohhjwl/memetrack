@@ -6,48 +6,46 @@ import { ChevronLeft, ChevronRight, Link2, Search, Trophy } from "lucide-react";
 import { InviteBadgeChip } from "@/components/invite-badge";
 import { limeName } from "@/lib/referrals-core";
 import { followTrader, getTraderCard, getTraderTrades, type CardTrade, type CoinRecord, type TraderCard } from "@/lib/leaderboard";
-import { cumulative, groupByDay } from "@/lib/leaderboard-core";
+import { groupByDay } from "@/lib/leaderboard-core";
 import { sharePath } from "@/lib/share-card-core";
 import { trophyLine } from "@/lib/season-core";
 import { cn, money, pnl, price as priceText } from "@/lib/utils";
 import { ShareResultsButton } from "@/components/share-card";
+import { PlatformProfileView } from "@/components/platform-profile";
+import { DayGrid } from "@/components/pnl-curve";
+import {
+  ago,
+  signedMoney as compactPnl,
+  CopyPanel,
+  curveFacts,
+  PlatformMark,
+  ProfileHero,
+  signedPct,
+  toneOf as tone,
+  TopTrades,
+  type CopyAccess,
+  type ProfileCoin,
+  type ProfilePlatform,
+} from "@/components/profile-parts";
+import { PLATFORM_LABEL, PLATFORMS } from "@/lib/platform-board-core";
+import { usePlatformBoard } from "@/lib/platform-board";
+import { searchPlatformTraders } from "@/lib/platform-profile";
+import { dayKey, hitFromAddress, parseRef, refKey, type DayPnl, type ProfileTopTrade, type TraderHit } from "@/lib/platform-profile-core";
 
-/** A coin picked in the profile, opened on the desk. */
-export type ProfileCoin = { chain: string; address: string; symbol: string };
+export type { ProfileCoin } from "@/components/profile-parts";
 
 type Tab = "overview" | "positions" | "trades" | "coins";
-type Range = 7 | 30 | 84;
 
 const TAB_KEY = "mt-profile-tab";
 const SOURCE_LABEL: Record<string, string> = { tp: "Take profit", sl: "Stop loss", limit: "Limit", copy: "Copy", wallet: "Wallet", snipe: "Sniper" };
-
-function ago(time: number) {
-  const mins = Math.max(1, Math.round((Date.now() - time) / 60_000));
-  if (mins < 60) return `${mins}m`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)}h`;
-  return `${Math.round(mins / 1440)}d`;
-}
 
 function since(time: number) {
   if (!time) return "";
   return new Date(time).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 }
 
-function signedPct(value: number) {
-  if (!Number.isFinite(value)) return "—";
-  return `${value >= 0 ? "+" : ""}${value.toFixed(Math.abs(value) >= 100 ? 0 : 1)}%`;
-}
-
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
-}
-
-function tone(value: number) {
-  return value > 0 ? "text-up" : value < 0 ? "text-down" : "text-muted";
-}
-
-function compactPnl(value: number) {
-  return `${value >= 0 ? "+" : "-"}${money(Math.abs(value))}`;
 }
 
 function dayLabel(day: number) {
@@ -67,9 +65,19 @@ function readTab(): Tab {
   return "overview";
 }
 
+type StripRow = { id: string; name: string; pnl: number };
+
+/** Every place a profile can come from, in the order of the pills on top. */
+const PLACES: ProfilePlatform[] = ["memetrack", ...PLATFORMS];
+
+function placeLabel(place: ProfilePlatform) {
+  return place === "memetrack" ? "MemeTrack" : PLATFORM_LABEL[place];
+}
+
 /**
- * Trader profile: a MemeTrack trader's paper-trading record from the server
- * ledger, in tabs (Overview, Positions, Trades, Coins). Coins open on the desk.
+ * The profile viewer. One layout for every platform: MemeTrack paper traders by board id, and
+ * pump.fun / Fomo / Axiom / Hyperliquid traders by "platform:id". "pumpfun:" alone opens the
+ * first trader on that board.
  */
 export function TraderPanel({
   id,
@@ -77,26 +85,268 @@ export function TraderPanel({
   onClose,
   onLocal,
   onOpenCoin,
-  boardIds,
-  onStep,
-  onCopy,
-  copying,
+  onWallet,
+  board,
+  onOpen,
+  copy,
 }: {
   id: string;
   followed: boolean;
   onClose: () => void;
   onLocal: (on: boolean) => void;
   onOpenCoin?: (coin: ProfileCoin) => void;
-  /** Board order, for the previous / next trader buttons. */
-  boardIds?: string[];
-  onStep?: (id: string) => void;
-  /** Open copy-trade settings for this trader (paper copies run on the server). */
-  onCopy?: (id: string, name: string) => void;
-  /** This trader is already copied. */
-  copying?: boolean;
+  /** Open a Solana wallet in the wallet tracker. */
+  onWallet?: (address: string) => void;
+  /** MemeTrack board rows, for the trader strip and previous / next. */
+  board?: StripRow[];
+  /** Show another trader: a board id or "platform:id". */
+  onOpen: (id: string) => void;
+  copy: CopyAccess;
 }) {
   const screenRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const placesRef = useRef<HTMLElement>(null);
   useModal(screenRef, true, onClose);
+  const place = PLACES.find((item) => id.startsWith(`${item}:`)) ?? "memetrack";
+  const platform = place === "memetrack" ? null : place;
+  const external = usePlatformBoard(platform, "30d");
+  const rows: StripRow[] = platform
+    ? (external.board?.rows ?? []).map((row) => ({ id: refKey({ platform, id: row.id }), name: row.name, pnl: row.realized }))
+    : (board ?? []);
+  // "pumpfun:" with no trader means the top of that board.
+  const wanted = id.endsWith(":") ? (rows[0]?.id ?? "") : id;
+  const target = platform ? parseRef(wanted) : null;
+  const at = rows.findIndex((row) => row.id === wanted);
+  const prevId = at > 0 ? rows[at - 1].id : null;
+  const nextId = at >= 0 && at < rows.length - 1 ? rows[at + 1].id : null;
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: 0 });
+  }, [wanted]);
+
+  // Phones scroll the platform pills sideways: keep the picked one in view.
+  useEffect(() => {
+    placesRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [place]);
+
+  const waiting = platform ? !external.board && !external.error : false;
+  const emptyText =
+    external.board?.status === "needs-key"
+      ? `${placeLabel(place)} traders need a free Solana Tracker API key on the server.`
+      : platform
+        ? `The ${placeLabel(place)} board isn't answering right now. Try again in a minute.`
+        : "No one is on the MemeTrack board yet. Make a paper trade and you'll show up here.";
+
+  return (
+    <div ref={screenRef} role="dialog" aria-modal="true" aria-label="Trader profile" tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+        <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1 rounded-full border border-line pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <ChevronLeft aria-hidden className="size-4" />
+          Back
+        </button>
+        <TraderFinder onOpen={onOpen} />
+        <nav ref={placesRef} aria-label="Platforms" className="no-scrollbar order-last -mx-3 flex w-[calc(100%+1.5rem)] gap-1.5 overflow-x-auto px-3 lg:order-none lg:mx-0 lg:w-auto lg:px-0">
+          {PLACES.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-current={item === place ? "page" : undefined}
+              onClick={() => item !== place && onOpen(`${item}:`)}
+              className={cn(
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pl-2 pr-3.5 text-sm font-medium",
+                item === place ? "bg-fg text-bg" : "bg-raise text-muted hover:bg-chip hover:text-fg",
+              )}
+            >
+              <PlatformMark platform={item} className="size-5 text-xs" />
+              {placeLabel(item)}
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <StepButton label="Previous trader on the board" to={prevId} onOpen={onOpen}>
+            <ChevronLeft aria-hidden className="size-4" />
+          </StepButton>
+          <StepButton label="Next trader on the board" to={nextId} onOpen={onOpen}>
+            <ChevronRight aria-hidden className="size-4" />
+          </StepButton>
+        </div>
+      </header>
+
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[90rem] p-3 sm:p-6">
+          <TraderStrip rows={rows} current={wanted} label={`Top ${placeLabel(place)} traders`} onOpen={onOpen} />
+          {!wanted ? (
+            waiting ? (
+              <div role="status" className="skeleton h-96 rounded-2xl">
+                <span className="sr-only">Loading traders…</span>
+              </div>
+            ) : (
+              <section className="rounded-2xl border border-line bg-panel p-6 text-sm text-muted">{emptyText}</section>
+            )
+          ) : target ? (
+            <PlatformProfileView target={target} copy={copy} onOpenCoin={onOpenCoin} onWallet={onWallet} />
+          ) : platform ? (
+            <section className="rounded-2xl border border-line bg-panel p-6 text-sm text-muted">That isn&apos;t a {placeLabel(place)} trader we can open.</section>
+          ) : (
+            <MemeTrackProfile id={wanted} followed={followed} onLocal={onLocal} onOpenCoin={onOpenCoin} copy={copy} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StepButton({ label, to, onOpen, children }: { label: string; to: string | null; onOpen: (id: string) => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={!to}
+      onClick={() => to && onOpen(to)}
+      className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The board as a row of chips, so switching traders never leaves the profile. */
+function TraderStrip({ rows, current, label, onOpen }: { rows: StripRow[]; current: string; label: string; onOpen: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = box.current;
+    const chip = node?.querySelector<HTMLElement>("[aria-current]");
+    if (node && chip) node.scrollTo({ left: chip.offsetLeft - node.clientWidth / 2 + chip.clientWidth / 2 });
+  }, [current, rows.length]);
+  if (rows.length < 2) return null;
+  return (
+    <div ref={box} role="group" aria-label={label} className="no-scrollbar relative -mx-3 mb-4 flex gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+      {rows.slice(0, 50).map((row, i) => {
+        const on = row.id === current;
+        return (
+          <button
+            key={row.id}
+            type="button"
+            aria-current={on ? "true" : undefined}
+            onClick={() => onOpen(row.id)}
+            className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-xs tabular-nums", on ? "border-hot/60 bg-hot/10" : "border-line hover:bg-raise")}
+          >
+            <span className="text-faint">{i + 1}</span>
+            <span className="max-w-32 truncate font-semibold">{row.name}</span>
+            <span className={cn("font-medium", tone(row.pnl))}>{compactPnl(row.pnl)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Find a pump.fun or Fomo trader by name, or paste a Solana wallet or 0x address. */
+function TraderFinder({ onOpen }: { onOpen: (id: string) => void }) {
+  const search = useServerFn(searchPlatformTraders);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<TraderHit[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const q = query.trim();
+
+  useEffect(() => {
+    setHits(null);
+    if (q.length < 2) return;
+    const direct = hitFromAddress(q);
+    if (direct) {
+      setHits([direct]);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void search({ data: q })
+        .then((rows) => live && setHits(rows))
+        .catch(() => live && setHits([]));
+    }, 500);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [q, search]);
+
+  function go(hit: TraderHit) {
+    setQuery("");
+    setOpen(false);
+    onOpen(refKey(hit));
+  }
+
+  return (
+    <div
+      ref={box}
+      className="relative min-w-0 flex-1 sm:max-w-72"
+      onBlur={(event) => {
+        if (!box.current?.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const items = Array.from(box.current?.querySelectorAll<HTMLElement>("input, [data-hit]") ?? []);
+        const to = items.indexOf(document.activeElement as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1);
+        if (!items[to]) return;
+        event.preventDefault();
+        items[to].focus();
+      }}
+    >
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+      <input
+        type="search"
+        aria-label="Find a trader by name or wallet"
+        placeholder="Find a trader or paste a wallet"
+        value={query}
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && hits?.[0]) go(hits[0]);
+        }}
+        className="h-9 w-full rounded-full border border-line bg-raise pl-9 pr-3 text-sm outline-none placeholder:text-faint focus:border-faint"
+      />
+      {open && q.length >= 2 ? (
+        <div className="shadow-pop absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-line bg-panel p-1.5">
+          {hits === null ? (
+            <p className="px-3 py-2 text-sm text-faint">Searching…</p>
+          ) : hits.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted">No pump.fun or Fomo trader by that name.</p>
+          ) : (
+            hits.map((hit) => (
+              <button key={refKey(hit)} type="button" data-hit onClick={() => go(hit)} className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-left text-sm hover:bg-raise">
+                <PlatformMark platform={hit.platform} className="size-5 text-xs" />
+                <span className="min-w-0 flex-1 truncate font-medium">{hit.name}</span>
+                <span className="text-xs text-faint">{PLATFORM_LABEL[hit.platform]}</span>
+              </button>
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A MemeTrack trader's paper-trading record from the server ledger: the shared hero and copy panel,
+ * then tabs (Overview, Positions, Trades, Coins). Coins open on the desk.
+ */
+function MemeTrackProfile({
+  id,
+  followed,
+  onLocal,
+  onOpenCoin,
+  copy,
+}: {
+  id: string;
+  followed: boolean;
+  onLocal: (on: boolean) => void;
+  onOpenCoin?: (coin: ProfileCoin) => void;
+  copy: CopyAccess;
+}) {
   const load = useServerFn(getTraderCard);
   const loadTrades = useServerFn(getTraderTrades);
   const follow = useServerFn(followTrader);
@@ -107,7 +357,7 @@ export function TraderPanel({
   const [moreTrades, setMoreTrades] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState(30);
 
   useEffect(() => {
     setTab(readTab());
@@ -119,7 +369,6 @@ export function TraderPanel({
     setFailed(false);
     setTrades([]);
     setMoreTrades(false);
-    bodyRef.current?.scrollTo({ top: 0 });
     void load({ data: id })
       .then((next) => {
         if (!live) return;
@@ -142,9 +391,9 @@ export function TraderPanel({
   }, [card]);
 
   const name = card?.found ? card.name : "Trader";
-  const at = boardIds ? boardIds.indexOf(id) : -1;
-  const prevId = at > 0 && boardIds ? boardIds[at - 1] : null;
-  const nextId = at >= 0 && boardIds && at < boardIds.length - 1 ? boardIds[at + 1] : null;
+  const allDays = useMemo(() => datedDays(card?.days ?? []), [card]);
+  const days = useMemo(() => allDays.slice(-range), [allDays, range]);
+  const top = useMemo(() => topCoins(card?.coins ?? []), [card]);
 
   function pick(next: Tab) {
     setTab(next);
@@ -213,157 +462,106 @@ export function TraderPanel({
 
   const openCoin = onOpenCoin ? (coin: ProfileCoin) => onOpenCoin(coin) : undefined;
 
+  if (failed) return <section className="rounded-2xl border border-line bg-panel p-5 text-sm text-muted">Couldn&apos;t load this trader. Try again in a moment.</section>;
+  if (!card) {
+    return (
+      <div role="status" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <span className="sr-only">Loading profile…</span>
+        <div className="skeleton h-[34rem] rounded-2xl" />
+        <div className="skeleton h-96 rounded-2xl" />
+      </div>
+    );
+  }
+  if (!card.found) {
+    return <section className="rounded-2xl border border-line bg-panel p-5 text-sm text-muted">This trader isn&apos;t on the board. They may have hidden their results.</section>;
+  }
+
+  const traded = days.some((row) => row.pnl !== 0);
   return (
-    <div ref={screenRef} role="dialog" aria-modal="true" aria-label={`${name} profile`} tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
-      <header className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1 rounded-full border border-line pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
-          <ChevronLeft aria-hidden className="size-4" />
-          Back
-        </button>
-        <span className="eyebrow ml-1 hidden sm:inline">Trader profile</span>
-        {at >= 0 && onStep ? (
-          <div className="ml-auto flex items-center gap-1">
-            <span className="hidden text-xs text-faint tabular-nums sm:inline">
-              {at + 1} of {boardIds?.length}
-            </span>
-            <button
-              type="button"
-              aria-label="Previous trader on the board"
-              disabled={!prevId}
-              onClick={() => prevId && onStep(prevId)}
-              className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next trader on the board"
-              disabled={!nextId}
-              onClick={() => nextId && onStep(nextId)}
-              className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
-            >
-              <ChevronRight aria-hidden className="size-4" />
-            </button>
-          </div>
-        ) : (
-          <span className="ml-auto" />
-        )}
-      </header>
-
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl p-3 sm:p-6">
-          {failed ? (
-            <section className="rounded-2xl border border-line bg-panel p-5 text-sm text-muted">Couldn&apos;t load this trader. Try again in a moment.</section>
-          ) : !card ? (
-            <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-              <section className="h-80 animate-pulse rounded-2xl border border-line bg-panel" />
-              <section className="h-96 animate-pulse rounded-2xl border border-line bg-panel" />
-            </div>
-          ) : !card.found ? (
-            <section className="rounded-2xl border border-line bg-panel p-5 text-sm text-muted">
-              This trader isn&apos;t on the board. They may have hidden their results.
-            </section>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
-              <aside className="flex flex-col gap-4 lg:sticky lg:top-0">
-                <section className="rounded-2xl border border-line bg-panel p-5">
-                  <div className="flex items-start gap-4">
-                    {card.avatar ? (
-                      <img src={card.avatar} alt="" className="size-16 shrink-0 rounded-2xl object-cover ring-1 ring-inset ring-fg/10" />
-                    ) : (
-                      <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-2xl bg-chip font-display text-3xl font-bold text-hot ring-1 ring-inset ring-fg/10">
-                        {(name || "?").slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1 pt-0.5">
-                      <h1 className={cn("truncate font-display text-2xl font-bold tracking-tight", limeName(card.badge) && "text-hot")}>{name}</h1>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <InviteBadgeChip id={card.badge} />
-                        {card.rank ? (
-                          <span className="rounded-full bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
-                            #{card.rank}
-                            {card.ranked ? <span className="font-medium opacity-70"> of {card.ranked}</span> : null}
-                          </span>
-                        ) : null}
-                        {card.me ? <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-semibold text-muted">You</span> : null}
-                        {card.trophies && card.trophies.podiums > 0 ? (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full bg-[#d4af37]/15 px-2 py-0.5 text-xs font-semibold text-[#d4af37]"
-                            title={`${card.trophies.gold} gold, ${card.trophies.silver} silver, ${card.trophies.bronze} bronze across ${card.trophies.seasons} seasons`}
-                          >
-                            <Trophy className="size-3" aria-hidden />
-                            {trophyLine(card.trophies)}
-                          </span>
-                        ) : null}
-                        {card.startedAt ? <span className="text-xs text-faint">Since {since(card.startedAt)}</span> : null}
-                      </div>
-                    </div>
-                  </div>
-                  {card.bio ? <p className="mt-3 text-sm leading-relaxed text-muted">{card.bio}</p> : null}
-                  <dl className="mt-4 grid grid-cols-3 divide-x divide-line rounded-xl bg-raise py-2 text-center">
-                    <Count label="Followers" value={card.followers ?? 0} />
-                    <Count label="Following" value={card.following ?? 0} />
-                    <Count label="Trades" value={card.trades} />
-                  </dl>
-                  <div className="mt-4 flex gap-2">
-                    {card.me ? (
-                      <ShareResultsButton className="h-10 flex-1 justify-center" label="Share results" />
-                    ) : (
-                      <button
-                        type="button"
-                        aria-pressed={followed}
-                        onClick={onFollow}
-                        className={cn(
-                          "h-10 flex-1 rounded-full text-sm font-semibold",
-                          followed ? "border border-line text-fg hover:bg-raise" : "bg-hot text-bg hover:opacity-90",
-                        )}
-                      >
-                        {followed ? "Following" : "Follow"}
-                      </button>
-                    )}
-                    {!card.me && onCopy ? (
-                      <button
-                        type="button"
-                        onClick={() => onCopy(id, name)}
-                        className={cn(
-                          "h-10 flex-1 rounded-full text-sm font-semibold",
-                          copying ? "border border-hot/50 text-hot hover:bg-hot/10" : "border border-line text-fg hover:bg-raise",
-                        )}
-                      >
-                        {copying ? "Copying" : "Copy trade"}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={copyLink}
-                      aria-label="Copy profile link"
-                      title="Copy profile link"
-                      className="tap grid size-10 shrink-0 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
-                    >
-                      <Link2 aria-hidden className="size-4" />
-                    </button>
-                  </div>
-                </section>
-
-                <section className="rounded-2xl border border-line bg-panel p-5">
-                  <p className="eyebrow">Paper P&amp;L, all time</p>
-                  <p className={cn("mt-2 font-display text-4xl font-extrabold tracking-[-0.04em] tabular-nums sm:text-5xl lg:text-4xl", card.pnl >= 0 ? "text-up" : "text-down")}>{pnl(card.pnl)}</p>
-                  <p className="mt-1 text-sm text-muted tabular-nums">
-                    {signedPct(card.returnPct)} on $10,000 · equity {money(card.equity)}
-                  </p>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <Stat label="Closed 7D" value={compactPnl(card.stats?.pnl7d ?? 0)} valueClass={tone(card.stats?.pnl7d ?? 0)} />
-                    <Stat label="Closed 30D" value={compactPnl(card.stats?.pnl30d ?? 0)} valueClass={tone(card.stats?.pnl30d ?? 0)} />
-                    <Stat label="Closed" value={compactPnl(card.realized)} valueClass={tone(card.realized)} />
-                    <Stat label="Open" value={compactPnl(card.unrealized)} valueClass={tone(card.unrealized)} />
-                  </div>
-                  <p className="mt-3 text-xs leading-relaxed text-faint">
-                    Paper trades on MemeTrack, priced by the server from live DexScreener quotes. No real money.
-                  </p>
-                </section>
-              </aside>
-
-              <div className="flex min-w-0 flex-col gap-4">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-4">
+        <ProfileHero
+          platform="memetrack"
+          platformLabel="MemeTrack paper"
+          name={name}
+          nameClass={limeName(card.badge) ? "text-hot" : undefined}
+          avatar={card.avatar}
+          facts={[
+            { value: (card.followers ?? 0).toLocaleString(), label: "followers" },
+            { value: (card.following ?? 0).toLocaleString(), label: "following" },
+            { value: card.trades.toLocaleString(), label: "trades" },
+            ...(card.startedAt ? [{ value: since(card.startedAt), label: "joined" }] : []),
+          ]}
+          tags={
+            <>
+              {card.rank ? (
+                <span className="rounded-full bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
+                  #{card.rank}
+                  {card.ranked ? <span className="font-medium opacity-70"> of {card.ranked}</span> : null}
+                </span>
+              ) : null}
+              {card.me ? <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-semibold text-muted">You</span> : null}
+              <InviteBadgeChip id={card.badge} />
+              {card.trophies && card.trophies.podiums > 0 ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-[#d4af37]/15 px-2 py-0.5 text-xs font-semibold text-[#d4af37]"
+                  title={`${card.trophies.gold} gold, ${card.trophies.silver} silver, ${card.trophies.bronze} bronze across ${card.trophies.seasons} seasons`}
+                >
+                  <Trophy className="size-3" aria-hidden />
+                  {trophyLine(card.trophies)}
+                </span>
+              ) : null}
+              {card.bio ? <span className="w-full text-sm leading-relaxed text-muted">{card.bio}</span> : null}
+            </>
+          }
+          copyable={!card.me}
+          actions={
+            <>
+              {card.me ? (
+                <ShareResultsButton className="h-9 justify-center" label="Share results" />
+              ) : (
+                <button
+                  type="button"
+                  aria-pressed={followed}
+                  onClick={onFollow}
+                  className={cn("h-9 rounded-full px-5 text-sm font-semibold", followed ? "border border-line text-fg hover:bg-raise" : "bg-hot text-bg hover:opacity-90")}
+                >
+                  {followed ? "Following" : "Follow"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={copyLink}
+                aria-label="Copy profile link"
+                title="Copy profile link"
+                className="tap grid size-9 shrink-0 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+              >
+                <Link2 aria-hidden className="size-4" />
+              </button>
+            </>
+          }
+          headline={`Closed paper P&L · last ${range === 84 ? "12 weeks" : `${range} days`}`}
+          value={days.reduce((sum, row) => sum + row.pnl, 0)}
+          ranges={[
+            { id: 7, label: "7D" },
+            { id: 30, label: "30D" },
+            { id: 84, label: "12W" },
+          ]}
+          range={range}
+          onRange={setRange}
+          chartTitle="Closed P&L"
+          days={traded ? days : null}
+          chartNote="Paper trades on MemeTrack, priced by the server from live DexScreener quotes. No real money."
+          empty="No closed trades in this range."
+          stats={[
+            { label: "All-time P&L", value: compactPnl(card.pnl), className: tone(card.pnl) },
+            { label: "Return on $10,000", value: signedPct(card.returnPct), className: tone(card.returnPct) },
+            { label: "Equity", value: money(card.equity) },
+            { label: "Open P&L", value: compactPnl(card.unrealized), className: tone(card.unrealized) },
+            ...(traded ? curveFacts(days) : []),
+          ]}
+        />
+        <TopTrades rows={top} onOpenCoin={openCoin} />
                 <div role="tablist" aria-label="Profile sections" className="no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3 sm:mx-0 sm:px-0">
                   {tabs.map((item, index) => {
                     const selected = item.id === tab;
@@ -407,13 +605,30 @@ export function TraderPanel({
                     <Coins coins={card.coins ?? []} onOpenCoin={openCoin} />
                   )}
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
       </div>
+      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0">
+        <CopyPanel source={{ kind: "trader", id, label: name }} copy={copy} blocked={card.me ? "This is you. Open another trader to copy them." : undefined} />
+      </aside>
     </div>
   );
+}
+
+/** Server days are 84 numbers ending today (UTC); the chart wants dates. */
+function datedDays(days: number[]): DayPnl[] {
+  const now = Date.now();
+  return days.map((value, i) => ({ day: dayKey(now - (days.length - 1 - i) * 86_400_000), pnl: value }));
+}
+
+/** Best coins by closed P&L, for the top trades row. */
+function topCoins(coins: CoinRecord[]): ProfileTopTrade[] {
+  return coins
+    .filter((coin) => coin.sells > 0 && coin.realized > 0)
+    .sort((a, b) => b.realized - a.realized)
+    .slice(0, 4)
+    .map((coin) => {
+      const cost = coin.sold - coin.realized;
+      return { symbol: coin.symbol, chain: coin.chain, address: coin.address, pnl: coin.realized, ret: cost > 0 ? coin.realized / cost : null, time: coin.lastTime };
+    });
 }
 
 function Overview({
@@ -431,8 +646,6 @@ function Overview({
   const winRate = card.winRate;
   return (
     <>
-      <CurveCard days={card.days} />
-
       <section className="rounded-2xl border border-line bg-panel p-5">
         <h2 className="text-sm font-semibold tracking-tight">Trading stats</h2>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -468,7 +681,7 @@ function Overview({
         </div>
       </section>
 
-      <Calendar days={card.days} />
+      <DayGrid days={datedDays(card.days).slice(-30)} title="Closed P&L by day" />
 
       <div className="grid gap-4 xl:grid-cols-2">
         <section className="rounded-2xl border border-line bg-panel p-5">
@@ -511,134 +724,6 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
         </button>
       ) : null}
     </div>
-  );
-}
-
-function CurveCard({ days }: { days: number[] }) {
-  const [range, setRange] = useState<Range>(30);
-  const slice = useMemo(() => days.slice(-range), [days, range]);
-  const points = useMemo(() => cumulative(slice), [slice]);
-  const total = points.length ? points[points.length - 1] : 0;
-  const active = slice.some((value) => value !== 0);
-  return (
-    <section className="rounded-2xl border border-line bg-panel p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold tracking-tight">Closed P&amp;L</h2>
-          <p className={cn("mt-1 font-display text-2xl font-bold tabular-nums", tone(total))}>{pnl(total)}</p>
-        </div>
-        <div role="radiogroup" aria-label="Curve range" className="flex rounded-full border border-line bg-raise p-0.5">
-          {([7, 30, 84] as Range[]).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={range === value}
-              onClick={() => setRange(value)}
-              className={cn("h-8 rounded-full px-3 text-xs font-medium tabular-nums", range === value ? "bg-fg text-bg" : "text-muted hover:text-fg")}
-            >
-              {value === 84 ? "12W" : `${value}D`}
-            </button>
-          ))}
-        </div>
-      </div>
-      {active ? <PnlChart points={points} daily={slice} /> : <p className="mt-3 text-sm text-muted">No closed trades in this range.</p>}
-    </section>
-  );
-}
-
-function PnlChart({ points, daily }: { points: number[]; daily: number[] }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  if (points.length < 2) return null;
-  const min = Math.min(...points, 0);
-  const max = Math.max(...points, 0);
-  const span = max - min || 1;
-  const w = 600;
-  const h = 160;
-  const y = (value: number) => h - ((value - min) / span) * (h - 12) - 6;
-  const coords = points.map((value, index) => [(index / (points.length - 1)) * w, y(value)] as const);
-  const line = coords.map(([cx, cy]) => `${cx.toFixed(1)},${cy.toFixed(1)}`).join(" ");
-  const zero = y(0);
-  const area = `0,${zero} ${line} ${w},${zero}`;
-  const up = points[points.length - 1] >= 0;
-  const color = up ? "var(--color-up)" : "var(--color-down)";
-  const shown = hover ?? points.length - 1;
-  const date = new Date(Date.now() - (points.length - 1 - shown) * 86_400_000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-
-  function onMove(clientX: number) {
-    const box = svgRef.current?.getBoundingClientRect();
-    if (!box || box.width === 0) return;
-    const ratio = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-    setHover(Math.round(ratio * (points.length - 1)));
-  }
-
-  return (
-    <div className="mt-3">
-      <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
-        <span className="text-faint">{date}</span>
-        <span>
-          <span className={tone(daily[shown])}>{pnl(daily[shown])}</span>
-          <span className="text-faint"> that day · </span>
-          <span className={tone(points[shown])}>{pnl(points[shown])}</span>
-          <span className="text-faint"> total</span>
-        </span>
-      </div>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${w} ${h}`}
-        className="mt-2 h-40 w-full touch-pan-y"
-        role="img"
-        aria-label={`Closed P&L curve, ${pnl(points[points.length - 1])} over ${points.length} days`}
-        preserveAspectRatio="none"
-        onPointerMove={(event) => onMove(event.clientX)}
-        onPointerDown={(event) => onMove(event.clientX)}
-        onPointerLeave={() => setHover(null)}
-      >
-        <line x1="0" x2={w} y1={zero} y2={zero} stroke="var(--color-line)" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-        <polygon points={area} fill={`color-mix(in srgb, ${color} 22%, transparent)`} />
-        <polyline points={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-        {hover != null ? (
-          <line x1={coords[hover][0]} x2={coords[hover][0]} y1="0" y2={h} stroke="var(--color-faint)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        ) : null}
-      </svg>
-    </div>
-  );
-}
-
-function Calendar({ days }: { days: number[] }) {
-  const [day, setDay] = useState<number | null>(null);
-  const picked = day == null ? null : days[day];
-  return (
-    <section className="rounded-2xl border border-line bg-panel p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold tracking-tight">Calendar</h2>
-        <span className="text-xs text-faint">
-          {picked == null || day == null
-            ? "Last 12 weeks · tap a day"
-            : `${new Date(Date.now() - (days.length - 1 - day) * 86_400_000).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${pnl(picked)} closed`}
-        </span>
-      </div>
-      <div className="mt-3 grid grid-cols-7 gap-1 sm:grid-cols-14">
-        {days.map((value, index) => (
-          <button
-            key={index}
-            type="button"
-            onClick={() => setDay(index)}
-            aria-label={`${pnl(value)} closed`}
-            className={cn("aspect-square rounded-md sm:aspect-auto sm:h-8", day === index && "ring-2 ring-fg")}
-            style={{
-              background:
-                value === 0
-                  ? "var(--color-chip)"
-                  : value > 0
-                    ? `color-mix(in srgb, var(--color-up) ${30 + Math.min(60, Math.log10(1 + value) * 20)}%, var(--color-chip))`
-                    : `color-mix(in srgb, var(--color-down) ${30 + Math.min(60, Math.log10(1 - value) * 20)}%, var(--color-chip))`,
-            }}
-          />
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -897,15 +982,6 @@ function CoinBadge({ symbol }: { symbol: string }) {
     <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-chip text-xs font-bold text-muted ring-1 ring-inset ring-fg/10">
       {symbol.replace(/^\$/, "").slice(0, 2).toUpperCase()}
     </span>
-  );
-}
-
-function Count({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="px-1">
-      <dt className="text-[0.6875rem] text-faint">{label}</dt>
-      <dd className="text-sm font-semibold tabular-nums">{value.toLocaleString()}</dd>
-    </div>
   );
 }
 

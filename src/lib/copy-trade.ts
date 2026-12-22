@@ -47,6 +47,13 @@ export const saveCopyRule = createServerFn({ method: "POST" })
       sourceUser = target.user_id;
     }
 
+    if (data.sourceKind === "platform") {
+      const { canCopyPlatform } = await import("@/lib/platform-profile.server");
+      if (data.enabled && !canCopyPlatform(data.sourceId.startsWith("fomo:") ? "fomo" : "pumpfun")) {
+        return { ok: false, reason: "Copying pump.fun and Fomo traders isn't switched on yet" };
+      }
+    }
+
     const existing = await sql<{ id: string }>`
       select id from copy_rules where user_id = ${context.userId}
         and (id = ${data.id ?? ""} or (source_kind = ${data.sourceKind} and source_id = ${data.sourceId} and mode = ${data.mode}))

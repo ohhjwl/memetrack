@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Wallet } from "lucide-react";
+import { Wallet } from "lucide-react";
+import { RowButton } from "@/components/controls";
 import { PLATFORM_LABEL, PLATFORMS, type PlatformBoard, type PlatformId, type PlatformRow, type PlatformWindow } from "@/lib/platform-board-core";
 import { usePlatformBoard } from "@/lib/platform-board";
+import { refKey } from "@/lib/platform-profile-core";
 import { cn } from "@/lib/utils";
 
 /** $3.6M, $24.3K, $812 with a sign. Platform boards run into the millions. */
@@ -23,7 +25,7 @@ function Face({ name, platform }: { name: string; platform: PlatformId }) {
     <span
       className={cn(
         "grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset ring-fg/10",
-        platform === "pumpfun" ? "bg-up/15 text-up" : platform === "axiom" ? "bg-chip text-fg" : "bg-hot/15 text-hot",
+        platform === "pumpfun" ? "bg-up/15 text-up" : platform === "axiom" || platform === "hyperliquid" ? "bg-chip text-fg" : "bg-hot/15 text-hot",
       )}
     >
       {(name || "?")
@@ -34,16 +36,17 @@ function Face({ name, platform }: { name: string; platform: PlatformId }) {
   );
 }
 
-function Row({ row, platform, onWallet }: { row: PlatformRow; platform: PlatformId; onWallet?: (address: string) => void }) {
+function Row({ row, platform, onOpen, onWallet }: { row: PlatformRow; platform: PlatformId; onOpen: (id: string) => void; onWallet?: (address: string) => void }) {
   const stats = [
     row.winRate != null ? `${Math.round(row.winRate * 100)}% win` : null,
     row.trades != null ? `${row.trades.toLocaleString()} ${platform === "axiom" ? "trades" : "closed"}` : null,
   ].filter(Boolean);
   return (
-    <div className="flex w-full items-center gap-2.5 border-b border-line/60 px-3 py-2.5 hover:bg-raise">
+    <div className="relative flex w-full items-center gap-2.5 border-b border-line/60 px-3 py-2.5 hover:bg-raise">
+      <RowButton label={`${row.name}, rank ${row.rank}, ${compactPnl(row.realized)}. Open profile`} onClick={() => onOpen(refKey({ platform, id: row.id }))} />
       <span className="w-5 shrink-0 text-center text-[0.6875rem] tabular-nums text-faint">{row.rank}</span>
       <Face name={row.name} platform={platform} />
-      <a href={row.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1" title={`Open ${row.name} on ${new URL(row.url).hostname}`}>
+      <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[0.8125rem] font-medium">{row.name}</span>
           {row.tag ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-medium text-muted">{row.tag}</span> : null}
@@ -53,36 +56,37 @@ function Row({ row, platform, onWallet }: { row: PlatformRow; platform: Platform
           {row.roi != null ? <span className="text-faint">{pct(row.roi)}</span> : null}
           {stats.length ? <span className="truncate text-faint">· {stats.join(" · ")}</span> : null}
         </span>
-      </a>
+      </span>
       {row.wallet && onWallet ? (
         <button
           type="button"
           onClick={() => onWallet(row.wallet!)}
-          className="tap grid size-7 shrink-0 place-items-center rounded-full border border-line text-muted hover:border-faint hover:text-fg"
+          className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-full border border-line text-muted hover:border-faint hover:text-fg"
           aria-label={`Track ${row.name}'s wallet`}
           title="Open in the wallet tracker"
         >
           <Wallet className="size-3.5" aria-hidden />
         </button>
-      ) : (
-        <ExternalLink className="size-3.5 shrink-0 text-faint" aria-hidden />
-      )}
+      ) : null}
     </div>
   );
 }
 
-/** The list part of a pump.fun / Axiom / Fomo board. Header and tabs live in TraderBoard. */
+/** The list part of a pump.fun / Fomo / Axiom / Hyperliquid board. Header and tabs live in TraderBoard. */
 export function PlatformBoardList({
   platform,
   board,
   loading,
   error,
+  onOpen,
   onWallet,
 }: {
   platform: PlatformId;
   board: PlatformBoard | null;
   loading: boolean;
   error: string;
+  /** Open a trader's profile, as "platform:id". */
+  onOpen: (id: string) => void;
   onWallet?: (address: string) => void;
 }) {
   const label = PLATFORM_LABEL[platform];
@@ -106,7 +110,7 @@ export function PlatformBoardList({
         ) : !board || board.rows.length === 0 ? (
           <p className="px-3 py-4 text-sm text-muted">No {label} traders for this window yet.</p>
         ) : (
-          board.rows.map((row) => <Row key={`${row.rank}:${row.url}`} row={row} platform={platform} onWallet={onWallet} />)
+          board.rows.map((row) => <Row key={`${row.rank}:${row.url}`} row={row} platform={platform} onOpen={onOpen} onWallet={onWallet} />)
         )}
       </div>
       {board && board.status === "ok" ? (
@@ -125,10 +129,10 @@ export function PlatformBoardList({
 const PANEL_KEY = "mt-platform-panel";
 
 /**
- * Desk panel: one pump.fun / Axiom / Fomo board on its own, so it can sit next to
+ * Desk panel: one pump.fun / Fomo / Axiom / Hyperliquid board on its own, so it can sit next to
  * the MemeTrack Traders board. The pick is remembered on this device.
  */
-export function PlatformPanel({ onWallet }: { onWallet?: (address: string) => void }) {
+export function PlatformPanel({ onOpen, onWallet }: { onOpen: (id: string) => void; onWallet?: (address: string) => void }) {
   const [platform, setPlatform] = useState<PlatformId>(PLATFORMS[0]);
   const [range, setRange] = useState<PlatformWindow>("7d");
   useEffect(() => {
@@ -154,7 +158,7 @@ export function PlatformPanel({ onWallet }: { onWallet?: (address: string) => vo
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">Platform traders</h2>
           <p className="truncate text-[0.6875rem] text-faint">
-            {PLATFORM_LABEL[platform]} realized P&amp;L, {range === "7d" ? "7 days" : "30 days"}
+            {PLATFORM_LABEL[platform]} {platform === "hyperliquid" ? "account" : "realized"} P&amp;L, {range === "7d" ? "7 days" : "30 days"}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -190,7 +194,7 @@ export function PlatformPanel({ onWallet }: { onWallet?: (address: string) => vo
           </button>
         ))}
       </div>
-      <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onWallet={onWallet} />
+      <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onOpen={onOpen} onWallet={onWallet} />
     </>
   );
 }

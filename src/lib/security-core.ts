@@ -74,6 +74,8 @@ export const HEAVY_FUNCTIONS: ReadonlySet<string> = new Set([
   "loadCandles",
   "loadSnaps",
   "getPlatformBoard",
+  "loadPlatformProfile",
+  "searchPlatformTraders",
   "loadChainCoins",
   "scanWalletHistory",
   "rescanWalletHistory",
