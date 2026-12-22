@@ -477,15 +477,27 @@ export function sumLast(days: DayPnl[], n: number, at: number) {
   return days.reduce((sum, row) => (row.day >= from ? sum + row.pnl : sum), 0);
 }
 
-export function parseTrackerProfile(wallet: string, performance: unknown, positions: unknown, trades: ProfileTrade[], at = Date.now()): PlatformProfile | null {
+/** How many closed and open positions we ask Solana Tracker for. */
+export const TRACKER_CLOSED_MAX = 100;
+export const TRACKER_OPEN_MAX = 50;
+
+/**
+ * `positions` is the wallet's best closed results of the last 30 days, `holding` what it holds now.
+ * A busy wallet fills the first list with winners only, so a full list says nothing about win rate,
+ * number of trades or hold time: those stay empty (the caller may know them from the board).
+ */
+export function parseTrackerProfile(wallet: string, performance: unknown, positions: unknown, holding: unknown, trades: ProfileTrade[], at = Date.now()): PlatformProfile | null {
   const perf = obj(performance);
   const held = obj(positions);
   const rows = list(held.positions);
+  const openRows = list(obj(holding).positions);
+  const openKnown = Array.isArray(obj(holding).positions);
+  const capped = rows.length >= TRACKER_CLOSED_MAX;
   const days = fillDays(
     list(perf.days).map((row) => ({ day: String(row.date ?? ""), pnl: num(row.realizedPnl) ?? 0 })),
     dayKey(at),
   );
-  if (!days.length && !rows.length) return null;
+  if (!days.length && !rows.length && !openRows.length) return null;
   const identity = obj(perf.identity ?? held.identity);
   const shape = (row: Obj, value: number, gain: number | null, ret: number | null): ProfilePosition => {
     const meta = obj(row.meta);
@@ -497,16 +509,18 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
   const holds: number[] = [];
   let unrealized = 0;
   let wins = 0;
-  for (const row of rows) {
+  for (const row of openRows) {
     const value = num(obj(row.current).value) ?? 0;
-    const gain = obj(row.pnl);
-    const invested = num(row.invested) ?? 0;
-    const paper = num(gain.unrealized);
+    const paper = num(obj(row.pnl).unrealized);
     const basis = num(obj(row.current).costBasis);
     if (value >= 1) {
       unrealized += paper ?? 0;
       open.push(shape(row, value, paper, paper != null && basis && basis > 0 ? paper / basis : null));
     }
+  }
+  for (const row of rows) {
+    const gain = obj(row.pnl);
+    const invested = num(row.invested) ?? 0;
     const made = num(gain.realized);
     if ((num(obj(row.counts).sells) ?? 0) > 0 && made != null) {
       done.push(shape(row, num(row.proceeds) ?? 0, made, invested > 0 ? made / invested : null));
@@ -523,11 +537,11 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
     avatar: httpsImage(identity.avatar),
     realized7: days.length ? sumLast(days, 7, at) : null,
     realized30: days.length ? sumLast(days, 30, at) : null,
-    unrealized: open.length ? unrealized : null,
-    winRate: done.length ? wins / done.length : null,
-    closed: done.length || null,
-    holdMin: median(holds),
-    openCount: open.length,
+    unrealized: open.length && openRows.length < TRACKER_OPEN_MAX ? unrealized : null,
+    winRate: done.length && !capped ? wins / done.length : null,
+    closed: capped ? null : done.length || null,
+    holdMin: capped ? null : median(holds),
+    openCount: openKnown && openRows.length < TRACKER_OPEN_MAX ? open.length : null,
     volume: num(obj(perf.totals).volume),
     curve: days.length ? { kind: "realized", days, note: "Closed P&L per day for this wallet, from Solana Tracker." } : null,
     top: done

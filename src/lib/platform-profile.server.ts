@@ -7,6 +7,8 @@ import {
   parseSearch,
   parseTape,
   parseTrackerProfile,
+  TRACKER_CLOSED_MAX,
+  TRACKER_OPEN_MAX,
   type PlatformProfile,
   type ProfileAnswer,
   type ProfileTrade,
@@ -71,12 +73,15 @@ async function walletTrades(address: string): Promise<ProfileTrade[]> {
 
 async function fromTracker(wallet: string, key: string): Promise<PlatformProfile | null> {
   const headers = { "x-api-key": key };
-  const [performance, positions, trades] = await Promise.all([
+  const [performance, positions, holding, trades] = await Promise.all([
     json(`${TRACKER}/${wallet}/performance?days=90`, headers),
-    soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=100`, headers),
+    soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers),
+    soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers),
     walletTrades(wallet).catch(() => []),
   ]);
-  return parseTrackerProfile(wallet, performance, positions, trades);
+  const parsed = parseTrackerProfile(wallet, performance, positions, holding, trades);
+  // The board knows a busy wallet's real win rate; its best 100 trades don't.
+  return parsed && parsed.winRate == null ? { ...parsed, winRate: cachedBoardRow("axiom", "30d", wallet)?.winRate ?? null } : parsed;
 }
 
 /** Coin pictures for the Solana coins on the profile (one DexScreener call, 30 coins). */

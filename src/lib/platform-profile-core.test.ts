@@ -124,13 +124,15 @@ test("Hyperliquid: net daily P&L, perps positions and closes", () => {
 
 test("Axiom: daily P&L, open and closed positions from Solana Tracker", () => {
   const position = (over: object) => ({ token: COIN, pnl: { realized: 0, unrealized: 0 }, invested: 100, proceeds: 0, current: { value: 0, costBasis: 0 }, counts: { buys: 1, sells: 0 }, timing: { firstBuy: AT, holdTimeSecs: 600 }, meta: { symbol: "WIF" }, ...over });
-  const p = parseTrackerProfile(
-    WALLET,
-    { identity: { name: "Big", avatar: "javascript:alert(1)" }, totals: { volume: 5000 }, days: [{ date: "2026-12-10", realizedPnl: 40 }, { date: "2026-12-21", realizedPnl: -15 }] },
-    { positions: [position({ current: { value: 150, costBasis: 100 }, pnl: { realized: 0, unrealized: 50 } }), position({ pnl: { realized: 60, unrealized: 0 }, proceeds: 160, counts: { buys: 1, sells: 1 } }), position({ pnl: { realized: -20, unrealized: 0 }, counts: { buys: 1, sells: 2 } })] },
-    [],
-    AT,
-  );
+  const perf = { identity: { name: "Big", avatar: "javascript:alert(1)" }, totals: { volume: 5000 }, days: [{ date: "2026-12-10", realizedPnl: 40 }, { date: "2026-12-21", realizedPnl: -15 }] };
+  const win = position({ pnl: { realized: 60, unrealized: 0 }, proceeds: 160, counts: { buys: 1, sells: 1 } });
+  const loss = position({ pnl: { realized: -20, unrealized: 0 }, counts: { buys: 1, sells: 2 } });
+  const holding = { positions: [position({ current: { value: 150, costBasis: 100 }, pnl: { realized: 0, unrealized: 50 } })] };
+  const p = parseTrackerProfile(WALLET, perf, { positions: [win, loss] }, holding, [], AT);
+  // A full list is only the wallet's best trades: no win rate, count or hold time is made up from it.
+  const busy = parseTrackerProfile(WALLET, perf, { positions: Array.from({ length: 100 }, () => win) }, null, [], AT);
+  assert.deepEqual([busy?.winRate, busy?.closed, busy?.holdMin, busy?.openCount], [null, null, null, null]);
+  assert.equal(busy?.closedPositions.length, 100);
   assert.ok(p);
   assert.equal(p.avatar, null, "only https pictures");
   assert.equal(p.realized7, -15);
@@ -142,7 +144,7 @@ test("Axiom: daily P&L, open and closed positions from Solana Tracker", () => {
   assert.equal(p.top[0].ret, 0.6);
   assert.equal(p.holdMin, 10);
   assert.equal(p.curve?.days.at(-1)?.day, "2026-12-22");
-  assert.equal(parseTrackerProfile(WALLET, {}, null, [], AT), null);
+  assert.equal(parseTrackerProfile(WALLET, {}, null, null, [], AT), null);
 });
 
 test("day helpers", () => {
