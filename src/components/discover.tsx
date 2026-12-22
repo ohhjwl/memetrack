@@ -3860,7 +3860,7 @@ export function Discover() {
           }}
           board={leaders.board?.rows}
           onOpen={setTrader}
-          copy={{ rules: copyTrading.rules, signedIn: me != null, onSave: copyTrading.save, onAdvanced: openCopyEditor }}
+          copy={{ rules: copyTrading.rules, signedIn: me != null, admin: me?.role === "admin", onSave: copyTrading.save, onAdvanced: openCopyEditor }}
           onLocal={(on) =>
             setFollowed((current) =>
               on ? (current.includes(trader) ? current : [...current, trader]) : current.filter((handle) => handle !== trader),

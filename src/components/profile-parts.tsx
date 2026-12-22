@@ -29,6 +29,13 @@ export function signedPct(value: number) {
   return `${value > 0 ? "+" : ""}${value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 1 })}%`;
 }
 
+export function hold(minutes: number) {
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  if (minutes < 60 * 48) return `${Math.round(minutes / 60)} h`;
+  return `${Math.round(minutes / 1440)} days`;
+}
+
 export function ago(time: number) {
   const mins = Math.max(1, Math.round((Date.now() - time) / 60_000));
   if (mins < 60) return `${mins}m`;
@@ -232,26 +239,26 @@ export function curveFacts(days: DayPnl[] | null): HeroStat[] {
 
 // ---------------------------------------------------------------- top trades
 
-export function TopTrades({ rows, images, percentOnly, onOpenCoin }: { rows: ProfileTopTrade[]; images?: Record<string, string>; /** Simulated sizes: show the return, not dollars. */ percentOnly?: boolean; onOpenCoin?: (coin: ProfileCoin) => void }) {
+export function TopTrades({ rows, images, percentOnly, worst, onOpenCoin }: { /** The biggest losers instead of the best. */ worst?: boolean; rows: ProfileTopTrade[]; images?: Record<string, string>; /** Simulated sizes: show the return, not dollars. */ percentOnly?: boolean; onOpenCoin?: (coin: ProfileCoin) => void }) {
   if (!rows.length) return null;
   return (
-    <div className="no-scrollbar -mx-3 flex gap-3 overflow-x-auto px-3 sm:mx-0 sm:px-0" role="group" aria-label="Top trades">
+    <div className="no-scrollbar -mx-3 flex gap-3 overflow-x-auto px-3 sm:mx-0 sm:px-0" role="group" aria-label={worst ? "Worst trades" : "Top trades"}>
       {rows.slice(0, 4).map((row, i) => {
         const pct = row.ret == null ? null : signedPct(row.ret * 100);
         const body = (
           <>
             <span className="flex items-center justify-between gap-2">
-              <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", i === 0 ? "bg-hot text-bg" : "bg-chip text-fg")}>Top trade #{i + 1}</span>
+              <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", i === 0 && !worst ? "bg-hot text-bg" : "bg-chip text-fg")}>{worst ? "Worst" : "Top"} trade #{i + 1}</span>
               <span className="truncate text-xs text-muted">{row.symbol}</span>
             </span>
             <span className="mt-2.5 flex items-center gap-2.5">
               <CoinFace symbol={row.symbol} image={row.address ? images?.[row.address] : undefined} className="size-7" />
-              <span className="font-display text-xl font-bold tabular-nums text-up">{percentOnly && pct ? pct : signedMoney(row.pnl)}</span>
-              {!percentOnly && pct ? <span className="text-xs tabular-nums text-up">{pct}</span> : null}
+              <span className={cn("font-display text-xl font-bold tabular-nums", toneOf(row.pnl))}>{percentOnly && pct ? pct : signedMoney(row.pnl)}</span>
+              {!percentOnly && pct ? <span className={cn("text-xs tabular-nums", toneOf(row.pnl))}>{pct}</span> : null}
             </span>
           </>
         );
-        const box = "min-w-52 flex-1 rounded-2xl border border-line bg-panel p-4 text-left";
+        const box = cn("min-w-52 flex-1 rounded-2xl border border-line bg-panel p-4 text-left", worst && "max-w-sm");
         const address = row.address;
         return address && onOpenCoin ? (
           <button key={`${row.symbol}:${i}`} type="button" title={`Open ${row.symbol}`} onClick={() => onOpenCoin({ chain: row.chain, address, symbol: row.symbol })} className={cn(box, "hover:bg-raise")}>
@@ -272,6 +279,8 @@ export function TopTrades({ rows, images, percentOnly, onOpenCoin }: { rows: Pro
 export type CopyAccess = {
   rules: CopyRule[];
   signedIn: boolean;
+  /** Sees what to set up when a platform's copying is off. */
+  admin?: boolean;
   onSave: (input: RuleInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
   /** The full editor, with every limit. */
   onAdvanced: (source: CopySource) => void;
@@ -321,7 +330,7 @@ export function CopyPanel({ source, copy, blocked }: { source: CopySource; copy:
         <span className="truncate text-sm font-medium text-muted">{source.label}</span>
       </div>
       {blocked ? (
-        <p className="mt-3 text-sm leading-relaxed text-muted">{blocked}</p>
+        <div className="mt-3 text-sm leading-relaxed text-muted">{blocked}</div>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-raise p-1">
