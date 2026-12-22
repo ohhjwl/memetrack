@@ -10,7 +10,7 @@
  * - Hyperliquid: copy.top `/v1/hyperliquid/...`, with a real day-by-day history.
  * - Axiom: Solana Tracker `/v2/pnl/wallets/{wallet}/performance` and `/positions`, real daily P&L.
  */
-import { asFraction, num, PLATFORM_LABEL, PLATFORMS, safeProfileUrl, shortWallet, text, type PlatformId } from "./platform-board-core.ts";
+import { asFraction, num, PLATFORMS, safeProfileUrl, shortWallet, text, type PlatformId } from "./platform-board-core.ts";
 
 export type DayPnl = { /** YYYY-MM-DD, UTC. */ day: string; pnl: number };
 
