@@ -2,12 +2,14 @@
  * Copy trading: pure rules shared by the browser, the server and `node --test`.
  * No imports with runtime effects.
  *
- * A copy rule follows one source (a Solana wallet or a MemeTrack paper trader)
+ * A copy rule follows one source (a Solana wallet, a MemeTrack paper trader, or a
+ * pump.fun / Fomo trader)
  * and mirrors its buys, sized and limited by the rule. Paper rules are filled
  * by the server. Wallet rules can only ask: the user's wallet signs every swap.
  */
 
-export type CopySourceKind = "wallet" | "trader";
+/** platform = a pump.fun or Fomo trader, `sourceId` "pumpfun:<handle>" or "fomo:<handle>". */
+export type CopySourceKind = "wallet" | "trader" | "platform";
 export type CopyMode = "paper" | "wallet";
 export type CopySizeKind = "fixed" | "ratio";
 
@@ -101,6 +103,7 @@ export const MAX_WALLET_SOL = 50;
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const PUBLIC_ID = /^[a-f0-9]{12}$/;
+const PLATFORM_ID = /^(pumpfun|fomo):(?!\.+$)[A-Za-z0-9_.-]{1,64}$/;
 
 function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) {
   const n = typeof value === "number" ? value : Number(value);
@@ -109,7 +112,11 @@ function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) {
 }
 
 export function isSourceId(kind: CopySourceKind, id: string) {
-  return kind === "wallet" ? BASE58.test(id) : PUBLIC_ID.test(id);
+  return kind === "wallet" ? BASE58.test(id) : kind === "platform" ? PLATFORM_ID.test(id) : PUBLIC_ID.test(id);
+}
+
+export function cleanSourceKind(value: unknown): CopySourceKind {
+  return value === "trader" || value === "platform" ? value : "wallet";
 }
 
 export function defaultRule(mode: CopyMode): Omit<CopyRule, "id" | "sourceKind" | "sourceId" | "label" | "createdAt"> {
@@ -139,7 +146,7 @@ export type RuleInput = Omit<CopyRule, "id" | "createdAt"> & { id?: string };
 export function cleanRule(input: unknown): RuleInput | null {
   if (!input || typeof input !== "object") return null;
   const row = input as Record<string, unknown>;
-  const sourceKind: CopySourceKind = row.sourceKind === "trader" ? "trader" : "wallet";
+  const sourceKind = cleanSourceKind(row.sourceKind);
   const sourceId = String(row.sourceId ?? "").trim();
   if (!isSourceId(sourceKind, sourceId)) return null;
   const mode: CopyMode = row.mode === "wallet" ? "wallet" : "paper";
@@ -274,8 +281,16 @@ export function sizeText(rule: Pick<CopyRule, "mode" | "sizeKind" | "amount" | "
   return `${trim(rule.ratio)}% of their buy${rule.maxPerTrade > 0 ? `, max ${unit(rule.maxPerTrade)}` : ""}`;
 }
 
+/** What kind of source this is, for people. */
+export function sourceKindText(rule: Pick<CopyRule, "sourceKind" | "sourceId">) {
+  if (rule.sourceKind === "wallet") return "Wallet";
+  if (rule.sourceKind === "trader") return "MemeTrack trader";
+  return rule.sourceId.startsWith("fomo:") ? "Fomo trader" : "pump.fun trader";
+}
+
 export function sourceText(rule: Pick<CopyRule, "label" | "sourceKind" | "sourceId">) {
   if (rule.label) return rule.label;
+  if (rule.sourceKind === "platform") return rule.sourceId.slice(rule.sourceId.indexOf(":") + 1);
   return rule.sourceKind === "wallet" ? `${rule.sourceId.slice(0, 4)}…${rule.sourceId.slice(-4)}` : `Trader ${rule.sourceId.slice(0, 4).toUpperCase()}`;
 }
 

@@ -46,7 +46,7 @@ export default tseslint.config(
   // renderers). That only costs a full reload instead of hot reload in dev, so the rule is off here.
   {
     files: [
-      "src/components/{contest-desk,desk-layout,lazy-views,leaderboard,legal,platform-board,season-public,swap-status}.tsx",
+      "src/components/{contest-desk,desk-layout,lazy-views,leaderboard,legal,platform-board,pnl-curve,profile-parts,season-public,swap-status}.tsx",
       "src/lib/share-image.server.tsx",
     ],
     rules: { "react-refresh/only-export-components": "off" },

@@ -16,12 +16,14 @@
  * cursor is claimed with its checked_at time, so two runs don't read it at once.
  */
 import type { Sql } from "@/lib/db";
+import { isDeskChain } from "@/lib/chains";
 import { upstreamFetch } from "@/lib/upstream";
 import { applyPricedFill, livePrices } from "@/lib/paper-ledger.server";
 import {
   COPY_FRESH_MS,
   PROMPT_TTL_MS,
   exitPrices,
+  cleanSourceKind,
   planCopyBuy,
   planCopySell,
   soldShare,
@@ -29,6 +31,7 @@ import {
   utcDayStart,
   type CopyMode,
   type CopyRule,
+  type CopySourceKind,
   type CopyStatus,
   type CopyTrade,
   type SourceTrade,
@@ -88,6 +91,9 @@ export type TradeRow = {
 /** A source is read at most this often (wallet reads cost RPC calls). */
 const WALLET_EVERY_MS = 15_000;
 const TRADER_EVERY_MS = 4_000;
+/** pump.fun / Fomo traders are read from copy.top, which allows 60 calls a minute with its free key. */
+const PLATFORM_EVERY_MS = 30_000;
+const everyMs = (kind: string) => (kind === "wallet" ? WALLET_EVERY_MS : kind === "platform" ? PLATFORM_EVERY_MS : TRADER_EVERY_MS);
 const SIGS_PER_WALLET = 15;
 const SOURCES_PER_RUN = 40;
 /** How long a paper copy's stop loss / take profit stays open. */
@@ -110,7 +116,7 @@ function ms(value: unknown) {
 export function toRule(row: RuleRow): CopyRule {
   return {
     id: row.id,
-    sourceKind: row.source_kind === "trader" ? "trader" : "wallet",
+    sourceKind: cleanSourceKind(row.source_kind),
     sourceId: row.source_id,
     label: row.label,
     mode: row.mode === "wallet" ? "wallet" : "paper",
@@ -299,6 +305,41 @@ async function readTrader(sql: Sql, userId: string, lastRef: string, now: number
   };
 }
 
+/** A pump.fun / Fomo trader's new trades. The cursor is the time of the last trade seen. */
+async function readPlatform(sourceId: string, lastRef: string, now: number): Promise<Read> {
+  const { traderTape } = await import("@/lib/platform-profile.server");
+  const seen = Number(lastRef);
+  // First sight: start from now, copy nothing.
+  if (!lastRef || !Number.isFinite(seen)) return { trades: [], next: String(now) };
+  const all = await traderTape(sourceId.slice(sourceId.indexOf(":") + 1), Math.max(seen, now - COPY_FRESH_MS));
+  if (!all.length) return { trades: [], next: lastRef };
+  // They also trade on chains the desk doesn't have; those can't be copied.
+  const tape = all.filter((row) => isDeskChain(row.chain));
+  const info = await markets(tape.map((row) => `${row.chain}:${row.address}`));
+  return {
+    next: String(all[all.length - 1].time),
+    trades: tape.map((row): SourceTrade => {
+      const tokenId = `${row.chain}:${row.address}`;
+      const market = info.get(tokenId);
+      return {
+        ref: `ct:${row.ref}`,
+        time: row.time,
+        side: row.side,
+        tokenId,
+        chain: row.chain,
+        address: row.address,
+        symbol: market?.symbol || row.symbol,
+        usd: row.usd,
+        price: market?.price ?? 0,
+        marketCap: market?.marketCap ?? 0,
+        liquidity: market?.liquidity ?? 0,
+        // The tape doesn't say how much of their bag they sold, so a sell closes the whole copy.
+        fraction: row.side === "sell" ? 1 : 0,
+      };
+    }),
+  };
+}
+
 // ---------------------------------------------------------------- the run
 
 export type CopyNote = { userId: string; key: string; title: string; body: string; tokenId: string };
@@ -324,7 +365,7 @@ export async function runCopyTrades(sql: Sql, userId: string | null = null, now 
   `;
   const checked = new Map(cursors.map((row) => [`${row.source_kind}:${row.source_id}`, ms(row.checked_at) ?? 0]));
   const due = sourceRows
-    .filter((row) => now - (checked.get(`${row.source_kind}:${row.source_id}`) ?? 0) >= (row.source_kind === "wallet" ? WALLET_EVERY_MS : TRADER_EVERY_MS))
+    .filter((row) => now - (checked.get(`${row.source_kind}:${row.source_id}`) ?? 0) >= everyMs(row.source_kind))
     .sort((a, b) => (checked.get(`${a.source_kind}:${a.source_id}`) ?? 0) - (checked.get(`${b.source_kind}:${b.source_id}`) ?? 0))
     .slice(0, SOURCES_PER_RUN);
 
@@ -341,7 +382,7 @@ export async function runCopyTrades(sql: Sql, userId: string | null = null, now 
     while (next < due.length) {
       const source = due[next++];
       try {
-        await runSource(sql, source.source_kind === "trader" ? "trader" : "wallet", source.source_id, now, solUsd, report);
+        await runSource(sql, cleanSourceKind(source.source_kind), source.source_id, now, solUsd, report);
       } catch (err) {
         console.error("[copy] source failed", source.source_kind, source.source_id.slice(0, 6), err);
       }
@@ -368,13 +409,13 @@ async function claimCursor(sql: Sql, kind: string, id: string, everyMs: number):
 
 async function runSource(
   sql: Sql,
-  kind: "wallet" | "trader",
+  kind: CopySourceKind,
   sourceId: string,
   now: number,
   solUsd: () => Promise<number>,
   report: CopyRunReport,
 ) {
-  const cursor = await claimCursor(sql, kind, sourceId, kind === "wallet" ? WALLET_EVERY_MS : TRADER_EVERY_MS);
+  const cursor = await claimCursor(sql, kind, sourceId, everyMs(kind));
   if (!cursor) return;
   report.sources += 1;
 
@@ -387,6 +428,8 @@ async function runSource(
   let read: Read;
   if (kind === "wallet") {
     read = await readWallet(sourceId, cursor.lastRef, now, solUsd);
+  } else if (kind === "platform") {
+    read = await readPlatform(sourceId, cursor.lastRef, now);
   } else {
     const owner = ruleRows.find((row) => row.source_user)?.source_user ?? "";
     const visible = owner

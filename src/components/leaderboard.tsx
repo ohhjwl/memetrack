@@ -11,7 +11,7 @@ import { InviteBadgeChip } from "@/components/invite-badge";
 import { getInviterBoard, type InviterBoard, type InviterWindow } from "@/lib/referrals";
 import { INVITE_BADGES, limeName } from "@/lib/referrals-core";
 
-/** Which board the Traders panel shows: MemeTrack paper traders, top inviters, or pump.fun / Axiom / Fomo. */
+/** Which board the Traders panel shows: MemeTrack paper traders, top inviters, or pump.fun / Fomo / Axiom / Hyperliquid. */
 type BoardSource = "memetrack" | "inviters" | PlatformId;
 const SOURCE_KEY = "mt-trader-source";
 const SOURCES: readonly BoardSource[] = ["memetrack", "inviters", ...PLATFORMS];
@@ -181,8 +181,8 @@ export function TraderBoard({
               Top inviters, {invites.range === "30d" ? "30 days" : "all time"}
             </p>
           ) : platform ? (
-            <p className="truncate text-[0.6875rem] text-faint" title={`Top ${PLATFORM_LABEL[platform]} traders by realized profit, from public data providers.`}>
-              {PLATFORM_LABEL[platform]} realized P&amp;L, {platformRange === "7d" ? "7 days" : "30 days"}
+            <p className="truncate text-[0.6875rem] text-faint" title={`Top ${PLATFORM_LABEL[platform]} traders by profit, from public data providers.`}>
+              {PLATFORM_LABEL[platform]} {platform === "hyperliquid" ? "account" : "realized"} P&amp;L, {platformRange === "7d" ? "7 days" : "30 days"}
             </p>
           ) : (
             <p className="truncate text-[0.6875rem] text-faint" title="Ranked by paper-trading results on MemeTrack. Every account starts with $10,000 of paper cash.">
@@ -250,7 +250,7 @@ export function TraderBoard({
       {inviters ? (
         <InviterBoardList board={invites.board} loading={invites.loading} error={invites.error} onOpen={onOpen} />
       ) : platform ? (
-        <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onWallet={onWallet} />
+        <PlatformBoardList platform={platform} board={external.board} loading={external.loading} error={external.error} onOpen={onOpen} onWallet={onWallet} />
       ) : (
         <>
       <div className="min-h-0 flex-1 overflow-y-auto">

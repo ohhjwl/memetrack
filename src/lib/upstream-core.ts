@@ -44,8 +44,8 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
   jupiter: { id: "jupiter", name: "Jupiter", powers: "Wallet swaps and SOL price", perSecond: 1, burst: 4 },
   "solana-rpc": { id: "solana-rpc", name: "Solana RPC", powers: "Wallet balances, history, payments, network stats", perSecond: 8, burst: 16 },
   rugcheck: { id: "rugcheck", name: "RugCheck", powers: "Safety scores and launch checks", perSecond: 1, burst: 4 },
-  copytop: { id: "copytop", name: "copy.top", powers: "pump.fun and Fomo trader boards", perSecond: 0.3, burst: 6 },
-  solanatracker: { id: "solanatracker", name: "Solana Tracker", powers: "Axiom trader board", perSecond: 0.3, burst: 4 },
+  copytop: { id: "copytop", name: "copy.top", powers: "pump.fun, Fomo and Hyperliquid traders", perSecond: 0.3, burst: 6 },
+  solanatracker: { id: "solanatracker", name: "Solana Tracker", powers: "Axiom traders", perSecond: 0.3, burst: 4 },
   coinbase: { id: "coinbase", name: "Coinbase", powers: "SOL price fallback", perSecond: 2, burst: 4 },
   kraken: { id: "kraken", name: "Kraken", powers: "Historic SOL prices for wallet P&L", perSecond: 0.5, burst: 2 },
   // GoPlus free tier is about 30 calls a minute without a key.
