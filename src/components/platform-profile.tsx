@@ -350,11 +350,14 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
     sort === "size" ? b.value - a.value : sort === "date" ? (b.openedAt ?? 0) - (a.openedAt ?? 0) : (b.pnl ?? b.ret ?? 0) - (a.pnl ?? a.ret ?? 0),
   );
   const dated = source.some((row) => row.openedAt);
-  const total = side === "closed" ? source.length : (profile.openCount ?? source.length);
+  const closed = side === "closed" && hasClosed;
+  // A busy wallet: we only have its best results, not every close.
+  const best = closed && profile.closed == null;
+  const total = closed ? source.length : (profile.openCount ?? source.length);
   return (
     <section className="min-w-0 rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <h2 className="text-sm font-semibold tracking-tight">
-        Their positions <span className="font-normal text-faint tabular-nums">{total.toLocaleString()}</span>
+        Their positions <span className="font-normal text-faint tabular-nums">{best ? `best ${total} of the last 30 days` : total.toLocaleString()}</span>
       </h2>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {hasClosed ? (
@@ -384,7 +387,7 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
           ))}
         </div>
       ) : (
-        <p className="mt-4 text-sm text-muted">No open positions right now.</p>
+        <p className="mt-4 text-sm text-muted">{profile.openCount == null ? "Open positions aren't available right now." : "No open positions right now."}</p>
       )}
       {rows.length > FIRST ? (
         <button type="button" onClick={() => setAll((on) => !on)} className="mt-2 h-10 w-full rounded-full border border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg">
