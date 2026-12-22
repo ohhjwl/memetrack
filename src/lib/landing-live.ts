@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { PreviewRow } from "@/lib/landing-live-core";
+import type { LandingMarket, PreviewRow } from "@/lib/landing-live-core";
 
 /**
  * Five real trending coins for the landing page preview. Kept tiny on purpose:
@@ -15,5 +15,19 @@ export const loadLandingPreview = createServerFn({ method: "GET" }).handler(asyn
     return rows;
   } catch {
     return [];
+  }
+});
+
+/** The landing page's market table and totals. Null when there is no live list to show. */
+export const loadLandingMarket = createServerFn({ method: "GET" }).handler(async (): Promise<LandingMarket | null> => {
+  const { cdnCache } = await import("@/lib/edge-cache.server");
+  const { sharedTrending } = await import("@/lib/trending");
+  const { toLandingMarket } = await import("@/lib/landing-live-core");
+  try {
+    const market = toLandingMarket(await sharedTrending());
+    if (market) cdnCache(30, 120);
+    return market;
+  } catch {
+    return null;
   }
 });

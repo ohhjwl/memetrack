@@ -3,6 +3,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
+import { ActivityCard, DepthCard, FactsCard } from "@/components/coin-detail";
+import { marketFacts } from "@/lib/coin-detail-core";
+import { CoinSafety } from "@/components/coin-safety";
 import { getCoinPage } from "@/lib/coin-page";
 import {
   CHAIN_LABEL,
@@ -65,16 +68,16 @@ export const Route = createFileRoute("/c/$chain/$address")({
 });
 
 function CoinPage() {
-  const { coin, chain, address } = Route.useLoaderData();
+  const { coin, chain, address, at } = Route.useLoaderData();
   return (
     <div className="landing flex min-h-dvh flex-col items-center px-4 py-8 sm:py-12">
       <div className="landing-glow" aria-hidden="true" />
-      <main id="main" className="relative z-10 w-full max-w-3xl">
+      <main id="main" className="relative z-10 w-full max-w-4xl">
         <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
           <LogoMark size={24} className="shrink-0" />
           MemeTrack
         </Link>
-        {coin ? <CoinBody coin={coin} /> : <NotFound chain={chain} address={address} />}
+        {coin ? <CoinBody coin={coin} at={at} /> : <NotFound chain={chain} address={address} />}
         <p className="mt-8 text-xs leading-relaxed text-white/45">
           Market data from DexScreener, refreshed about every 15 seconds. Memecoins are extremely risky. Not financial advice.
         </p>
@@ -83,10 +86,11 @@ function CoinPage() {
   );
 }
 
-function CoinBody({ coin }: { coin: CoinPageData }) {
+function CoinBody({ coin, at }: { coin: CoinPageData; at: number }) {
   const symbol = cleanText(coin.symbol, 16);
   const name = cleanText(coin.name, 48);
   const day = coin.change.h24;
+  const detail = { ...coin, created: coin.created ?? undefined };
   const deskLink = `/app?coin=${encodeURIComponent(coin.id)}`;
   return (
     <>
@@ -115,11 +119,7 @@ function CoinBody({ coin }: { coin: CoinPageData }) {
         <Stat label="Market cap" value={compact(coin.marketCap)} />
         <Stat label="Liquidity" value={compact(coin.liquidity)} />
         <Stat label="Volume 24h" value={compact(coin.volume)} />
-        <Stat label="Pool age" value={ageText(coin.created)} />
-        <Stat label="5m" value={pctText(coin.change.m5)} tone={coin.change.m5} />
-        <Stat label="1h" value={pctText(coin.change.h1)} tone={coin.change.h1} />
-        <Stat label="6h" value={pctText(coin.change.h6)} tone={coin.change.h6} />
-        <Stat label="Buys / sells 24h" value={`${coin.buys24.toLocaleString("en-US")} / ${coin.sells24.toLocaleString("en-US")}`} />
+        <Stat label="Pool age" value={ageText(coin.created, at)} />
       </dl>
 
       <ContractRow address={coin.address} />
@@ -144,15 +144,22 @@ function CoinBody({ coin }: { coin: CoinPageData }) {
           </a>
         ) : null}
       </div>
+
+      <div className="mt-10 grid gap-3 md:grid-cols-2">
+        <ActivityCard skin="public" coin={detail} now={at} />
+        <CoinSafety chain={coin.chain} address={coin.address} />
+        <DepthCard skin="public" coin={detail} />
+        <FactsCard skin="public" title="In detail" aside={`traded on ${cleanText(coin.dex, 20)}`} facts={marketFacts(detail, at).slice(2)} />
+      </div>
     </>
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: number }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-white/[0.04] px-3.5 py-3 ring-1 ring-inset ring-white/10">
       <dt className="text-xs text-white/55">{label}</dt>
-      <dd className={cn("mt-0.5 text-base font-semibold tabular-nums", tone == null ? "" : tone > 0 ? "text-up" : tone < 0 ? "text-down" : "text-white/70")}>{value}</dd>
+      <dd className="mt-0.5 text-base font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }

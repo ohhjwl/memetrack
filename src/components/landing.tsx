@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, KeyRound, LineChart, ShieldCheck, Wallet, Zap } from "lucide-react";
+import { ArrowRight, KeyRound, Wallet, Zap } from "lucide-react";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
+import { CompareSection, DeskSection, LiveMarket, QuestionsSection, SafetySection, SwapSection } from "@/components/landing-detail";
 import { LogoMark } from "@/components/logo";
 import { LegalLinks } from "@/components/legal";
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
@@ -15,13 +16,6 @@ const PREVIEW = [
   { sym: "OTTER", name: "Sir Otter · $19.6M", ch: -6.3, pts: [18, 17, 19, 16, 15, 16, 13, 14, 12, 12] },
   { sym: "MOONPIE", name: "Moon Pie · $2.1M", ch: 74.9, pts: [3, 4, 4, 6, 9, 8, 12, 15, 19, 24] },
   { sym: "CRAB", name: "Crabwalk · $640K", ch: -14.8, pts: [20, 21, 18, 19, 15, 14, 15, 11, 10, 9] },
-];
-
-const FEATURES = [
-  { icon: Zap, title: "Swap in one tap", body: "The ticket routes Solana swaps through Jupiter. You approve in the wallet." },
-  { icon: ShieldCheck, title: "Rug check built in", body: "Holders, mint, freeze, and LP notes on every coin. Informational, never a block." },
-  { icon: LineChart, title: "A real chart", body: "Candles from 1m to 1W with drawing tools, market cap on the right scale." },
-  { icon: Wallet, title: "Paper first", body: "A free $10,000 practice book that persists across reloads." },
 ];
 
 const TAPE = ["Paper trading", "Rug check", "Jupiter routing", "Phantom", "Solflare", "Backpack", "Price alerts", "Wallet tracker", "Live tape", "14 themes"];
@@ -160,12 +154,19 @@ export function Landing() {
       <nav className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-5 sm:h-20 sm:px-8">
         <Wordmark />
         <div className="ml-8 hidden items-center gap-7 text-sm font-medium text-[var(--land-muted)] sm:flex">
-          <a href="#desk" className="hover:text-white">
-            Desk
-          </a>
-          <a href="#trade" className="hover:text-white">
-            Trade
-          </a>
+          {[
+            ["#market", "Market"],
+            ["#safety", "Safety"],
+            ["#trade", "Trading"],
+            ["#desk", "Features"],
+          ].map(([href, label]) => (
+            <a key={href} href={href} className="hover:text-white">
+              {label}
+            </a>
+          ))}
+          <Link to="/pricing" className="hover:text-white">
+            Pricing
+          </Link>
         </div>
         <SignedOut>
           <Link to="/login" search={{ mode: "login" }} className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
@@ -231,65 +232,12 @@ export function Landing() {
         </div>
       </div>
 
-      <section id="desk" className="relative z-10 mx-auto max-w-6xl px-5 py-24 sm:px-8">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c8f169]">Three steps</p>
-        <h2 className="mt-3 max-w-2xl font-display text-4xl font-extrabold tracking-[-0.04em] sm:text-6xl">From wallet to trade in a minute.</h2>
-        <div className="mt-12 grid gap-4 md:grid-cols-3">
-          {[
-            ["Connect", "Phantom, Solflare, or Backpack. The address and SOL balance sit in the header."],
-            ["Add SOL", "Copy your address and send SOL from an exchange. MemeTrack never holds it."],
-            ["Buy and sell", "The ticket routes Solana swaps through Jupiter. You approve in the wallet."],
-          ].map(([title, body], index) => (
-            <article key={title} className="landing-card relative overflow-hidden">
-              <span className="pointer-events-none absolute -top-6 -right-2 font-display text-[7rem] font-extrabold leading-none text-white/[0.04]">
-                {index + 1}
-              </span>
-              <span className="inline-flex rounded-full bg-[#c8f169]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#c8f169]">Free</span>
-              <h3 className="mt-6 font-display text-2xl font-bold tracking-[-0.03em]">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">{body}</p>
-            </article>
-          ))}
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURES.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="rounded-2xl border border-[var(--land-line)] p-5">
-              <Icon className="size-5 text-[#c8f169]" />
-              <p className="mt-4 text-sm font-bold">{title}</p>
-              <p className="mt-1 text-[0.8125rem] leading-relaxed text-[var(--land-muted)]">{body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="trade" className="relative z-10 mx-auto grid max-w-6xl gap-12 px-5 pb-24 sm:px-8 lg:grid-cols-2 lg:items-center">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#c8f169]">On the desk</p>
-          <h2 className="mt-3 font-display text-5xl font-extrabold leading-[0.95] tracking-[-0.045em] sm:text-7xl">
-            Your keys.
-            <br />
-            <span className="lime-text">Their pool.</span>
-          </h2>
-          <p className="mt-6 max-w-lg text-[0.9375rem] leading-relaxed text-[var(--land-muted)]">
-            A wallet swap is a real on-chain trade. Paper mode is still there when you want a $10,000 practice book. Rug notes stay informational and do not block a buy. Other chains open the venue you picked.
-          </p>
-        </div>
-        <ol className="grid gap-3">
-          {[
-            ["Connect a wallet", "One tap in the header. Pick Phantom, Solflare, or Backpack if more than one is installed."],
-            ["Add SOL", "Copy the address and fund it. Refresh shows the new balance."],
-            ["Buy or sell", "Enter a dollar size. 25, 50, and 90 percent of your SOL are one tap. Sell uses what you hold."],
-          ].map(([title, body], index) => (
-            <li key={title} className="landing-card flex gap-5 p-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#c8f169] font-display text-lg font-extrabold text-[#0b1203]">{index + 1}</span>
-              <span>
-                <span className="block font-bold">{title}</span>
-                <span className="mt-1 block text-sm leading-relaxed text-[var(--land-muted)]">{body}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <LiveMarket />
+      <SafetySection />
+      <SwapSection />
+      <CompareSection />
+      <DeskSection />
+      <QuestionsSection />
 
       <section className="relative z-10 mx-auto max-w-6xl px-5 pb-20 sm:px-8">
         <div className="relative overflow-hidden rounded-[2rem] border border-[#c8f169]/25 bg-[radial-gradient(80%_120%_at_50%_0%,rgba(200,241,105,0.18),transparent_70%)] px-6 py-16 text-center">

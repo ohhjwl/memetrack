@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-22-more-detail",
+    date: "2026-12-22",
+    title: "More detail on every page",
+    points: [
+      "Coin pages now show price, volume, buys and sells over 5 minutes, 1 hour, 6 hours and 24 hours, an estimate of how far your trade size moves the price, and the full market and contract facts.",
+      "Portfolio shows where your book sits, what happens if every stop loss hits, and break-even, hold time and share of book for each position. Fills can be filtered to buys or sells.",
+      "The coin list adds volume, liquidity, buy share and age, and the Traders boards show the middle trader, the average win rate and how far ahead first place is.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-20-digest-track-record",
     date: "2026-12-20",
     title: "Daily digest, rug-watch track record and season cards",

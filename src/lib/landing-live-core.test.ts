@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compactUsd, pathFromChanges, toPreviewRows } from "./landing-live-core.ts";
+import { compactUsd, pathFromChanges, toLandingMarket, toPreviewRows } from "./landing-live-core.ts";
 
 const tok = (over: Record<string, unknown> = {}) =>
   ({
@@ -56,4 +56,23 @@ test("rows filter and shape", () => {
   assert.equal(rows[1].ch, -4.3);
   assert.equal(rows[1].pts.length, 5);
   assert.equal(toPreviewRows([tok(), tok({ symbol: "B" }), tok({ symbol: "C" })], 2).length, 2);
+});
+
+test("landing market: totals over the list, rows link to the public page where there is one", () => {
+  const list = [
+    tok({ address: "A", symbol: "AAA", volume: 1e6, buys24: 30, sells24: 10 }),
+    tok({ address: "B", symbol: "BBB", volume: 2e6, change: { m5: 0, h1: Number.NaN, h6: 0, h24: -5 } }),
+    tok({ address: "C", symbol: "CCC", chain: "arbitrum" }),
+    tok({ address: "D", symbol: "DDD", liquidity: 10, volume: 1e6 }),
+  ];
+  const market = toLandingMarket(list)!;
+  assert.equal(market.coins, 4);
+  assert.equal(market.up, 3);
+  assert.equal(market.volume, "$4.00M");
+  assert.equal(market.trades, "40");
+  assert.deepEqual(market.rows.map((row) => row.href), ["/c/solana/A", "/c/solana/B", "/app?coin=arbitrum%3AC"]);
+  assert.equal(market.rows[0].buyShare, 0.75);
+  assert.equal(market.rows[1].buyShare, null);
+  assert.equal(market.rows[1].h1, 0);
+  assert.equal(toLandingMarket(list.slice(0, 2)), null);
 });

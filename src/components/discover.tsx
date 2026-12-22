@@ -2368,7 +2368,7 @@ export function Discover() {
       const at = rows.findIndex((row) => row.id === fresh.id);
       if (at < 0) return rows;
       const next = rows.slice();
-      next[at] = { ...rows[at], price: fresh.price, marketCap: fresh.marketCap, liquidity: fresh.liquidity, volume: fresh.volume, change: fresh.change, buys24: fresh.buys24, sells24: fresh.sells24, buys5: fresh.buys5, sells5: fresh.sells5 };
+      next[at] = { ...rows[at], price: fresh.price, marketCap: fresh.marketCap, liquidity: fresh.liquidity, volume: fresh.volume, volumes: fresh.volumes, trades: fresh.trades, change: fresh.change, buys24: fresh.buys24, sells24: fresh.sells24, buys5: fresh.buys5, sells5: fresh.sells5 };
       return next;
     });
   }
@@ -2875,17 +2875,23 @@ export function Discover() {
               ))}
             </div>
             {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
-            <div className="eyebrow grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/60 px-3 py-2 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]">
+            <div className="@container">
+              <div className={cn("eyebrow grid items-center border-b border-line/60 px-3 py-2", COIN_COLUMNS)}>
               <span>Token</span>
+              <span className="hidden text-right sm:@lg:block">Volume</span>
+              <span className="hidden text-right sm:@lg:block">Liq</span>
+              <span className="hidden text-right sm:@2xl:block">Buys</span>
+              <span className="hidden text-right sm:@2xl:block">Age</span>
               <span className="hidden text-right sm:block">Copy</span>
               <span className="text-right">
                 <span className="sm:hidden">MCap</span>
                 <span className="hidden sm:inline">Market cap</span>
               </span>
               <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
+              </div>
             </div>
             )}
-            <div data-tour-target="coins" className="min-h-0 flex-1 overflow-y-auto">
+            <div data-tour-target="coins" className="@container min-h-0 flex-1 overflow-y-auto">
               {filter === "perps" ? (
                 perps.length === 0 ? (
                   <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
@@ -2932,7 +2938,7 @@ export function Discover() {
                   return (
                     <div
                       key={token.id}
-                      className="group relative grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
+                      className={cn("group relative grid w-full items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise", COIN_COLUMNS)}
                     >
                       <RowButton label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`} onClick={() => setSelected(token)} />
                       <span className="flex min-w-0 items-center gap-2">
@@ -2963,10 +2969,16 @@ export function Discover() {
                           <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
                             <ChainChip chain={token.chain} />
                             <span className="truncate">{token.name}</span>
-                            {filter === "new" && token.created ? <span className="shrink-0">· {ago(token.created)}</span> : null}
+                            {filter === "new" && token.created ? <span className="shrink-0 sm:@2xl:hidden">· {ago(token.created)}</span> : null}
                           </span>
                         </span>
                       </span>
+                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{money(token.volume)}</span>
+                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{token.liquidity > 0 ? money(token.liquidity) : "—"}</span>
+                      <span className="hidden justify-end sm:@2xl:flex">
+                        <BuyShare buys={token.buys24} sells={token.sells24} />
+                      </span>
+                      <span className="hidden whitespace-nowrap text-right text-xs tabular-nums text-faint sm:@2xl:block">{token.created ? ago(token.created).replace(" ago", "") : "—"}</span>
                       <span className="hidden text-right sm:block">
                         <button
                           type="button"
@@ -2983,6 +2995,7 @@ export function Discover() {
                       </span>
                       <span className="text-right text-[0.8125rem] font-semibold tabular-nums">
                         <LiveNumber value={token.marketCap} text={money(token.marketCap)} />
+                        <span className="block text-xs font-normal text-faint sm:@lg:hidden">{money(token.volume)} vol</span>
                       </span>
                       <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
                         {pct(change)}
@@ -4117,6 +4130,29 @@ function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
   );
 }
 
+/**
+ * Coin list columns. The panel can be dragged to any width, so volume, liquidity, buys and age
+ * come in by the panel's own width, not the window's.
+ */
+const COIN_COLUMNS =
+  "grid-cols-[minmax(0,1fr)_80px_64px] sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px] sm:@lg:grid-cols-[minmax(0,1.4fr)_68px_68px_60px_92px_72px] sm:@2xl:grid-cols-[minmax(0,1.4fr)_68px_68px_60px_44px_60px_104px_72px]";
+
+/** Share of the last 24 hours' trades that were buys. */
+function BuyShare({ buys, sells }: { buys: number; sells: number }) {
+  const total = buys + sells;
+  if (!total) return <span className="text-xs text-faint">—</span>;
+  const share = Math.round((buys / total) * 100);
+  return (
+    <span title={`${buys.toLocaleString()} buys, ${sells.toLocaleString()} sells in 24h`} className="w-11 text-right text-xs tabular-nums text-muted">
+      {share}%
+      <span aria-hidden className="mt-0.5 flex h-1 gap-px overflow-hidden rounded-full">
+        <span className="bg-up" style={{ width: `${share}%` }} />
+        <span className="flex-1 bg-down" />
+      </span>
+    </span>
+  );
+}
+
 /** Placeholder rows while the first coin list loads, shaped like the real rows so nothing jumps. */
 function CoinRowsSkeleton() {
   return (
@@ -4126,7 +4162,7 @@ function CoinRowsSkeleton() {
         <div
           key={index}
           aria-hidden
-          className="grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-3 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
+          className={cn("grid items-center border-b border-line/50 px-3 py-3", COIN_COLUMNS)}
         >
           <span className="flex items-center gap-2">
             <span className="skeleton size-7 rounded-full" />
@@ -4136,6 +4172,10 @@ function CoinRowsSkeleton() {
               <span className="skeleton h-2.5 w-24 rounded" />
             </span>
           </span>
+          <span className="hidden sm:@lg:block" />
+          <span className="hidden sm:@lg:block" />
+          <span className="hidden sm:@2xl:block" />
+          <span className="hidden sm:@2xl:block" />
           <span className="hidden sm:block" />
           <span className="skeleton ml-auto h-3 w-14 rounded" />
           <span className="skeleton ml-auto h-3 w-10 rounded" />
