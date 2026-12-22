@@ -34,7 +34,16 @@ const COPY_TOP = "https://copy.top/v1";
 const TRACKER = "https://data.solanatracker.io/v2/pnl/wallets";
 
 /** Extra parts of a profile. When one fails the profile still shows, just without that part. */
-const soft = (url: string, headers: Record<string, string>) => json(url, headers).catch(() => null);
+const soft = (url: string, headers: Record<string, string>) =>
+  json(url, headers).catch((error: unknown) => {
+    const { hostname, pathname } = new URL(url);
+    console.warn(`[profile] ${hostname} ${pathname.split("/").pop()} failed: ${error instanceof Error ? error.message || error.name : "unknown"}`);
+    return null;
+  });
+
+/** Solana Tracker's free plan takes about one call a second, so a profile's calls start a beat apart. */
+const TRACKER_GAP_MS = 1_100;
+const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 async function fromCopyTop(platform: "pumpfun" | "fomo", id: string): Promise<PlatformProfile | null> {
   const headers = copyTopHeaders();
@@ -75,8 +84,8 @@ async function fromTracker(wallet: string, key: string): Promise<PlatformProfile
   const headers = { "x-api-key": key };
   const [performance, positions, holding, trades] = await Promise.all([
     json(`${TRACKER}/${wallet}/performance?days=90`, headers),
-    soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers),
-    soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers),
+    after(TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers)),
+    after(2 * TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers)),
     walletTrades(wallet).catch(() => []),
   ]);
   const parsed = parseTrackerProfile(wallet, performance, positions, holding, trades);

@@ -556,6 +556,8 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
   const rows = list(held.positions);
   const openRows = list(obj(holding).positions);
   const openKnown = Array.isArray(obj(holding).positions);
+  // A wallet-wide count, there even when the list itself is cut off.
+  const heldCount = num(obj(obj(holding).stats).holding);
   const capped = rows.length >= TRACKER_CLOSED_MAX;
   const days = fillDays(
     list(perf.days).map((row) => ({ day: String(row.date ?? ""), pnl: num(row.realizedPnl) ?? 0 })),
@@ -612,7 +614,7 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
     winRate: done.length && !capped ? wins / done.length : null,
     closed: capped ? null : done.length || null,
     holdMin: capped ? null : median(holds),
-    openCount: openKnown && openRows.length < TRACKER_OPEN_MAX ? open.length : null,
+    openCount: !openKnown ? null : openRows.length < TRACKER_OPEN_MAX ? open.length : heldCount,
     volume: num(obj(perf.totals).volume),
     curve: days.length ? { kind: "realized", days, note: "Closed P&L per day for this wallet, from Solana Tracker." } : null,
     top: done
