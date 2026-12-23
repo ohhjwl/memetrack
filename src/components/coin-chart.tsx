@@ -54,6 +54,8 @@ import { ChartStudio, type PlotApi } from "@/components/chart-draw";
 import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
+import { ActivityCard, DepthCard, FactsCard } from "@/components/coin-detail";
+import { marketFacts, type Fact } from "@/lib/coin-detail-core";
 import { HoldersCard } from "@/components/holders-card";
 import { ChainChip } from "@/components/chain-chip";
 import { ShareCoinButton } from "@/components/share-coin";
@@ -471,6 +473,8 @@ export function CoinChart({
             marketCap: fresh.marketCap || tokenRef.current.marketCap,
             liquidity: fresh.liquidity,
             volume: fresh.volume,
+            volumes: fresh.volumes,
+            trades: fresh.trades,
             change: fresh.change,
             buys24: fresh.buys24,
             sells24: fresh.sells24,
@@ -1301,38 +1305,18 @@ export function CoinChart({
           <div className="min-h-0 flex-1 overflow-y-auto">
           <SafetyCard token={token} rug={rug} loading={rugLoading} />
           <HoldersCard token={token} onOpenWallet={onOpenWallet} />
-          <div className="grid grid-cols-3 gap-2 p-3 text-center">
-            <Cell label="Mcap" value={money(token.marketCap)} />
-            <Cell label="Liq" value={money(token.liquidity)} />
-            <Cell
-              label="Rug"
-              value={hasSafety(token.chain) ? (rugLoading ? "…" : (rug?.label ?? "—")) : "n/a"}
-              tone={rug?.label === "Good" ? "up" : rug?.label === "Bad" || rug?.label === "Risky" ? "down" : undefined}
-            />
-            <Cell label="Holders" value={rug?.totalHolders != null ? rug.totalHolders.toLocaleString() : "—"} />
-            <Cell
-              label="Top 10"
-              value={topTen != null ? `${topTen.toFixed(0)}%` : "—"}
-              tone={topTen != null && topTen >= 50 ? "down" : undefined}
-            />
-            <Cell label="Age" value={token.created ? ago(token.created) : "—"} />
-            <Cell label="5m buys" value={String(token.buys5 || 0)} tone="up" />
-            <Cell label="5m sells" value={String(token.sells5 || 0)} tone="down" />
-            <Cell label="Mint" value={rug?.mintOn == null ? "—" : rug.mintOn ? "On" : "Off"} tone={rug?.mintOn ? "down" : "up"} />
-            {rug?.tax ? (
-              <Cell
-                label="Tax B/S"
-                value={`${rug.tax.buy == null ? "?" : rug.tax.buy.toFixed(rug.tax.buy >= 10 || rug.tax.buy === 0 ? 0 : 1)}/${rug.tax.sell == null ? "?" : rug.tax.sell.toFixed(rug.tax.sell >= 10 || rug.tax.sell === 0 ? 0 : 1)}%`}
-                tone={rug.honeypot || (rug.tax.sell ?? 0) >= 10 || (rug.tax.buy ?? 0) >= 10 ? "down" : "up"}
-              />
-            ) : (
-              <Cell label="Freeze" value={rug?.freezeOn == null ? "—" : rug.freezeOn ? "On" : "Off"} tone={rug?.freezeOn ? "down" : "up"} />
-            )}
-            <Cell label="LP" value={rug?.locked == null ? "—" : rug.locked >= 90 ? "Locked" : `${rug.locked.toFixed(0)}%`} />
-            <Cell label="Vol" value={money(token.volume)} />
-            <Cell label="5m" value={pct(token.change.m5)} tone={token.change.m5 >= 0 ? "up" : "down"} />
-            <Cell label="1h" value={pct(token.change.h1)} tone={token.change.h1 >= 0 ? "up" : "down"} />
-            {bond != null ? <Cell label="Bond est." value={`${bond.toFixed(0)}%`} tone="hot" /> : null}
+          <div className="flex flex-col gap-3 p-3">
+            <ActivityCard coin={token} />
+            <DepthCard coin={token} />
+            <FactsCard title="Market" aside={token.created ? `pool ${ago(token.created)} old` : undefined} facts={marketFacts(token)} />
+            <FactsCard title="Contract and holders" facts={contractFacts(token, rug, rugLoading, topTen, bond)} />
+            {token.description ? (
+              <section className="rounded-xl border border-line/70 bg-raise/50 p-3">
+                <h2 className="text-sm font-semibold tracking-tight">About {token.symbol}</h2>
+                <p className="mt-1.5 whitespace-pre-line break-words text-xs leading-relaxed text-muted">{token.description.slice(0, 600)}</p>
+                <p className="mt-1.5 text-[0.6875rem] text-faint">Written by the coin&apos;s team on DexScreener, not checked by MemeTrack.</p>
+              </section>
+            ) : null}
           </div>
           {flags.length > 0 ? (
             <div className="flex flex-wrap gap-1 px-3">
@@ -1388,34 +1372,14 @@ export function CoinChart({
               </div>
             </form>
           ) : null}
-          <p className="px-3 text-xs text-muted">
-            Buys {token.buys24} · Sells {token.sells24}
-            {rug?.locked != null ? ` · LP locked ${rug.locked.toFixed(0)}%` : ""}
-            {rug?.totalHolders != null ? ` · ${rug.totalHolders.toLocaleString()} holders` : ""}
-          </p>
           <div className="flex gap-2 px-3 pt-3">
             <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
-              Pair
+              DexScreener
+            </a>
+            <a href={explorerToken(token.chain, token.address)} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
+              {explorerName(token.chain)}
             </a>
           </div>
-          {rug && rug.holders.length > 0 ? (
-            <div className="px-3 pt-3">
-              <p className="eyebrow">Top holders</p>
-              <div className="mt-2 space-y-1.5">
-                {rug.holders.map((holder, index) => {
-                  const tags = holderTags(holder.pct, index, rug.mintOn);
-                  return (
-                    <div key={holder.address} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-muted">{shortAddr(holder.address)}</span>
-                      <span className="text-faint">{tags}</span>
-                      <span className={cn("tabular-nums", holder.pct >= 10 ? "text-down" : "text-fg")}>{holder.pct.toFixed(1)}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="mt-1 text-xs text-faint">Concentrated means 10% or more. Possible dev is only a guess: largest holder while mint is still on.</p>
-            </div>
-          ) : null}
           {similar.length > 0 ? (
             <div className="px-3 pt-3">
               <p className="eyebrow">Similar</p>
@@ -1445,11 +1409,37 @@ function ago(ts?: number) {
   return `${Math.round(hours / 24)}d`;
 }
 
-function holderTags(pctHeld: number, index: number, mintOn: boolean | null) {
-  const tags: string[] = [];
-  if (pctHeld >= 10) tags.push("Concentrated");
-  if (index === 0 && mintOn) tags.push("Possible dev");
-  return tags.join(" · ");
+/** What the contract allows and who holds the coin, from the safety report. */
+function contractFacts(token: Token, rug: RugReport | null, loading: boolean, topTen: number | null, bond: number | null): Fact[] {
+  if (!hasSafety(token.chain)) return [{ label: "Safety report", value: "Not on this chain" }];
+  const wait = loading ? "…" : "—";
+  const taxText = (value: number | null) => (value == null ? "?" : `${value.toFixed(value >= 10 || value === 0 ? 0 : 1)}%`);
+  const onOff = (on: boolean | null | undefined, hint: string): Pick<Fact, "value" | "tone" | "hint"> => ({ value: on == null ? wait : on ? "On" : "Off", tone: on == null ? undefined : on ? "down" : "up", hint });
+  const rows: (Fact | null)[] = [
+    {
+      label: token.chain === "solana" ? "RugCheck verdict" : "GoPlus verdict",
+      value: rug?.label ?? wait,
+      tone: rug?.label === "Good" ? "up" : rug?.label === "Bad" || rug?.label === "Risky" ? "down" : undefined,
+    },
+    { label: "Holders", value: rug?.totalHolders != null ? rug.totalHolders.toLocaleString() : wait },
+    { label: "Top 10 hold", value: topTen != null ? `${topTen.toFixed(0)}%` : wait, tone: topTen != null && topTen >= 50 ? "down" : undefined, hint: "Pools included" },
+    { label: "Can mint more", ...onOff(rug?.mintOn, "On means more coins can be created") },
+    rug?.tax
+      ? {
+          label: "Tax, buy / sell",
+          value: `${taxText(rug.tax.buy)} / ${taxText(rug.tax.sell)}`,
+          tone: rug.honeypot || (rug.tax.sell ?? 0) >= 10 || (rug.tax.buy ?? 0) >= 10 ? "down" : rug.tax.buy == null && rug.tax.sell == null ? undefined : "up",
+        }
+      : { label: "Can freeze wallets", ...onOff(rug?.freezeOn, "On means holders can be stopped from selling") },
+    {
+      label: "Liquidity locked",
+      value: rug?.locked == null ? wait : `${rug.locked.toFixed(0)}%`,
+      tone: rug?.locked == null ? undefined : rug.locked >= 90 ? "up" : rug.locked < 50 ? "down" : undefined,
+      hint: "Locked or burned, so the team can't pull it",
+    },
+    bond != null ? { label: "To graduation (est.)", value: `${bond.toFixed(0)}%`, tone: "hot" } : null,
+  ];
+  return rows.filter((row) => row !== null);
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
@@ -1481,15 +1471,6 @@ function compactUsd(n: number) {
   // Axis ticks near zero (indicator panes, far-zoomed scales) read as $0, not "$5.4e-11".
   if (abs < 0.01) return "$0";
   return `${sign}$${abs.toFixed(2)}`;
-}
-
-function Cell({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" | "hot" }) {
-  return (
-    <div className="rounded-xl border border-line/60 bg-raise px-2 py-2">
-      <div className="text-[0.6875rem] text-faint">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down", tone === "hot" && "text-hot")}>{value}</div>
-    </div>
-  );
 }
 
 function fade(color: string, alpha: number) {

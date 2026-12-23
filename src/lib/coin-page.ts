@@ -20,6 +20,8 @@ export function toCoinPage(token: Token): CoinPageData {
     liquidity: token.liquidity,
     volume: token.volume,
     change: { m5: token.change.m5 ?? 0, h1: token.change.h1 ?? 0, h6: token.change.h6 ?? 0, h24: token.change.h24 ?? 0 },
+    volumes: token.volumes,
+    trades: token.trades,
     buys24: token.buys24,
     sells24: token.sells24,
     dex: token.dex,
@@ -38,9 +40,9 @@ export async function fetchCoinPage(chain: string, address: string): Promise<Coi
 
 export const getCoinPage = createServerFn({ method: "GET" })
   .validator((input: { chain?: unknown; address?: unknown }) => parseCoinPage(input?.chain, input?.address))
-  .handler(async ({ data }): Promise<{ coin: CoinPageData | null; origin: string; chain: string; address: string }> => {
+  .handler(async ({ data }): Promise<{ coin: CoinPageData | null; origin: string; chain: string; address: string; /** When the server read it, so both renders do the same sums. */ at: number }> => {
     const { siteOrigin } = await import("@/lib/share.server");
     const origin = siteOrigin();
-    if (!data) return { coin: null, origin, chain: "", address: "" };
-    return { coin: await fetchCoinPage(data.chain, data.address), origin, chain: data.chain, address: data.address };
+    if (!data) return { coin: null, origin, chain: "", address: "", at: Date.now() };
+    return { coin: await fetchCoinPage(data.chain, data.address), origin, chain: data.chain, address: data.address, at: Date.now() };
   });
