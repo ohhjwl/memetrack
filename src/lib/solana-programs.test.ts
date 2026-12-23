@@ -8,7 +8,7 @@ import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from "
 test("program ids are the canonical ones", () => {
   assert.equal(ATA_PROGRAM, "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
   assert.equal(TOKEN_PROGRAM, "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-  assert.equal(TOKEN_2022_PROGRAM, "TokenzQdBNbLqP7VpwQoCh9Q8WVuLc3kPpn6uiqAaKs");
+  assert.equal(TOKEN_2022_PROGRAM, "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
   assert.equal(SYSTEM_PROGRAM, "11111111111111111111111111111111");
 });
 

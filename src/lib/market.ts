@@ -285,6 +285,7 @@ export async function searchAllTokens(query: string, init?: RequestInit): Promis
 /** One pair, fresh from DexScreener. Used by the open chart to keep price and market cap live. */
 export async function loadPairLive(chain: string, pair: string): Promise<Token | null> {
   if (!chain || !pair) return null;
+  if (chain === "paper") return (await (await import("@/lib/paper-coins")).loadPaperTokens([pair]))[0] ?? null;
   const data = await getJson<{ pairs?: DexPair[] | null; pair?: DexPair | null }>(
     `https://api.dexscreener.com/latest/dex/pairs/${encodeURIComponent(chain)}/${encodeURIComponent(pair)}`,
   );
@@ -559,6 +560,10 @@ export async function loadTokensByIds(ids: string[]): Promise<Token[]> {
     list.push(address);
     byChain.set(chain, list);
   }
+  // Coins made on MemeTrack aren't on DexScreener.
+  const made = byChain.get("paper") ?? [];
+  byChain.delete("paper");
+  const madeJob = made.length ? import("@/lib/paper-coins").then((mod) => mod.loadPaperTokens(made)).catch(() => []) : Promise.resolve([]);
   const calls: Promise<DexPair[]>[] = [];
   for (const [chain, addresses] of byChain) {
     for (let i = 0; i < addresses.length; i += 30) {
@@ -571,5 +576,5 @@ export async function loadTokensByIds(ids: string[]): Promise<Token[]> {
     const token = toToken(pair);
     if (token) out.push(token);
   }
-  return out;
+  return [...out, ...(await madeJob)];
 }

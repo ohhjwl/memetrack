@@ -180,7 +180,8 @@ function num(value: unknown) {
  */
 export function fillsToSync(prev: BookLike, next: BookLike): SyncFill[] {
   const known = new Set(prev.fills.map((fill) => fill.id));
-  const fresh = next.fills.filter((fill) => !known.has(fill.id)).reverse();
+  // Coins made on MemeTrack ("paper" chain) are traded on the server already and never count here.
+  const fresh = next.fills.filter((fill) => !known.has(fill.id) && fill.chain !== "paper").reverse();
   if (!fresh.length) return [];
   const held = new Map<string, number>();
   for (const lot of prev.lots) held.set(lot.tokenId, (held.get(lot.tokenId) ?? 0) + num(lot.qty));

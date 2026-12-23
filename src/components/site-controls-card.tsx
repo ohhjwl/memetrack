@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { applySiteControls, getSiteControls, saveSiteControls } from "@/lib/site-controls";
-import { NOTICE_MAX, REASON_MAX, type NoticeTone } from "@/lib/site-controls-core";
+import { NOTICE_MAX, REASON_MAX, type LaunchAccess, type NoticeTone } from "@/lib/site-controls-core";
 import { Segmented, Switch } from "@/components/controls";
 
 /** Admin desk: site banner and the wallet trading pause. */
@@ -14,6 +14,7 @@ export function SiteControlsCard() {
   const [link, setLink] = useState("");
   const [paused, setPaused] = useState(false);
   const [reason, setReason] = useState("");
+  const [launch, setLaunch] = useState<LaunchAccess>("admin");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -25,11 +26,12 @@ export function SiteControlsCard() {
         setLink(c.notice?.link ?? "");
         setPaused(c.walletPaused);
         setReason(c.pauseReason);
+        setLaunch(c.realLaunch);
       })
       .finally(() => setLoaded(true));
   }, [read]);
 
-  async function commit(next: { text: string; tone: NoticeTone; link: string; walletPaused: boolean; pauseReason: string }, message: string) {
+  async function commit(next: { text: string; tone: NoticeTone; link: string; walletPaused: boolean; pauseReason: string; realLaunch: LaunchAccess }, message: string) {
     setBusy(true);
     try {
       const saved = await save({ data: next });
@@ -43,7 +45,7 @@ export function SiteControlsCard() {
   }
 
   const input = "h-10 w-full rounded-xl border border-line bg-raise px-3 text-sm outline-none focus:border-faint";
-  const current = { text, tone, link, walletPaused: paused, pauseReason: reason };
+  const current = { text, tone, link, walletPaused: paused, pauseReason: reason, realLaunch: launch };
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-4">
@@ -70,6 +72,25 @@ export function SiteControlsCard() {
           <span className="mb-1 block text-xs font-medium text-muted">Reason shown to traders (optional)</span>
           <input value={reason} maxLength={REASON_MAX} onChange={(event) => setReason(event.target.value)} placeholder="e.g. Jupiter is having trouble" className={input} />
         </label>
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line bg-raise/50 p-3">
+        <p className="text-sm font-semibold">Real coin launches</p>
+        <p className="mb-2 text-xs text-muted">Who can launch a real pump.fun coin from Create coin. Launch one yourself on Admins only before opening it to everyone.</p>
+        <Segmented
+          label="Real coin launches"
+          value={launch}
+          onChange={(next) => {
+            if (!loaded || busy) return;
+            setLaunch(next);
+            void commit({ ...current, realLaunch: next }, next === "all" ? "Real launches are open to everyone" : next === "admin" ? "Only admins can launch real coins" : "Real launches are off");
+          }}
+          options={[
+            { id: "off", label: "Off" },
+            { id: "admin", label: "Admins only" },
+            { id: "all", label: "Everyone" },
+          ]}
+        />
       </div>
 
       <div className="mt-3 grid gap-2">

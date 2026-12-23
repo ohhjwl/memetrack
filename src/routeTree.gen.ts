@@ -35,6 +35,8 @@ import { Route as SIdRouteImport } from './routes/s/$id'
 import { Route as SeasonsSeasonRouteImport } from './routes/seasons_.$season'
 import { Route as ApiAlertsRunRouteImport } from './routes/api/alerts/run'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCiIdRouteImport } from './routes/api/ci/$id'
+import { Route as ApiCmIdRouteImport } from './routes/api/cm/$id'
 import { Route as ApiJupiterSplatRouteImport } from './routes/api/jupiter/$'
 import { Route as ApiShareImageIdRouteImport } from './routes/api/share-image/$id'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
@@ -182,6 +184,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCiIdRoute = ApiCiIdRouteImport.update({
+  id: '/api/ci/$id',
+  path: '/api/ci/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCmIdRoute = ApiCmIdRouteImport.update({
+  id: '/api/cm/$id',
+  path: '/api/cm/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiJupiterSplatRoute = ApiJupiterSplatRouteImport.update({
   id: '/api/jupiter/$',
   path: '/api/jupiter/$',
@@ -293,6 +305,8 @@ export interface FileRoutesByFullPath {
   '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/ci/$id': typeof ApiCiIdRoute
+  '/api/cm/$id': typeof ApiCmIdRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -337,6 +351,8 @@ export interface FileRoutesByTo {
   '/seasons/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/ci/$id': typeof ApiCiIdRoute
+  '/api/cm/$id': typeof ApiCmIdRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -382,6 +398,8 @@ export interface FileRoutesById {
   '/seasons_/$season': typeof SeasonsSeasonRoute
   '/api/alerts/run': typeof ApiAlertsRunRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/ci/$id': typeof ApiCiIdRoute
+  '/api/cm/$id': typeof ApiCmIdRoute
   '/api/jupiter/$': typeof ApiJupiterSplatRoute
   '/api/share-image/$id': typeof ApiShareImageIdRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
@@ -428,6 +446,8 @@ export interface FileRouteTypes {
     | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/ci/$id'
+    | '/api/cm/$id'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
@@ -472,6 +492,8 @@ export interface FileRouteTypes {
     | '/seasons/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/ci/$id'
+    | '/api/cm/$id'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
@@ -516,6 +538,8 @@ export interface FileRouteTypes {
     | '/seasons_/$season'
     | '/api/alerts/run'
     | '/api/auth/$'
+    | '/api/ci/$id'
+    | '/api/cm/$id'
     | '/api/jupiter/$'
     | '/api/share-image/$id'
     | '/api/stripe/webhook'
@@ -561,6 +585,8 @@ export interface RootRouteChildren {
   SeasonsSeasonRoute: typeof SeasonsSeasonRoute
   ApiAlertsRunRoute: typeof ApiAlertsRunRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCiIdRoute: typeof ApiCiIdRoute
+  ApiCmIdRoute: typeof ApiCmIdRoute
   ApiJupiterSplatRoute: typeof ApiJupiterSplatRoute
   ApiShareImageIdRoute: typeof ApiShareImageIdRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
@@ -763,6 +789,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ci/$id': {
+      id: '/api/ci/$id'
+      path: '/api/ci/$id'
+      fullPath: '/api/ci/$id'
+      preLoaderRoute: typeof ApiCiIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cm/$id': {
+      id: '/api/cm/$id'
+      path: '/api/cm/$id'
+      fullPath: '/api/cm/$id'
+      preLoaderRoute: typeof ApiCmIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/jupiter/$': {
       id: '/api/jupiter/$'
       path: '/api/jupiter/$'
@@ -905,6 +945,8 @@ const rootRouteChildren: RootRouteChildren = {
   SeasonsSeasonRoute: SeasonsSeasonRoute,
   ApiAlertsRunRoute: ApiAlertsRunRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCiIdRoute: ApiCiIdRoute,
+  ApiCmIdRoute: ApiCmIdRoute,
   ApiJupiterSplatRoute: ApiJupiterSplatRoute,
   ApiShareImageIdRoute: ApiShareImageIdRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,

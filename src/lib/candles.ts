@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 import { upstreamFetch } from "@/lib/upstream";
 import { CHAINS, DESK_CHAINS } from "@/lib/chains";
+import { isPaperAddress } from "@/lib/coin-maker-core";
 
 import {
   CHART_FRAMES,
@@ -94,7 +95,7 @@ export const loadCandles = createServerFn({ method: "POST" })
     const address = String(input?.address ?? "").trim().slice(0, 80);
     const frame = String(input?.frame ?? "5m");
     const before = Math.floor(Number(input?.before ?? 0));
-    if (!NET[chain]) throw new Error("Unsupported chain");
+    if (!NET[chain] && !(chain === "paper" && isPaperAddress(address))) throw new Error("Unsupported chain");
     if (!isFrameId(frame)) throw new Error("Bad frame");
     if (!pair && !address) throw new Error("Missing pool");
     if ((pair && !SAFE_ID.test(pair)) || (address && !SAFE_ID.test(address))) throw new Error("Bad pool");
@@ -102,6 +103,12 @@ export const loadCandles = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     const spec = frameSpec(data.frame);
+    // Coins made on MemeTrack: candles come from their own trades, all in one read.
+    if (data.chain === "paper") {
+      const [{ coinCandles }, { getSql }] = await Promise.all([import("@/lib/paper-coins.server"), import("@/lib/db")]);
+      const candles = data.before > 0 ? [] : await coinCandles(await getSql(), data.address, spec);
+      return { ok: true as const, candles, live: candles.length > 0 };
+    }
     // Seconds frames are built from the latest swaps; there's no older page to read.
     if (spec.source === "trades" && data.before > 0) return { ok: true as const, candles: [] as Candle[], live: false };
     const key = `${data.chain}:${data.pair || data.address}:${spec.id}:${data.before}`;

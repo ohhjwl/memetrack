@@ -211,11 +211,12 @@ export function chainByEvmId(id: number): EvmChainId | null {
 export function chainLabel(chain: string): string {
   const meta = chainMeta(chain);
   if (meta) return meta.label;
+  if (chain === "paper") return "Paper coin made on MemeTrack";
   return chain ? chain.charAt(0).toUpperCase() + chain.slice(1) : "Unknown";
 }
 
 export function chainShort(chain: string): string {
-  return chainMeta(chain)?.short ?? chain.slice(0, 4).toUpperCase();
+  return chainMeta(chain)?.short ?? (chain === "paper" ? "PAPER" : chain.slice(0, 4).toUpperCase());
 }
 
 /** Explorer page for a coin, on its own chain. */

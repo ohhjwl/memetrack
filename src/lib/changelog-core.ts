@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-create-coin",
+    date: "2026-12-23",
+    title: "Create your own coin",
+    points: [
+      "The new Create page makes a paper coin in seconds: name, ticker, picture and supply. Everyone on MemeTrack can find it, chart it and trade it with paper dollars.",
+      "Created in the coin list shows every coin made here. They don't count on the leaderboard or in contests.",
+      "The live rug watch and the wallet tracker now read newer pump.fun coins (Token-2022) correctly.",
+    ],
+    path: "/app?tab=create",
+  },
+  {
     id: "2026-12-20-digest-track-record",
     date: "2026-12-20",
     title: "Daily digest, rug-watch track record and season cards",

@@ -11,10 +11,15 @@ export type SiteControls = {
   notice: { id: string; text: string; tone: NoticeTone; link: string } | null;
   walletPaused: boolean;
   pauseReason: string;
+  /** Who can launch real coins from Create coin. Starts at admin so the owner can test it first. */
+  realLaunch: LaunchAccess;
   updatedAt: string;
 };
 
-export const NO_CONTROLS: SiteControls = { notice: null, walletPaused: false, pauseReason: "", updatedAt: "" };
+export type LaunchAccess = "off" | "admin" | "all";
+const cleanAccess = (value: unknown): LaunchAccess => (value === "all" || value === "off" ? value : "admin");
+
+export const NO_CONTROLS: SiteControls = { notice: null, walletPaused: false, pauseReason: "", realLaunch: "admin", updatedAt: "" };
 export const CONTROLS_KEY = "site_controls";
 export const NOTICE_MAX = 200;
 export const REASON_MAX = 140;
@@ -68,16 +73,18 @@ export function parseControls(raw: unknown): SiteControls {
     notice: text ? { id: noticeId(text, tone), text, tone, link: cleanLink(n?.link) } : null,
     walletPaused: data.walletPaused === true,
     pauseReason: cleanLine(data.pauseReason, REASON_MAX),
+    realLaunch: cleanAccess(data.realLaunch),
     updatedAt: typeof data.updatedAt === "string" ? data.updatedAt.slice(0, 40) : "",
   };
 }
 
 /** Admin input -> the stored JSON (cleaned the same way it will be read). */
-export function buildControls(input: { text?: unknown; tone?: unknown; link?: unknown; walletPaused?: unknown; pauseReason?: unknown }, now = new Date()): string {
+export function buildControls(input: { text?: unknown; tone?: unknown; link?: unknown; walletPaused?: unknown; pauseReason?: unknown; realLaunch?: unknown }, now = new Date()): string {
   return JSON.stringify({
     notice: { text: cleanLine(input.text, NOTICE_MAX), tone: TONES.has(input.tone as NoticeTone) ? input.tone : "info", link: cleanLink(input.link) },
     walletPaused: input.walletPaused === true,
     pauseReason: cleanLine(input.pauseReason, REASON_MAX),
+    realLaunch: cleanAccess(input.realLaunch),
     updatedAt: now.toISOString(),
   });
 }

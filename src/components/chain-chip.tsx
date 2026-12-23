@@ -9,7 +9,7 @@ export function ChainChip({ chain, className }: { chain: string; className?: str
       title={chainLabel(chain)}
       className={cn(
         "inline-flex h-4 shrink-0 items-center rounded px-1 text-[0.5625rem] font-bold uppercase leading-none tracking-wide ring-1 ring-inset",
-        meta?.tone ?? "bg-chip/60 text-faint ring-line",
+        meta?.tone ?? (chain === "paper" ? "bg-hot/15 text-hot ring-hot/30" : "bg-chip/60 text-faint ring-line"),
         className,
       )}
     >
