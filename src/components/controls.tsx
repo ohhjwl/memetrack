@@ -159,12 +159,29 @@ export function Segmented<T extends string | number>({
  * sit inside buttons, so this one is stretched over the row instead: put it first inside a
  * `relative` row, and give the row's other controls `relative z-10` so they stay on top.
  */
-export function RowButton({ label, onClick, className }: { label: string; onClick: () => void; className?: string }) {
+export function RowButton({
+  label,
+  onClick,
+  onIntent,
+  className,
+}: {
+  label: string;
+  onClick: () => void;
+  /** Called once the pointer rests on the button, or a finger lands on it: a good time to preload. */
+  onIntent?: () => void;
+  className?: string;
+}) {
+  const timer = useRef(0);
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
+      onPointerEnter={(event) => {
+        if (onIntent && event.pointerType === "mouse") timer.current = window.setTimeout(onIntent, 150);
+      }}
+      onPointerLeave={() => window.clearTimeout(timer.current)}
+      onPointerDown={onIntent}
       className={cn("absolute inset-0 z-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hot", className)}
     />
   );

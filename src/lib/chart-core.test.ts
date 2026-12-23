@@ -7,6 +7,7 @@ import {
   candleIndexAt,
   computeIndicators,
   ema,
+  estimatePath,
   filterFills,
   frameSpec,
   groupFills,
@@ -16,8 +17,10 @@ import {
   mergeOlder,
   mergeRefresh,
   needsRollup,
+  onlyTailChanged,
   parseTicks,
   readIndicators,
+  retryDelay,
   rollup,
   rsi,
   sma,
@@ -238,4 +241,35 @@ test("candleIndexAt, filterFills and summarizeFills", () => {
   close(sum.avgBuy, 200 / 150);
   close(sum.avgSell, 4);
   assert.equal(sum.first, 10_000);
+});
+
+test("a live price only touches the tail; a refresh or older history doesn't count as that", () => {
+  const spec = frameSpec("1m");
+  const row = (time: number) => ({ time, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+  const rows = [row(0), row(60), row(120)];
+  assert.equal(onlyTailChanged(rows, mergeLive(rows, 2, spec, 130)), true);
+  assert.equal(onlyTailChanged(rows, mergeLive(rows, 2, spec, 185)), true);
+  assert.equal(onlyTailChanged(rows, rows.map((item) => ({ ...item }))), false);
+  assert.equal(onlyTailChanged(rows, [row(-60), ...rows]), false);
+  assert.equal(onlyTailChanged(rows, [rows[0], rows[1], row(120), row(180)]), false);
+  assert.equal(onlyTailChanged([], rows), false);
+});
+
+test("retries back off to 30 seconds", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(retryDelay), [2000, 4000, 8000, 16000, 30000, 30000]);
+});
+
+test("the rough path runs through the reported changes and invents nothing", () => {
+  const now = 1_800_000_000;
+  const rows = estimatePath(2, { m5: 0, h1: 100, h6: 100, h24: 300 }, undefined, now);
+  assert.equal(rows[0].open, 0.5);
+  assert.equal(rows.at(-1)?.close, 2);
+  assert.ok(rows.every((row, i) => i === 0 || row.time > rows[i - 1].time));
+  assert.ok(rows.every((row) => row.volume === 0 && row.high <= 2 && row.low >= 0.5));
+  // Steadily up between the points: no wiggle.
+  assert.ok(rows.every((row) => row.close >= row.open));
+  const young = estimatePath(2, { m5: 0, h1: 100, h6: 100, h24: 100 }, (now - 1200) * 1000, now);
+  assert.ok(young[0].time >= now - 1260);
+  assert.deepEqual(estimatePath(2, { m5: 5, h1: 5, h6: 5, h24: 5 }, (now - 20) * 1000, now), []);
+  assert.deepEqual(estimatePath(0, { m5: 5, h1: 5, h6: 5, h24: 5 }, undefined, now), []);
 });

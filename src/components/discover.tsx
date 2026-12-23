@@ -39,6 +39,8 @@ import { PulseBoard } from "@/components/pulse-board";
 import { LaunchFeed } from "@/components/launch-feed";
 import { TradeTape } from "@/components/trade-tape";
 import { CalloutsFeed } from "@/components/callouts-feed";
+import { useCalloutsEngine } from "@/lib/callouts-store";
+import { prefetchCandles } from "@/lib/candle-client";
 import { NarrativesPanel } from "@/components/narratives-panel";
 import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
@@ -2373,6 +2375,13 @@ export function Discover() {
     });
   }
 
+  useCalloutsEngine(tokens);
+  // Start on the candles while the chart itself is still being put together.
+  useEffect(() => {
+    if (selected) prefetchCandles(selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
   const selId = selected?.id ?? null;
   const chartTrades = useMemo<ChartTrade[]>(() => {
     if (!selId) return [];
@@ -2934,7 +2943,7 @@ export function Discover() {
                       key={token.id}
                       className="group relative grid w-full grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]"
                     >
-                      <RowButton label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`} onClick={() => setSelected(token)} />
+                      <RowButton label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`} onClick={() => setSelected(token)} onIntent={() => prefetchCandles(token)} />
                       <span className="flex min-w-0 items-center gap-2">
                         <button
                           type="button"
@@ -3027,7 +3036,6 @@ export function Discover() {
       case "callouts":
         return (
           <CalloutsFeed
-            tokens={tokens}
             onPick={(token) => {
               setSelected(token);
               setPane("tokens");
