@@ -16,6 +16,18 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-market-callouts",
+    date: "2026-12-23",
+    title: "Market and Callouts pages, your own layouts, deeper settings",
+    points: [
+      "A tab bar under the header reaches every section, and keys 1 to 9 switch between them. New: Market (heatmap, gainers and losers, chains) and Callouts (a scoreboard of every call and what happened after).",
+      "Five new desk layouts, two new panels, and you can save your own. The coin list has a cards view, sortable columns and compact rows.",
+      "Settings has a Desk tab for your start page, tabs and columns. Trading adds automatic exits on paper buys and a second check before big wallet buys. Display adds blue and orange colours, bigger buttons, roomier text and a largest text size.",
+      "MemeTrack profiles have Insights and Compare tabs. Paper positions keep a live price, and their stops keep working, after a coin leaves the trending list.",
+    ],
+    path: "/app?tab=market",
+  },
+  {
     id: "2026-12-22-more-detail",
     date: "2026-12-22",
     title: "More detail on every page",

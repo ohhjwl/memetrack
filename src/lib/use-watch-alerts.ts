@@ -31,6 +31,15 @@ function writeJson(key: string, value: unknown) {
  * so the Watchlist never shows a starred coin as missing.
  */
 export function useWatchedTokens(watch: string[], tokens: Token[]): { list: Token[]; loading: boolean } {
+  return useTokensById(watch, tokens, TOKENS_KEY);
+}
+
+/**
+ * `ids` as Tokens: from `tokens` where the desk has them, else looked up every 30 s. With no
+ * `cacheKey` nothing old is ever returned: a coin counts only once this visit has read its price,
+ * which is what stop losses and price alerts need.
+ */
+export function useTokensById(watch: string[], tokens: Token[], cacheKey: string | null): { list: Token[]; loading: boolean } {
   const [extra, setExtra] = useState<Record<string, Token>>({});
   const [loading, setLoading] = useState(false);
   const known = useMemo(() => new Map(tokens.map((token) => [token.id, token])), [tokens]);
@@ -38,8 +47,15 @@ export function useWatchedTokens(watch: string[], tokens: Token[]): { list: Toke
   const missingKey = missing.join(",");
 
   useEffect(() => {
-    setExtra(readJson<Record<string, Token>>(TOKENS_KEY, {}));
-  }, []);
+    if (cacheKey) setExtra(readJson<Record<string, Token>>(cacheKey, {}));
+  }, [cacheKey]);
+
+  // Uncached: forget a coin the moment the desk list has it, so its old price can't come back later.
+  useEffect(() => {
+    if (cacheKey) return;
+    const want = new Set(missingKey.split(","));
+    setExtra((current) => (Object.keys(current).every((id) => want.has(id)) ? current : Object.fromEntries(Object.entries(current).filter(([id]) => want.has(id)))));
+  }, [cacheKey, missingKey]);
 
   useEffect(() => {
     if (!missingKey) return;
@@ -57,7 +73,8 @@ export function useWatchedTokens(watch: string[], tokens: Token[]): { list: Toke
             // Keep the cache to starred coins only.
             const keep: Record<string, Token> = {};
             for (const id of ids) if (next[id]) keep[id] = next[id];
-            writeJson(TOKENS_KEY, keep);
+            if (!cacheKey) return keep;
+            writeJson(cacheKey, keep);
             return next;
           });
         })
@@ -69,7 +86,7 @@ export function useWatchedTokens(watch: string[], tokens: Token[]): { list: Toke
       stop = true;
       window.clearInterval(timer);
     };
-  }, [missingKey]);
+  }, [missingKey, cacheKey]);
 
   const list = useMemo(
     () => watch.map((id) => known.get(id) ?? extra[id]).filter((token): token is Token => Boolean(token)),

@@ -13,6 +13,7 @@ import { cn, money, pnl, price as priceText } from "@/lib/utils";
 import { ShareResultsButton } from "@/components/share-card";
 import { PlatformProfileView } from "@/components/platform-profile";
 import { DayGrid } from "@/components/pnl-curve";
+import { TraderCompare, TraderInsights } from "@/components/trader-compare";
 import {
   ago,
   signedMoney as compactPnl,
@@ -34,7 +35,8 @@ import { dayKey, hitFromAddress, parseRef, refKey, type DayPnl, type ProfileTopT
 
 export type { ProfileCoin } from "@/components/profile-parts";
 
-type Tab = "overview" | "positions" | "trades" | "coins";
+type Tab = "overview" | "insights" | "positions" | "trades" | "coins" | "compare";
+const TABS: Tab[] = ["overview", "insights", "positions", "trades", "coins", "compare"];
 
 const TAB_KEY = "mt-profile-tab";
 const SOURCE_LABEL: Record<string, string> = { tp: "Take profit", sl: "Stop loss", limit: "Limit", copy: "Copy", wallet: "Wallet", snipe: "Sniper" };
@@ -58,14 +60,14 @@ function dayLabel(day: number) {
 function readTab(): Tab {
   try {
     const saved = window.localStorage.getItem(TAB_KEY);
-    if (saved === "positions" || saved === "trades" || saved === "coins") return saved;
+    if (TABS.includes(saved as Tab)) return saved as Tab;
   } catch {
     // Storage blocked: start on Overview.
   }
   return "overview";
 }
 
-type StripRow = { id: string; name: string; pnl: number };
+type StripRow = { id: string; name: string; pnl: number; me?: boolean };
 
 /** Every place a profile can come from, in the order of the pills on top. */
 const PLACES: ProfilePlatform[] = ["memetrack", ...PLATFORMS];
@@ -139,7 +141,7 @@ export function TraderPanel({
 
   return (
     <div ref={screenRef} role="dialog" aria-modal="true" aria-label="Trader profile" tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
         <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1 rounded-full border border-line pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           <ChevronLeft aria-hidden className="size-4" />
           Back
@@ -170,7 +172,7 @@ export function TraderPanel({
             <ChevronRight aria-hidden className="size-4" />
           </StepButton>
         </div>
-      </header>
+      </div>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[90rem] p-3 sm:p-6">
@@ -188,7 +190,7 @@ export function TraderPanel({
           ) : platform ? (
             <section className="rounded-2xl border border-line bg-panel p-6 text-sm text-muted">That isn&apos;t a {placeLabel(place)} trader we can open.</section>
           ) : (
-            <MemeTrackProfile id={wanted} followed={followed} onLocal={onLocal} onOpenCoin={onOpenCoin} copy={copy} />
+            <MemeTrackProfile id={wanted} followed={followed} onLocal={onLocal} onOpenCoin={onOpenCoin} copy={copy} board={board ?? []} />
           )}
         </div>
       </div>
@@ -340,12 +342,15 @@ function MemeTrackProfile({
   onLocal,
   onOpenCoin,
   copy,
+  board,
 }: {
   id: string;
   followed: boolean;
   onLocal: (on: boolean) => void;
   onOpenCoin?: (coin: ProfileCoin) => void;
   copy: CopyAccess;
+  /** Traders the Compare tab can put next to this one. */
+  board: StripRow[];
 }) {
   const load = useServerFn(getTraderCard);
   const loadTrades = useServerFn(getTraderTrades);
@@ -442,9 +447,11 @@ function MemeTrackProfile({
   const tabs: { id: Tab; label: string; count?: number }[] = card?.found
     ? [
         { id: "overview", label: "Overview" },
+        { id: "insights", label: "Insights" },
         { id: "positions", label: "Positions", count: card.open.length },
         { id: "trades", label: "Trades", count: card.trades },
         { id: "coins", label: "Coins", count: card.coins?.length ?? 0 },
+        { id: "compare", label: "Compare" },
       ]
     : [];
 
@@ -459,6 +466,13 @@ function MemeTrackProfile({
     pick(tabs[next].id);
     tabRefs.current[next]?.focus();
   }
+
+  // The tabs scroll sideways on phones: keep the open one in view.
+  useEffect(() => {
+    const strip = document.querySelector<HTMLElement>('[aria-label="Profile sections"]');
+    const node = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (strip && node) strip.scrollLeft = node.offsetLeft - (strip.clientWidth - node.offsetWidth) / 2;
+  }, [tab, card]);
 
   const openCoin = onOpenCoin ? (coin: ProfileCoin) => onOpenCoin(coin) : undefined;
 
@@ -562,7 +576,7 @@ function MemeTrackProfile({
           ]}
         />
         <TopTrades rows={top} onOpenCoin={openCoin} />
-                <div role="tablist" aria-label="Profile sections" className="no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+                <div role="tablist" aria-label="Profile sections" className="no-scrollbar relative -mx-3 flex gap-1 overflow-x-auto px-3 sm:mx-0 sm:px-0">
                   {tabs.map((item, index) => {
                     const selected = item.id === tab;
                     return (
@@ -580,14 +594,13 @@ function MemeTrackProfile({
                         onClick={() => pick(item.id)}
                         onKeyDown={(event) => onTabKey(event, index)}
                         className={cn(
-                          // Phones: four equal tabs that always fit, so none hides off the edge.
-                          "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium sm:flex-none sm:shrink-0 sm:px-4",
+                          "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium sm:px-4",
                           selected ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
                         )}
                       >
                         {item.label}
                         {item.count ? (
-                          <span className={cn("hidden rounded-full px-1.5 text-xs tabular-nums min-[420px]:inline", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
+                          <span className={cn("rounded-full px-1.5 text-xs tabular-nums", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
                         ) : null}
                       </button>
                     );
@@ -597,6 +610,10 @@ function MemeTrackProfile({
                 <div role="tabpanel" id="profile-panel" aria-labelledby={`profile-tab-${tab}`} className="flex min-w-0 flex-col gap-4">
                   {tab === "overview" ? (
                     <Overview card={card} trades={trades} onTab={pick} onOpenCoin={openCoin} />
+                  ) : tab === "insights" ? (
+                    <TraderInsights card={card} trades={trades} days={allDays} sources={SOURCE_LABEL} />
+                  ) : tab === "compare" ? (
+                    <TraderCompare card={card} board={board} onOpenCoin={openCoin} />
                   ) : tab === "positions" ? (
                     <Positions card={card} onOpenCoin={openCoin} />
                   ) : tab === "trades" ? (

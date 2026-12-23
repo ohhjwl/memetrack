@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, CircleHelp, Command, Copy, GraduationCap, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, CircleHelp, Command, Copy, LayoutGrid, List, Search, Settings, Star, X } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -29,7 +29,7 @@ import { requestRug, safetyKey } from "@/lib/safety";
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CoinChart, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -45,7 +45,12 @@ import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
 import type { WalletCoin } from "@/components/wallet-desk";
 import { WalletBar, type WalletActions } from "@/components/wallet-bar";
-import { useModal } from "@/lib/a11y";
+import { readA11y, useModal } from "@/lib/a11y";
+import { ViewTabs, type ViewTab } from "@/components/view-tabs";
+import { CoinCards, HeatmapPanel, MarketView, MoversPanel } from "@/components/market-view";
+import { DESK_TABS, shownTabs, type CoinColumn } from "@/lib/desk-prefs-core";
+import { readDeskPrefs, useDeskPrefs } from "@/lib/use-desk-prefs";
+import { sortCoins, type CoinSort } from "@/lib/market-core";
 import { CommandPalette } from "@/components/command-palette";
 import { LiveNumber } from "@/components/live-number";
 import { parseRecent, pushRecent } from "@/lib/command-palette-core";
@@ -96,7 +101,7 @@ import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, m
 import type { GuideAction } from "@/lib/guides";
 import { useBackClose } from "@/lib/back-close";
 import { WatchAlertSheet, WatchlistPanel } from "@/components/watchlist-panel";
-import { useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
+import { useTokensById, useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
 import { ruleActive } from "@/lib/watch-alerts-core";
 import { SIGN_IN_PATH } from "@/lib/auth/gates";
 import { RowButton } from "@/components/controls";
@@ -104,10 +109,9 @@ import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
-type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn";
-type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts";
+type SavedView = { name: string; filter: FilterId; chain: string; sort: CoinSort; windowKey: WindowKey; up?: boolean; mcMin?: string; mcMax?: string };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
   { id: "m5", label: "5m" },
@@ -116,11 +120,21 @@ const WINDOWS: { id: WindowKey; label: string }[] = [
   { id: "h24", label: "24h" },
 ];
 
+const SORTS: { id: CoinSort; label: string }[] = [
+  { id: "default", label: "Default" },
+  { id: "mcap", label: "Market cap" },
+  { id: "volume", label: "Volume" },
+  { id: "move", label: "Change" },
+  { id: "liq", label: "Liquidity" },
+  { id: "buys", label: "Buy share" },
+  { id: "age", label: "Newest" },
+];
+
 const FILTERS: { id: FilterId; label: string }[] = [
   { id: "trending", label: "Trending" },
   { id: "new", label: "New" },
   { id: "launches", label: "Launches" },
-  { id: "held", label: "Most held" },
+  { id: "held", label: "Deepest pools" },
   { id: "graduated", label: "Graduated" },
   { id: "bonding", label: "Bonding" },
   { id: "pulse", label: "Pulse" },
@@ -291,7 +305,9 @@ export function Discover() {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [majors, setMajors] = useState<Major[]>([]);
   const [perps, setPerps] = useState<Perp[]>([]);
+  const [perpsFailed, setPerpsFailed] = useState(false);
   const [view, setView] = useState<View>("discover");
+  const [prefs, savePrefs] = useDeskPrefs();
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [paperOn, setPaperOn] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -309,7 +325,8 @@ export function Discover() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [windowKey, setWindowKey] = useState<WindowKey>("h24");
   const [filter, setFilter] = useState<FilterId>("trending");
-  const [sort, setSort] = useState<SortId>("mcap");
+  const [sort, setSort] = useState<CoinSort>("default");
+  const [sortUp, setSortUp] = useState(false);
   const [chain, setChain] = useState("all");
   // Coin chart and trader card load on demand; fetch them once the desk is idle.
   useEffect(() => preloadViews(), []);
@@ -433,6 +450,9 @@ export function Discover() {
   const signedInRef = useRef(false);
   signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
+  const phoneSearchRef = useRef<HTMLInputElement>(null);
+  // Both search boxes are in the page (header, and the phone row); focus whichever one shows.
+  const focusSearch = () => (searchRef.current?.offsetParent ? searchRef : phoneSearchRef).current?.focus();
   const booted = useRef(false);
   const tokensLoaded = useRef(false);
   const hotSeen = useRef<Set<string>>(new Set());
@@ -475,7 +495,8 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyReady, me?.userId, stored]);
 
-  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain.
+  const startRead = useRef(false);
+  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain|market|callouts.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -486,6 +507,16 @@ export function Discover() {
       if (!tab) setPane("hot");
     }
     params.delete("narrative");
+    // A plain visit opens on the page, filter and window picked in Settings > Desk. A link to something keeps its own.
+    // Once: this effect strips the link's parameters, so a second run (React dev mode) would look like a plain visit.
+    const first = !startRead.current;
+    startRead.current = true;
+    if (first && ![...params.keys()].some((key) => key !== "source")) {
+      const chosen = readDeskPrefs();
+      setView(chosen.start);
+      setFilter(chosen.startFilter);
+      setWindowKey(chosen.startWindow);
+    }
     if (!tab && !params.has("source") && !narrative) return;
     if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
@@ -494,6 +525,8 @@ export function Discover() {
     else if (tab === "wallets") setView("wallets");
     else if (tab === "contest") setView("contest");
     else if (tab === "chain") setView("chain");
+    else if (tab === "market") setView("market");
+    else if (tab === "callouts") setView("callouts");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");
@@ -533,6 +566,28 @@ export function Discover() {
     }
   }, [guideStep, guideFolded, welcomeOpen, guidesOpen, selected, view]);
   useEffect(() => () => void delete document.documentElement.dataset.tour, []);
+
+  // Row density and page width (Settings > Desk) are CSS switches on <html>.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.density = prefs.density;
+    root.dataset.width = prefs.pageWidth;
+    return () => {
+      delete root.dataset.density;
+      delete root.dataset.width;
+    };
+  }, [prefs.density, prefs.pageWidth]);
+
+  // Each section names itself in the browser tab, and a control that disappeared with the old
+  // section doesn't strand the keyboard at the top of the page.
+  const viewLabel = DESK_TABS.find((tab) => tab.id === view)?.label ?? (view === "admin" ? "Admin" : "Settings");
+  const baseTitle = useRef("");
+  useEffect(() => {
+    if (!baseTitle.current) baseTitle.current = document.title;
+    document.title = view === "discover" ? baseTitle.current : `${viewLabel} · MemeTrack`;
+    if (view !== "discover" && document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+  }, [view, viewLabel]);
+  useEffect(() => () => void (baseTitle.current && (document.title = baseTitle.current)), []);
 
   // Phone Back closes the coin, the trader card, or the open view before it leaves the app.
   useBackClose(view !== "discover", () => setView("discover"));
@@ -1100,11 +1155,21 @@ export function Discover() {
         if (!stop) setMajors(rows);
       })
       .catch(() => undefined);
-    loadPerps()
-      .then((rows) => {
-        if (!stop) setPerps(rows);
-      })
-      .catch(() => undefined);
+    const pullPerps = () =>
+      loadPerps()
+        .then((rows) => {
+          if (stop) return;
+          if (rows.length) setPerps(rows);
+          setPerpsFailed(!rows.length);
+        })
+        .catch(() => {
+          if (!stop) setPerpsFailed(true);
+        });
+    void pullPerps();
+    // Perps used to load once and then stand still; a failed first read left "Loading" up for good.
+    const perpsTimer = window.setInterval(() => {
+      if (!document.hidden) void pullPerps();
+    }, 60_000);
     const id = window.setInterval(pull, 45000);
     const onVisible = () => {
       if (!document.hidden) pull();
@@ -1113,6 +1178,7 @@ export function Discover() {
     return () => {
       stop = true;
       window.clearInterval(id);
+      window.clearInterval(perpsTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
@@ -1139,6 +1205,13 @@ export function Discover() {
     });
   }, [selectedId]);
 
+  const tabs = useMemo<ViewTab[]>(
+    () => [...shownTabs(prefs, me != null, view), ...(me?.role === "admin" ? [{ id: "admin" as const, label: "Admin", blurb: "Admin desk" }] : [])],
+    [prefs, me, view],
+  );
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Ctrl/Cmd + K opens the command palette from anywhere, even while typing.
@@ -1152,9 +1225,22 @@ export function Discover() {
       const typing = !!target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
       const inDialog = !!target?.closest('[role="dialog"]');
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        setSelected(null);
+        setTrader(null);
+        setInboxOpen(false);
+        return;
+      }
+      // Settings > Display can turn the single-key shortcuts off (speech input, bumped keys).
+      if (!readA11y().shortcuts) return;
+      if (/^[1-9]$/.test(event.key) && !typing && !inDialog && plain) {
+        const tab = tabsRef.current[Number(event.key) - 1];
+        if (tab) setView(tab.id);
+      }
       if (event.key === "/" && !typing && !inDialog && plain) {
         event.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
       }
       if (event.key === "?" && !typing && !inDialog && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
@@ -1167,12 +1253,6 @@ export function Discover() {
         setView("discover");
         setLayoutOpen((open) => !open);
       }
-      if (event.key === "Escape") {
-        setSearchOpen(false);
-        setSelected(null);
-        setTrader(null);
-        setInboxOpen(false);
-      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1182,24 +1262,30 @@ export function Discover() {
     const q = query.trim();
     if (q.length < 2) {
       setHits([]);
+      setSearching(false);
       return;
     }
+    // A slow answer to an earlier query must never replace the results of the current one.
+    let stop = false;
     setSearching(true);
     const id = window.setTimeout(() => {
       searchTokens(q)
-        .then(setHits)
-        .catch(() => setHits([]))
-        .finally(() => setSearching(false));
+        .then((rows) => !stop && setHits(rows))
+        .catch(() => !stop && setHits([]))
+        .finally(() => !stop && setSearching(false));
     }, 280);
-    return () => window.clearTimeout(id);
+    return () => {
+      stop = true;
+      window.clearTimeout(id);
+    };
   }, [query]);
 
   useEffect(() => {
     const key = selected ? safetyKey(selected) : null;
-    if (!key) {
-      setRug(null);
-      return;
-    }
+    // Never show the last coin's safety report on this one while its own loads.
+    setRug(null);
+    setRugLoading(false);
+    if (!key) return;
     let stop = false;
     setRugLoading(true);
     requestRug(key)
@@ -1232,6 +1318,19 @@ export function Discover() {
   }, [tokens, chainExtra]);
   // Every starred coin, trending or not (looked up by id when it isn't in the list).
   const watchedTokens = useWatchedTokens(watch, deskTokens);
+  // Coins you hold on paper or set an alert on keep a live price after they leave the trending list,
+  // so stops, alerts and the book's value keep working.
+  const needed = useMemo(() => {
+    const ids = new Set<string>();
+    for (const lot of book.lots) if (lot.qty > 0) ids.add(lot.tokenId);
+    for (const alert of [...book.alerts, ...book.liqAlerts]) if (!alert.fired) ids.add(alert.tokenId);
+    return [...ids];
+  }, [book.lots, book.alerts, book.liqAlerts]);
+  const neededTokens = useTokensById(needed, deskTokens, null);
+  const priced = useMemo(() => {
+    const have = new Set(deskTokens.map((token) => token.id));
+    return [...deskTokens, ...neededTokens.list.filter((token) => !have.has(token.id))];
+  }, [deskTokens, neededTokens.list]);
   // Coins the command palette can find: the desk list plus starred coins that are not trending.
   const paletteCoins = useMemo(() => {
     const have = new Set(deskTokens.map((token) => token.id));
@@ -1249,15 +1348,14 @@ export function Discover() {
       rows = [...(young.length >= 4 ? young : rows)].sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
     } else if (filter === "held") rows = [...rows].sort((a, b) => b.liquidity - a.liquidity);
     else if (filter === "trending") rows = [...rows].sort((a, b) => b.volume - a.volume);
-    else if (sort === "liq") rows = [...rows].sort((a, b) => b.liquidity - a.liquidity);
-    else if (sort === "age") rows = [...rows].sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
-    else rows = [...rows].sort((a, b) => b.marketCap - a.marketCap);
+    else if (filter !== "watch") rows = [...rows].sort((a, b) => b.marketCap - a.marketCap);
+    rows = sortCoins(rows, sort, sortUp, windowKey);
     const lo = parseMc(mcMin);
     const hi = parseMc(mcMax);
     if (lo > 0) rows = rows.filter((token) => token.marketCap >= lo);
     if (hi > 0) rows = rows.filter((token) => token.marketCap <= hi);
     return rows;
-  }, [deskTokens, chain, filter, sort, mcMin, mcMax, watchedTokens.list]);
+  }, [deskTokens, chain, filter, sort, sortUp, windowKey, mcMin, mcMax, watchedTokens.list]);
 
   const movers = useMemo(
     () => [...tokens].sort((a, b) => Math.abs(b.change.h24) - Math.abs(a.change.h24)).slice(0, 6),
@@ -1269,11 +1367,11 @@ export function Discover() {
     // (same as the equity curve) instead of $0.
     () =>
       summarize(book, (tokenId) => {
-        const live = tokens.find((token) => token.id === tokenId)?.price ?? 0;
+        const live = priced.find((token) => token.id === tokenId)?.price ?? 0;
         if (live > 0) return live;
         return book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
       }),
-    [book, tokens],
+    [book, priced],
   );
 
   const traderHits = searchBoard(leaders.board?.rows ?? [], query);
@@ -1312,12 +1410,13 @@ export function Discover() {
   }, [tokens, stored, loading, alerts, watch, movers]);
 
   useEffect(() => {
-    if (!stored || !paperOn) return;
+    // Only a price read this visit can trigger a stop, never the cached list painted at start-up.
+    if (!stored || !paperOn || !tokensLoaded.current) return;
     let next = bookRef.current;
     const notes: string[] = [];
     for (const lot of [...next.lots]) {
       if (!lot.tpPct && !lot.slPct) continue;
-      const px = tokens.find((token) => token.id === lot.tokenId)?.price ?? 0;
+      const px = priced.find((token) => token.id === lot.tokenId)?.price ?? 0;
       if (!(px > 0) || !(lot.qty > 0) || !(lot.cost > 0)) continue;
       const change = ((px - lot.cost / lot.qty) / (lot.cost / lot.qty)) * 100;
       if (lot.tpPct && change >= lot.tpPct) {
@@ -1339,12 +1438,12 @@ export function Discover() {
       setBook(next);
       notes.forEach((note) => pushNote(note, "Paper order filled"));
     }
-  }, [tokens, paperOn, stored]);
+  }, [priced, paperOn, stored]);
 
   useEffect(() => {
-    if (!stored || tokens.length === 0) return;
+    if (!stored || !tokensLoaded.current || neededTokens.loading) return;
     const equity = summarize(bookRef.current, (tokenId) => {
-      const live = tokens.find((token) => token.id === tokenId)?.price ?? 0;
+      const live = priced.find((token) => token.id === tokenId)?.price ?? 0;
       if (live > 0) return live;
       return bookRef.current.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
     }).equity;
@@ -1355,15 +1454,15 @@ export function Discover() {
       if (point && Date.now() - point.t < 45_000) return current;
       return { ...current, equity: [...current.equity, { t: Date.now(), v: equity }].slice(-160) };
     });
-  }, [tokens, stored]);
+  }, [priced, stored, neededTokens.loading]);
 
   useEffect(() => {
-    if (!stored || !alerts) return;
+    if (!stored || !alerts || !tokensLoaded.current) return;
     const pending = bookRef.current.alerts.filter((alert) => !alert.fired);
     if (!pending.length) return;
     const hit: string[] = [];
     for (const alert of pending) {
-      const token = tokens.find((item) => item.id === alert.tokenId);
+      const token = priced.find((item) => item.id === alert.tokenId);
       if (!token) continue;
       const crossed = alert.above ? token.price >= alert.target : token.price <= alert.target;
       if (!crossed) continue;
@@ -1375,15 +1474,15 @@ export function Discover() {
       ...current,
       alerts: current.alerts.map((alert) => (hit.includes(alert.id) ? { ...alert, fired: true } : alert)),
     }));
-  }, [tokens, alerts, stored]);
+  }, [priced, alerts, stored]);
 
   useEffect(() => {
-    if (!stored) return;
+    if (!stored || !tokensLoaded.current) return;
     const pending = bookRef.current.liqAlerts.filter((alert) => !alert.fired);
     if (!pending.length) return;
     const hit: string[] = [];
     for (const alert of pending) {
-      const token = tokens.find((item) => item.id === alert.tokenId);
+      const token = priced.find((item) => item.id === alert.tokenId);
       if (!token || !(token.liquidity > 0) || token.liquidity >= alert.floor) continue;
       pushNote(`${token.symbol} liquidity under ${money(alert.floor)}`, `Pool is ${money(token.liquidity)}`, token.id);
       hit.push(alert.id);
@@ -1393,7 +1492,7 @@ export function Discover() {
       ...bookRef.current,
       liqAlerts: bookRef.current.liqAlerts.map((alert) => (hit.includes(alert.id) ? { ...alert, fired: true } : alert)),
     });
-  }, [tokens, stored]);
+  }, [priced, stored]);
 
   useEffect(() => {
     if (!walletAddr || !selected || selected.chain !== "solana") return;
@@ -1536,15 +1635,37 @@ export function Discover() {
 
   function saveView() {
     const name = viewName.trim() || `${filter} · ${chain}`;
-    setViews((current) => [{ name, filter, chain, sort, windowKey }, ...current.filter((item) => item.name !== name)].slice(0, 8));
+    setViews((current) => [{ name, filter, chain, sort, windowKey, up: sortUp, mcMin, mcMax }, ...current.filter((item) => item.name !== name)].slice(0, 8));
     setViewName("");
   }
 
   function applyView(item: SavedView) {
     setFilter(item.filter);
     pickChain(item.chain);
-    setSort(item.sort);
+    setSort(SORTS.some((row) => row.id === item.sort) ? item.sort : "default");
+    setSortUp(item.up === true);
     setWindowKey(item.windowKey);
+    // Views saved before the range was part of them leave the range alone.
+    if (item.mcMin !== undefined && item.mcMax !== undefined) setRange(item.mcMin, item.mcMax);
+  }
+
+  function setRange(min: string, max: string) {
+    setMcMin(min);
+    setMcMax(max);
+    localStorage.setItem("mt-mc-min", min);
+    localStorage.setItem("mt-mc-max", max);
+  }
+
+  /** Column headers: first press sorts high to low, the second flips it, the third goes back to the filter's own order. */
+  function sortBy(id: CoinSort) {
+    if (sort !== id) {
+      setSort(id);
+      setSortUp(false);
+    } else if (!sortUp) setSortUp(true);
+    else {
+      setSort("default");
+      setSortUp(false);
+    }
   }
 
   function openSettingsTab(tab: string) {
@@ -1572,7 +1693,9 @@ export function Discover() {
   }
 
   function markPrice(tokenId: string) {
-    return tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
+    // The open coin re-prices every few seconds, faster than the list.
+    if (selected?.id === tokenId && selected.price > 0) return selected.price;
+    return priced.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   }
 
   function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet"): boolean {
@@ -1585,17 +1708,21 @@ export function Discover() {
       toast(result.error);
       return false;
     }
-    persistBook(result.book);
-    pushNote(`Paper bought $${usd} of ${token.symbol}`, "Filled on the paper book. Tap to open the coin.", token.id);
+    const { autoStop, autoTake } = readDeskPrefs();
+    const isNew = !bookRef.current.lots.some((lot) => lot.tokenId === token.id && lot.qty > 0);
+    const exits = isNew && (autoStop || autoTake) ? [autoStop ? `stop loss -${autoStop}%` : "", autoTake ? `take profit +${autoTake}%` : ""].filter(Boolean).join(", ") : "";
+    persistBook(exits ? setStops(result.book, token.id, autoTake || null, autoStop || null) : result.book);
+    pushNote(`Paper bought $${usd} of ${token.symbol}`, exits ? `Filled with ${exits}, watched while MemeTrack is open.` : "Filled on the paper book. Tap to open the coin.", token.id);
     return true;
   }
 
   function tradeSell(tokenId: string, fraction: number) {
+    const symbol = bookRef.current.lots.find((lot) => lot.tokenId === tokenId)?.symbol ?? "the position";
     const result = paperSell(bookRef.current, tokenId, fraction, markPrice(tokenId));
     if (result.error) toast(result.error);
     else {
       persistBook(result.book);
-      pushNote(fraction >= 0.999 ? "Paper sold the rest" : "Paper sold part of the position", "Filled on the paper book.", tokenId);
+      pushNote(fraction >= 0.999 ? `Paper sold all of ${symbol}` : `Paper sold ${Math.round(fraction * 100)}% of ${symbol}`, "Filled on the paper book.", tokenId);
     }
   }
 
@@ -2412,6 +2539,22 @@ export function Discover() {
     };
   }
 
+  /** Settings > Trading "Ask before big buys": resolves true when the buy is under the limit or gets a second yes. */
+  function confirmBigBuy(symbol: string, amount: string, usd: number): Promise<boolean> {
+    const limit = readDeskPrefs().bigBuyUsd;
+    if (!limit || (usd > 0 && usd <= limit)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      toast(`Buy ${amount} of ${symbol}?`, {
+        description: usd > 0 ? `That's ${money(usd)}, over your ${money(limit)} limit.` : "The SOL price hasn't loaded, so this can't be checked against your limit.",
+        duration: 30_000,
+        action: { label: "Buy anyway", onClick: () => resolve(true) },
+        cancel: { label: "Cancel", onClick: () => resolve(false) },
+        onDismiss: () => resolve(false),
+        onAutoClose: () => resolve(false),
+      });
+    });
+  }
+
   /**
    * Runs one real swap with a status card on the ticket and one toast that follows it: best price,
    * approve in wallet, send, confirm. A failure says what went wrong in plain words and, when a
@@ -2423,7 +2566,7 @@ export function Discover() {
     amount: string;
     sizeUsd: number;
     send: (opts: SwapOptions) => Promise<SwapResult | null>;
-  }, override: SwapOptions = {}): Promise<{ signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null> {
+  }, override: SwapOptions = {}, agreed = false): Promise<{ signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null> {
     const paused = walletPauseMessage();
     if (paused) {
       toast(paused);
@@ -2434,6 +2577,7 @@ export function Discover() {
       toast("Connect a wallet first");
       return null;
     }
+    if (spec.side === "buy" && !agreed && !(await confirmBigBuy(spec.token.symbol, spec.amount, spec.sizeUsd))) return null;
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const verb = spec.side === "buy" ? "Buy" : "Sell";
     const base: SwapRun = { id, side: spec.side, symbol: spec.token.symbol, tokenId: spec.token.id, amount: spec.amount, stage: "quote", startedAt: Date.now() };
@@ -2444,7 +2588,7 @@ export function Discover() {
       onClick: () => window.open(`https://solscan.io/tx/${signature}`, "_blank", "noopener,noreferrer"),
     });
     setSwapRun(base);
-    swapRetry.current = (opts) => void runSwap(spec, opts);
+    swapRetry.current = (opts) => void runSwap(spec, opts, true);
     let last: SwapRun["stage"] = "quote";
     const stageText: Record<string, string> = {
       quote: `${verb} ${spec.token.symbol}: finding the best price…`,
@@ -2688,6 +2832,11 @@ export function Discover() {
     );
   }
 
+  const cards = prefs.coinView === "cards";
+  const hiddenColumns = new Set<CoinColumn>(prefs.hiddenColumns);
+  const columnVars = Object.fromEntries((Object.keys(COLUMN_WIDTHS) as CoinColumn[]).map((id) => [`--c-${id}`, hiddenColumns.has(id) ? "0px" : COLUMN_WIDTHS[id]])) as CSSProperties;
+  const headProps = { sort, up: sortUp, onSort: sortBy };
+
   function renderDeskPanel(id: string): ReactNode {
     switch (id) {
       case "hot":
@@ -2798,14 +2947,28 @@ export function Discover() {
               </div>
               <select
                 value={sort}
-                onChange={(event) => setSort(event.target.value as SortId)}
+                onChange={(event) => {
+                  setSort(event.target.value as CoinSort);
+                  setSortUp(false);
+                }}
                 aria-label="Sort by"
                 className="ml-auto h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
               >
-                <option value="mcap">Market cap</option>
-                <option value="liq">Liquidity</option>
-                <option value="age">Age</option>
+                {SORTS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.id === "default" ? "Sort" : item.label}
+                  </option>
+                ))}
               </select>
+              <button
+                type="button"
+                onClick={() => savePrefs({ coinView: cards ? "table" : "cards" })}
+                aria-label={cards ? "Show coins as a list" : "Show coins as cards"}
+                title={cards ? "Show as a list" : "Show as cards"}
+                className="tap grid size-7 shrink-0 place-items-center rounded-full border border-line bg-raise text-muted hover:border-faint hover:text-fg"
+              >
+                {cards ? <List aria-hidden className="size-3.5" /> : <LayoutGrid aria-hidden className="size-3.5" />}
+              </button>
               {/* Phones: chain, market cap range and saved views fold behind one button so the list gets the screen. */}
               <button
                 type="button"
@@ -2864,37 +3027,39 @@ export function Discover() {
                 Save
               </button>
               {views.map((item) => (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => applyView(item)}
-                  className="h-7 rounded-full border border-line px-2.5 text-xs text-muted hover:bg-raise hover:text-fg"
-                >
-                  {item.name}
-                </button>
+                <span key={item.name} className="flex h-7 items-center rounded-full border border-line text-xs text-muted">
+                  <button type="button" onClick={() => applyView(item)} className="h-full rounded-l-full pl-2.5 pr-1 hover:bg-raise hover:text-fg">
+                    {item.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViews((current) => current.filter((row) => row.name !== item.name))}
+                    aria-label={`Delete saved view ${item.name}`}
+                    className="grid h-full w-6 place-items-center rounded-r-full text-faint hover:bg-raise hover:text-fg"
+                  >
+                    <X aria-hidden className="size-3" />
+                  </button>
+                </span>
               ))}
             </div>
-            {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
-            <div className="@container">
-              <div className={cn("eyebrow grid items-center border-b border-line/60 px-3 py-2", COIN_COLUMNS)}>
-              <span>Token</span>
-              <span className="hidden text-right sm:@lg:block">Volume</span>
-              <span className="hidden text-right sm:@lg:block">Liq</span>
-              <span className="hidden text-right sm:@2xl:block">Buys</span>
-              <span className="hidden text-right sm:@2xl:block">Age</span>
-              <span className="hidden text-right sm:block">Copy</span>
-              <span className="text-right">
-                <span className="sm:hidden">MCap</span>
-                <span className="hidden sm:inline">Market cap</span>
-              </span>
-              <span className="text-right">{WINDOWS.find((item) => item.id === windowKey)?.label}</span>
+            {filter === "perps" || filter === "pulse" || filter === "launches" || cards ? null : (
+            <div className="@container" style={columnVars}>
+              <div role="group" aria-label="Sort coins by column" className={cn("grid items-center border-b border-line/60 px-3 py-1.5", COIN_COLUMNS)}>
+                <span className="eyebrow">Token</span>
+                <SortHead id="volume" label="Volume" className="hidden sm:@lg:flex" hidden={hiddenColumns.has("volume")} {...headProps} />
+                <SortHead id="liq" label="Liq" name="liquidity" className="hidden sm:@lg:flex" hidden={hiddenColumns.has("liquidity")} {...headProps} />
+                <SortHead id="buys" label="Buys" name="buy share" className="hidden sm:@2xl:flex" hidden={hiddenColumns.has("buys")} {...headProps} />
+                <SortHead id="age" label="Age" name="newest" className="hidden sm:@2xl:flex" hidden={hiddenColumns.has("age")} {...headProps} />
+                <span className="eyebrow hidden text-right sm:@md:block">{hiddenColumns.has("copy") ? null : "Copy"}</span>
+                <SortHead id="mcap" label="MCap" more="/Vol" name="market cap" {...headProps} />
+                <SortHead id="move" label={WINDOWS.find((item) => item.id === windowKey)?.label ?? ""} name={`change over ${windowKey}`} {...headProps} />
               </div>
             </div>
             )}
-            <div data-tour-target="coins" className="@container min-h-0 flex-1 overflow-y-auto">
+            <div data-tour-target="coins" style={columnVars} className="@container min-h-0 flex-1 overflow-y-auto">
               {filter === "perps" ? (
                 perps.length === 0 ? (
-                  <p className="px-4 py-10 text-center text-sm text-faint">Loading perps…</p>
+                  <p className="px-4 py-10 text-center text-sm text-muted">{perpsFailed ? "Perp prices aren't answering right now. Trying again every minute." : "Loading perps…"}</p>
                 ) : (
                   perps.map((row) => (
                     <div key={row.symbol} className="flex items-center gap-3 border-b border-line/50 px-3 py-3">
@@ -2929,7 +3094,16 @@ export function Discover() {
               ) : error && tokens.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-down">{error}</p>
               ) : visible.length === 0 ? (
-                <p className="px-4 py-10 text-center text-sm text-faint">Nothing in this filter.</p>
+                <EmptyCoins
+                  watch={filter === "watch" && watch.length === 0}
+                  narrowed={chain !== "all" || Boolean(mcMin) || Boolean(mcMax)}
+                  onClear={() => {
+                    pickChain("all");
+                    setRange("", "");
+                  }}
+                />
+              ) : cards ? (
+                <CoinCards tokens={visible} window={windowKey} starred={watch} onPick={setSelected} onStar={toggleWatch} badge={(token) => <SafetyBadge token={token} compact />} />
               ) : (
                 visible.map((token) => {
                   const change = changeOf(token, windowKey);
@@ -2938,7 +3112,7 @@ export function Discover() {
                   return (
                     <div
                       key={token.id}
-                      className={cn("group relative grid w-full items-center border-b border-line/50 px-3 py-2 text-left hover:bg-raise", COIN_COLUMNS)}
+                      className={cn("coin-row group relative grid w-full items-center border-b border-line/50 px-3 text-left hover:bg-raise", COIN_COLUMNS)}
                     >
                       <RowButton label={`${token.symbol}, ${token.name}. ${price(token.price)}, ${pct(change)}. Open chart`} onClick={() => setSelected(token)} />
                       <span className="flex min-w-0 items-center gap-2">
@@ -2959,9 +3133,9 @@ export function Discover() {
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="min-w-[2.25rem] truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
                             {hot ? (
-                              // A lime dot on phones so the ticker keeps its room; the full pill from sm up.
-                              <span className="size-1.5 shrink-0 rounded-full bg-hot sm:size-auto sm:bg-hot/15 sm:px-1.5 sm:py-px sm:text-[0.625rem] sm:font-semibold sm:uppercase sm:tracking-wide sm:text-hot">
-                                <span className="sr-only sm:not-sr-only">Hot</span>
+                              // A lime dot on phones and narrow panels so the ticker keeps its room; the full pill when there is space.
+                              <span className="size-1.5 shrink-0 rounded-full bg-hot sm:@lg:size-auto sm:@lg:bg-hot/15 sm:@lg:px-1.5 sm:@lg:py-px sm:@lg:text-[0.625rem] sm:@lg:font-semibold sm:@lg:uppercase sm:@lg:tracking-wide sm:@lg:text-hot">
+                                <span className="sr-only sm:@lg:not-sr-only">Hot</span>
                               </span>
                             ) : null}
                             <SafetyBadge token={token} compact="phone" className="relative z-10" />
@@ -2973,29 +3147,31 @@ export function Discover() {
                           </span>
                         </span>
                       </span>
-                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{money(token.volume)}</span>
-                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{token.liquidity > 0 ? money(token.liquidity) : "—"}</span>
+                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{hiddenColumns.has("volume") ? null : money(token.volume)}</span>
+                      <span className="hidden text-right text-xs tabular-nums text-muted sm:@lg:block">{hiddenColumns.has("liquidity") ? null : token.liquidity > 0 ? money(token.liquidity) : "—"}</span>
                       <span className="hidden justify-end sm:@2xl:flex">
-                        <BuyShare buys={token.buys24} sells={token.sells24} />
+                        {hiddenColumns.has("buys") ? null : <BuyShare buys={token.buys24} sells={token.sells24} />}
                       </span>
-                      <span className="hidden whitespace-nowrap text-right text-xs tabular-nums text-faint sm:@2xl:block">{token.created ? ago(token.created).replace(" ago", "") : "—"}</span>
-                      <span className="hidden text-right sm:block">
+                      <span className="hidden whitespace-nowrap text-right text-xs tabular-nums text-faint sm:@2xl:block">{hiddenColumns.has("age") ? null : token.created ? ago(token.created).replace(" ago", "") : "—"}</span>
+                      <span className="hidden text-right sm:@md:block">
+                        {hiddenColumns.has("copy") ? null : (
                         <button
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
                             copyCa(token.address);
                           }}
-                          aria-label={`Copy ${token.symbol} contract address`}
+                          aria-label={`Copy CA (contract address) of ${token.symbol}`}
                           className="relative z-10 inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
                         >
-                          <Copy className="size-3" />
+                          <Copy aria-hidden className="size-3" />
                           CA
                         </button>
+                        )}
                       </span>
                       <span className="text-right text-[0.8125rem] font-semibold tabular-nums">
                         <LiveNumber value={token.marketCap} text={money(token.marketCap)} />
-                        <span className="block text-xs font-normal text-faint sm:@lg:hidden">{money(token.volume)} vol</span>
+                        <span className="block text-xs font-normal text-faint sm:@lg:hidden">{money(token.volume)}<span className="sr-only"> volume</span></span>
                       </span>
                       <span className={cn("text-right text-[0.8125rem] font-medium tabular-nums", change >= 0 ? "text-up" : "text-down")}>
                         {pct(change)}
@@ -3078,6 +3254,10 @@ export function Discover() {
         );
       case "chain":
         return <ChainPanel actions={chainActions} onOpen={() => setView("chain")} />;
+      case "heatmap":
+        return <HeatmapPanel tokens={deskTokens} onPick={setSelected} />;
+      case "movers":
+        return <MoversPanel tokens={deskTokens} onPick={setSelected} />;
       case "calendar":
         return (
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -3110,15 +3290,12 @@ export function Discover() {
         <div className="flex shrink-0 items-center gap-2.5">
           <LogoMark size={32} className="shrink-0" />
           <h1 className="sr-only text-[0.9375rem] font-semibold tracking-tight sm:not-sr-only">MemeTrack</h1>
-          <span
-            className={cn(
-              "hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium lg:inline-flex",
-              swapBusy ? "bg-hot/15 text-hot" : "bg-raise text-faint",
-            )}
-          >
-            <span className={cn("size-1.5 rounded-full", swapBusy ? "animate-pulse bg-hot" : "bg-up")} />
-            {swapBusy ? "Sending…" : "Desk"}
-          </span>
+          {swapBusy ? (
+            <span className="hidden items-center gap-1.5 rounded-full bg-hot/15 px-2 py-0.5 text-[0.6875rem] font-medium text-hot lg:inline-flex">
+              <span className="size-1.5 animate-pulse rounded-full bg-hot" />
+              Sending…
+            </span>
+          ) : null}
         </div>
         <div className="relative mx-auto hidden w-full max-w-xl md:block">
           <SearchBox
@@ -3154,94 +3331,7 @@ export function Discover() {
           >
             {paperOn ? `Book ${pnl(paperStats.equity - START_CASH)}` : "Portfolio"}
           </button>
-          <button
-            type="button"
-            onClick={() => setView(view === "wallets" ? "discover" : "wallets")}
-            aria-label="Wallets"
-            aria-pressed={view === "wallets"}
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
-              view === "wallets" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
-            )}
-          >
-            <Wallet className="size-4 lg:hidden" aria-hidden />
-            <span className="hidden lg:inline">Wallets</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setView(view === "chain" ? "discover" : "chain")}
-            aria-label="Chain tracker"
-            aria-pressed={view === "chain"}
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
-              view === "chain" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
-            )}
-          >
-            <Activity className="size-4 lg:hidden" aria-hidden />
-            <span className="hidden lg:inline">Chain</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setView(view === "learn" ? "discover" : "learn")}
-            aria-label="Learn course"
-            aria-pressed={view === "learn"}
-            className={cn(
-              "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex lg:w-auto lg:px-3",
-              // Phones: Learn opens from the Guides sheet (? button), so the icon only shows while it's open.
-              view === "learn" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
-            )}
-          >
-            <GraduationCap className="size-4 lg:hidden" aria-hidden />
-            <span className="hidden lg:inline">Learn</span>
-          </button>
-          {me ? (
-            <button
-              type="button"
-              onClick={() => setView(view === "copy" ? "discover" : "copy")}
-              aria-label={copyTrading.pending.length ? `Copy trading, ${copyTrading.pending.length} waiting` : "Copy trading"}
-              aria-pressed={view === "copy"}
-              className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold lg:w-auto lg:px-3",
-                view === "copy" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
-              )}
-            >
-              <Copy className="size-4 lg:hidden" aria-hidden />
-              <span className="hidden lg:inline">Copy</span>
-              {copyTrading.pending.length ? <span aria-hidden className="absolute right-0.5 top-0.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
-            </button>
-          ) : null}
-          {me ? (
-            <button
-              type="button"
-              onClick={() => setView(view === "contest" ? "discover" : "contest")}
-              aria-label="Weekly contest"
-              aria-pressed={view === "contest"}
-              className={cn(
-                "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex lg:w-auto lg:px-3",
-                // Phones: the contest opens from the strip on the Traders tab, so the icon only shows while it's open.
-                view === "contest" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
-              )}
-            >
-              <Medal className="size-4 lg:hidden" aria-hidden />
-              <span className="hidden lg:inline">Contest</span>
-            </button>
-          ) : null}
           <WalletBar {...walletActions} />
-          {me?.role === "admin" ? (
-            <button
-              type="button"
-              onClick={() => setView(view === "admin" ? "discover" : "admin")}
-              aria-label="Admin desk"
-              aria-pressed={view === "admin"}
-              className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold md:w-auto md:px-3",
-                view === "admin" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
-              )}
-            >
-              <ShieldCheck className="size-4 md:hidden" aria-hidden />
-              <span className="hidden md:inline">Admin</span>
-            </button>
-          ) : null}
           <button
             type="button"
             aria-label="Command palette"
@@ -3260,7 +3350,7 @@ export function Discover() {
             aria-haspopup="dialog"
             title="Guides (?)"
             onClick={() => setGuidesOpen(true)}
-            className="tap hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg sm:grid"
+            className="tap grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg"
           >
             <CircleHelp aria-hidden className="size-4" />
           </button>
@@ -3303,51 +3393,43 @@ export function Discover() {
         </div>
       ) : null}
 
-      {view === "discover" ? (
-        <div role="region" aria-label="Desk status" tabIndex={0} className="no-scrollbar flex items-center gap-x-4 overflow-x-auto border-b border-line px-4 py-1.5 text-[0.6875rem] text-faint">
-          <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-up">
-            <span className="size-1.5 rounded-full bg-up" />
-            Free
-          </span>
-          <span className="shrink-0">
-            {walletAddr ? (
-              solOk ? (
-                <span className="tabular-nums text-muted">{solBal.toFixed(3)} SOL</span>
-              ) : (
-                "SOL balance unavailable"
-              )
-            ) : (
-              "Wallet not connected"
-            )}
-          </span>
-          <span className="h-3 w-px shrink-0 bg-line" />
-          <span className="shrink-0">
-            {solPx > 0 ? (
-              <>
-                SOL <span className="tabular-nums text-muted">{money(solPx)}</span>
-              </>
-            ) : (
-              "SOL price loading"
-            )}
-          </span>
-          <span className="h-3 w-px shrink-0 bg-line" />
-          <span className="shrink-0">
-            {paperOn ? (
-              <>
-                Paper <span className="tabular-nums text-muted">{money(book.cash)}</span>
-              </>
-            ) : (
-              "Paper off"
-            )}
-          </span>
-          <span className="h-3 w-px shrink-0 bg-line" />
-          <span className="shrink-0">{PLATFORM_FEE_BPS > 0 ? `${PLATFORM_FEE_LABEL} on wallet swaps` : "No fee on wallet swaps"}</span>
-        </div>
-      ) : null}
+      <ViewTabs
+        tabs={tabs}
+        active={view}
+        onPick={setView}
+        badges={{ copy: copyTrading.pending.length }}
+        aside={
+          prefs.status ? (
+            <dl className="hidden shrink-0 items-center gap-4 pr-4 text-xs text-faint xl:flex">
+              {walletAddr ? (
+                <div className="flex gap-1.5">
+                  <dt>Wallet</dt>
+                  <dd className="tabular-nums text-muted">{solOk ? `${solBal.toFixed(3)} SOL` : "unavailable"}</dd>
+                </div>
+              ) : null}
+              <div className="flex gap-1.5">
+                <dt>SOL</dt>
+                <dd className="tabular-nums text-muted">{solPx > 0 ? money(solPx) : "—"}</dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt>Paper cash</dt>
+                <dd className="tabular-nums text-muted">{paperOn ? money(book.cash) : "off"}</dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt>Swap fee</dt>
+                <dd className="tabular-nums text-muted">{PLATFORM_FEE_BPS > 0 ? PLATFORM_FEE_LABEL.replace(" fee", "") : "none"}</dd>
+              </div>
+            </dl>
+          ) : null
+        }
+      />
+      <p role="status" className="sr-only">
+        {view === "discover" ? "" : `${viewLabel} open`}
+      </p>
 
       <div role="search" aria-label="Search coins and traders" className={cn("border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
         <SearchBox
-          inputRef={searchRef}
+          inputRef={phoneSearchRef}
           query={query}
           setQuery={setQuery}
           open={searchOpen}
@@ -3455,12 +3537,25 @@ export function Discover() {
           pinned={isShown(deskLayout.layout, "chain")}
           onPin={(shown) => deskLayout.setLayout(setShown(deskLayout.layout, "chain", shown))}
         />
+      ) : view === "market" ? (
+        <MarketView tokens={deskTokens} loading={loading} onPick={setSelected} />
+      ) : view === "callouts" ? (
+        <CalloutsView
+          tokens={priced}
+          starred={watch}
+          feed={<CalloutsFeed tokens={tokens} onPick={setSelected} />}
+          onPick={setSelected}
+          onStar={toggleWatch}
+          onCopy={copyCa}
+          onPaperBuy={paperOn ? (token, usd) => tradeBuy(token, usd, "quick") : null}
+          sizes={quickUsd}
+        />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
       ) : view === "paper" ? (
         <PaperDesk
           book={book}
-          tokens={tokens}
+          tokens={priced}
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
           liveFills={liveFills}
@@ -3523,11 +3618,12 @@ export function Discover() {
       )}
       </main>
 
-      <footer className="flex h-9 shrink-0 items-center gap-3 border-t border-line text-[0.6875rem]">
-        <div className="perp-mask min-w-0 flex-1 overflow-hidden">
+      <footer className={cn("flex h-9 shrink-0 items-center gap-3 border-t border-line text-[0.6875rem]", !prefs.ticker && "max-sm:hidden")}>
+        <div className={cn("min-w-0 flex-1 overflow-hidden", prefs.ticker && "perp-mask")}>
           {(() => {
+            if (!prefs.ticker) return null;
             const tape = (perps.length > 0 ? perps : majors).filter((row) => row.price > 0);
-            if (tape.length === 0) return <span className="text-faint">Perps loading…</span>;
+            if (tape.length === 0) return <span className="pl-12 text-faint">{perpsFailed ? "Perp prices unavailable" : "Loading perp prices…"}</span>;
             const loop = [...tape, ...tape];
             return (
               <div className="perp-track py-2">
@@ -3648,7 +3744,7 @@ export function Discover() {
       />
       <QuickBuy
         open={quickBuyOpen}
-        tokens={tokens}
+        tokens={priced}
         lots={book.lots}
         paperOn={paperOn}
         cash={book.cash}
@@ -3702,10 +3798,12 @@ export function Discover() {
           }
           if (id === "search") {
             setView("discover");
-            window.setTimeout(() => searchRef.current?.focus(), 0);
+            window.setTimeout(focusSearch, 0);
             return;
           }
-          const views: Record<string, View> = { portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", settings: "settings" };
+          if (id === "desk-settings") return openSettingsTab("desk");
+          if (id === "display-settings") return openSettingsTab("display");
+          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", settings: "settings" };
           if (views[id]) return setView(views[id]);
           setView("discover");
           if (id === "launches") {
@@ -4135,7 +4233,45 @@ function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
  * come in by the panel's own width, not the window's.
  */
 const COIN_COLUMNS =
-  "grid-cols-[minmax(0,1fr)_80px_64px] sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px] sm:@lg:grid-cols-[minmax(0,1.4fr)_68px_68px_60px_92px_72px] sm:@2xl:grid-cols-[minmax(0,1.4fr)_68px_68px_60px_44px_60px_104px_72px]";
+  "grid-cols-[minmax(0,1fr)_4.75rem_5rem] sm:@md:grid-cols-[minmax(0,1.4fr)_var(--c-copy)_6rem_5rem] sm:@lg:grid-cols-[minmax(0,1.4fr)_var(--c-volume)_var(--c-liquidity)_var(--c-copy)_5.75rem_5rem] sm:@2xl:grid-cols-[minmax(0,1.4fr)_var(--c-volume)_var(--c-liquidity)_var(--c-buys)_var(--c-age)_var(--c-copy)_6.5rem_5rem]";
+
+/** Widths of the columns that can be switched off in Settings > Desk (off = 0). */
+const COLUMN_WIDTHS: Record<CoinColumn, string> = { volume: "4.5rem", liquidity: "4.25rem", buys: "3.75rem", age: "3rem", copy: "3.875rem" };
+
+/** A coin list column header that sorts. */
+function SortHead({ id, label, more, name, className, hidden, sort, up, onSort }: { id: CoinSort; label: string; /** Added while the volume column is folded under this one. */ more?: string; name?: string; className?: string; hidden?: boolean; sort: CoinSort; up: boolean; onSort: (id: CoinSort) => void }) {
+  if (hidden) return <span className={className} />;
+  const on = sort === id;
+  const Arrow = up ? ArrowUp : ArrowDown;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${label}${more ?? ""}: sort by ${name ?? label.toLowerCase()}${on ? (up ? ", reversed now" : ", sorted now") : ""}`}
+      onClick={() => onSort(id)}
+      className={cn("eyebrow flex min-h-6 items-center justify-end gap-0.5 rounded hover:text-fg", on && "text-fg", className)}
+    >
+      {on ? <Arrow aria-hidden className="size-3 text-hot" /> : null}
+      <span>
+        {label}
+        {more ? <span className="sm:@lg:hidden">{more}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+function EmptyCoins({ watch, narrowed, onClear }: { watch: boolean; narrowed: boolean; onClear: () => void }) {
+  return (
+    <div className="px-4 py-10 text-center text-sm text-muted">
+      <p>{watch ? "No starred coins yet. Press the star next to any coin to keep it here." : narrowed ? "No coins match your chain and market cap filters." : "Nothing in this filter right now."}</p>
+      {narrowed && !watch ? (
+        <button type="button" onClick={onClear} className="mt-3 h-9 rounded-full bg-chip px-4 text-sm font-medium text-fg hover:bg-line">
+          Clear filters
+        </button>
+      ) : null}
+    </div>
+  );
+}
 
 /** Share of the last 24 hours' trades that were buys. */
 function BuyShare({ buys, sells }: { buys: number; sells: number }) {
@@ -4208,9 +4344,53 @@ function SearchBox({
   onToken: (token: Token) => void;
   onTrader: (trader: LeaderRow) => void;
 }) {
+  const listId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const shown = open && query.trim().length > 0;
+  const rows = [...traders.map((person) => ({ key: `t-${person.id}`, pick: () => onTrader(person) })), ...hits.map((token) => ({ key: `c-${token.id}`, pick: () => onToken(token) }))];
+  const [at, setAt] = useState(-1);
+  // New results: start from the text box again, so Enter never opens a row that just moved.
+  const rowKeys = rows.map((row) => row.key).join(",");
+  useEffect(() => setAt(-1), [rowKeys]);
+  // A click or a Tab out of the search closes the results; they used to stay over the desk until Escape.
+  useEffect(() => {
+    if (!shown) return;
+    const away = (event: Event) => {
+      if (box.current?.offsetParent && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("focusin", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("focusin", away);
+    };
+  }, [shown, setOpen]);
+
+  function onKey(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape" && shown) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      setOpen(false);
+      return;
+    }
+    if (!rows.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setOpen(true);
+      const next = event.key === "ArrowDown" ? (at + 1) % rows.length : at <= 0 ? rows.length - 1 : at - 1;
+      setAt(next);
+      document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && shown && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      (rows[at] ?? rows[0]).pick();
+    }
+  }
+  const rowClass = (index: number) => cn("flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-raise", index === at && "bg-raise ring-1 ring-inset ring-hot/60");
+
   return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+    <div ref={box} className="relative">
+      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
       <input
         ref={inputRef}
         value={query}
@@ -4219,47 +4399,77 @@ function SearchBox({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        placeholder="Search for tokens, perps or traders..."
+        onKeyDown={onKey}
+        role="combobox"
+        aria-label="Search coins and traders"
+        aria-expanded={shown}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={shown && rows[at] ? `${listId}-${at}` : undefined}
+        autoComplete="off"
+        placeholder="Search coins, addresses or traders"
         className="desk-search h-9 w-full rounded-full border border-line bg-raise/70 pr-16 pl-9 text-sm outline-none placeholder:text-faint hover:border-faint/60 focus:bg-panel"
       />
-      <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-panel px-1.5 font-sans text-[0.6875rem] text-faint">/</kbd>
-      {open && query.trim().length > 0 ? (
+      {query ? (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setQuery("");
+            inputRef.current?.focus();
+          }}
+          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : (
+        <kbd aria-hidden className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line bg-panel px-1.5 font-sans text-[0.6875rem] text-faint max-md:hidden">/</kbd>
+      )}
+      <p role="status" className="sr-only">
+        {!shown ? "" : searching ? "Searching" : `${rows.length} ${rows.length === 1 ? "result" : "results"}`}
+      </p>
+      {shown ? (
         <div className="shadow-pop absolute top-11 z-40 max-h-96 w-full overflow-y-auto rounded-2xl border border-line bg-panel p-1.5">
-          <p className="eyebrow px-2 pt-1.5 pb-1">Traders</p>
-          {traders.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted">No traders for that name.</p>
-          ) : (
-            traders.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                onClick={() => onTrader(person)}
-                className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-raise"
-              >
-                <Face name={person.name} />
-                <span className="min-w-0 flex-1 truncate text-sm">{person.name}</span>
-                <span className={cn("text-xs tabular-nums", person.pnl >= 0 ? "text-up" : "text-down")}>{pnl(person.pnl)}</span>
-              </button>
-            ))
-          )}
-          <p className="eyebrow px-2 pt-3 pb-1">Tokens</p>
+          <div id={listId} role="listbox" aria-label="Search results">
+            {traders.length ? (
+              <div role="group" aria-label="Traders">
+                <p aria-hidden className="eyebrow px-2 pt-1.5 pb-1">Traders</p>
+                {traders.map((person, index) => (
+                  <div key={person.id} id={`${listId}-${index}`} role="option" aria-selected={index === at} onClick={() => onTrader(person)} className={rowClass(index)}>
+                    <Face name={person.name} />
+                    <span className="min-w-0 flex-1 truncate text-sm">{person.name}</span>
+                    <span className={cn("text-xs tabular-nums", person.pnl >= 0 ? "text-up" : "text-down")}>{pnl(person.pnl)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {hits.length ? (
+              <div role="group" aria-label="Coins">
+                <p aria-hidden className="eyebrow px-2 pt-2 pb-1">Coins</p>
+                {hits.map((token, index) => {
+                  const row = traders.length + index;
+                  return (
+                    <div key={token.id} id={`${listId}-${row}`} role="option" aria-selected={row === at} onClick={() => onToken(token)} className={rowClass(row)}>
+                      <Mark token={token} className="size-7" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{token.symbol}</span>
+                        <span className="flex items-center gap-1 text-xs text-faint">
+                          <ChainChip chain={token.chain} />
+                          <span className="truncate">{token.name}</span>
+                        </span>
+                      </span>
+                      <span className="text-right text-xs tabular-nums">
+                        <span className="block text-muted">{money(token.marketCap)}</span>
+                        <span className={token.change.h24 >= 0 ? "text-up" : "text-down"}>{pct(token.change.h24)}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
           {searching ? <p className="px-3 py-2 text-sm text-muted">Searching…</p> : null}
-          {hits.map((token) => (
-            <div key={token.id} className="relative flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-raise">
-              <RowButton label={`${token.symbol}, ${token.name}, ${pct(token.change.h24)} today`} onClick={() => onToken(token)} className="rounded-xl" />
-              <Mark token={token} className="size-7" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{token.symbol}</span>
-                <span className="flex items-center gap-1 text-xs text-faint">
-                  <ChainChip chain={token.chain} />
-                  <span className="truncate">{token.name}</span>
-                </span>
-              </span>
-              <SafetyBadge token={token} className="relative z-10" />
-              <span className={cn("text-xs", token.change.h24 >= 0 ? "text-up" : "text-down")}>{pct(token.change.h24)}</span>
-            </div>
-          ))}
-          {!searching && hits.length === 0 ? <p className="px-3 py-2 text-sm text-muted">No token matches.</p> : null}
+          {!searching && rows.length === 0 ? <p className="px-3 py-2 text-sm text-muted">{query.trim().length < 2 ? "Keep typing to search coins." : "Nothing matches that name or address."}</p> : null}
         </div>
       ) : null}
     </div>

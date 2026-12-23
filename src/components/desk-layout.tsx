@@ -1,10 +1,12 @@
-import { Fragment, useId, useRef, useState, type KeyboardEvent, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
   Activity,
+  ArrowUpDown,
   CalendarDays,
   ChevronDown,
   ChevronUp,
   Flame,
+  Grid3x3,
   LayoutDashboard,
   LineChart,
   Megaphone,
@@ -23,6 +25,11 @@ import { useModal } from "@/lib/a11y";
 import {
   COLUMNS,
   DEFAULT_WIDTHS,
+  MY_LAYOUTS_KEY,
+  MY_LAYOUTS_MAX,
+  addMyLayout,
+  parseMyLayouts,
+  sameLayout,
   DESK_PANELS,
   LAYOUT_PRESETS,
   WIDTH_MAX,
@@ -42,6 +49,7 @@ import {
   type ColumnId,
   type DeskLayout,
   type MobilePane,
+  type MyLayout,
   type PanelDef,
 } from "@/lib/desk-layout-core";
 import type { DeskLayoutApi } from "@/lib/use-desk-layout";
@@ -58,6 +66,8 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
   platforms: Users,
   calendar: CalendarDays,
   chain: Activity,
+  heatmap: Grid3x3,
+  movers: ArrowUpDown,
   narratives: Layers,
 };
 
@@ -73,7 +83,8 @@ function panelOf(id: string): PanelDef | undefined {
 
 function sideWidth(px: number) {
   // Never let the side columns crowd the middle on a small laptop.
-  return `min(${px}px, 34vw)`;
+  // They grow with Settings > Display > Text size, but leave the middle its room.
+  return `min(${px / 16}rem, max(${px}px, 25vw), 34vw)`;
 }
 
 function lockCursor(cursor: string | null) {
@@ -406,7 +417,7 @@ function PanelSplitter({
 export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomize: () => void }) {
   const { layout, setLayout } = api;
   return (
-    <nav aria-label="Desk panels" className="hidden w-14 shrink-0 flex-col items-center gap-1 border-r border-line py-3 lg:flex">
+    <nav aria-label="Desk panels" className="no-scrollbar hidden w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line py-3 lg:flex">
       <span className="eyebrow mb-1 text-[0.5625rem]">Panels</span>
       {DESK_PANELS.map((panel) => {
         const Icon = iconOf(panel.id);
@@ -420,7 +431,7 @@ export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomi
             title={`${on ? "Hide" : "Show"} ${panel.title}`}
             onClick={() => setLayout((current) => setShown(current, panel.id, !on))}
             className={cn(
-              "relative grid size-10 place-items-center rounded-xl transition-colors",
+              "relative grid size-10 shrink-0 place-items-center rounded-xl transition-colors",
               on ? "bg-raise text-fg hover:bg-chip" : "text-faint hover:bg-raise hover:text-muted",
             )}
           >
@@ -429,14 +440,14 @@ export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomi
           </button>
         );
       })}
-      <span aria-hidden className="my-1.5 h-px w-7 bg-line" />
+      <span aria-hidden className="my-1.5 h-px w-7 shrink-0 bg-line" />
       <button
         type="button"
         onClick={onCustomize}
         aria-haspopup="dialog"
         aria-label="Customize layout"
         title="Customize layout (L)"
-        className="grid size-10 place-items-center rounded-xl text-muted hover:bg-raise hover:text-fg"
+        className="grid size-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-raise hover:text-fg"
       >
         <LayoutDashboard aria-hidden className="size-[1.125rem]" />
       </button>
@@ -445,7 +456,7 @@ export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomi
         onClick={api.reset}
         aria-label="Reset layout"
         title="Reset layout"
-        className="mt-auto grid size-10 place-items-center rounded-xl text-faint hover:bg-raise hover:text-fg"
+        className="mt-auto grid size-10 shrink-0 place-items-center rounded-xl text-faint hover:bg-raise hover:text-fg"
       >
         <RotateCcw aria-hidden className="size-4" />
       </button>
@@ -501,7 +512,7 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
         <h3 id="layout-presets" className="eyebrow mb-2">
           Presets
         </h3>
-        <div role="radiogroup" aria-labelledby="layout-presets" className={cn("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4")}>
+        <div role="radiogroup" aria-labelledby="layout-presets" className={cn("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3")}>
           {LAYOUT_PRESETS.map((item) => {
             const selected = preset === item.id;
             return (
@@ -524,6 +535,8 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
           })}
         </div>
       </section>
+
+      <MyLayouts layout={normalized} onPick={setLayout} />
 
       {COLUMNS.map((column) => {
         const ids = normalized.columns[column.id];
@@ -622,6 +635,95 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
         </button>
       </div>
     </div>
+  );
+}
+
+/** Layouts you saved yourself, on this device. */
+function MyLayouts({ layout, onPick }: { layout: DeskLayout; onPick: (next: DeskLayout) => void }) {
+  const [list, setList] = useState<MyLayout[]>([]);
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    try {
+      setList(parseMyLayouts(localStorage.getItem(MY_LAYOUTS_KEY)));
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+
+  function store(next: MyLayout[], said: string) {
+    setList(next);
+    setNote(said);
+    try {
+      localStorage.setItem(MY_LAYOUTS_KEY, JSON.stringify(next));
+    } catch {
+      setNote("This browser is blocking storage, so it won't be kept.");
+    }
+  }
+
+  function save() {
+    const wanted = name.trim() || `Layout ${list.length + 1}`;
+    const next = addMyLayout(list, wanted, layout);
+    if (!next) {
+      setNote(`You can keep ${MY_LAYOUTS_MAX} layouts. Delete one first.`);
+      return;
+    }
+    store(next, `Saved ${wanted}.`);
+    setName("");
+  }
+
+  return (
+    <section aria-labelledby="my-layouts">
+      <h3 id="my-layouts" className="eyebrow mb-2">
+        Your layouts
+      </h3>
+      {list.length ? (
+        <ul className="mb-2 flex flex-col gap-1.5">
+          {list.map((item) => {
+            const on = sameLayout(item.layout, layout);
+            return (
+              <li key={item.name} className={cn("flex items-center gap-2 rounded-xl border bg-raise pr-1.5", on ? "border-hot" : "border-line/60")}>
+                <button type="button" aria-pressed={on} onClick={() => onPick(item.layout)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 text-left hover:text-hot">
+                  <span className="w-16 shrink-0">
+                    <PresetThumb layout={item.layout} selected={false} />
+                  </span>
+                  <span className="truncate text-sm font-semibold">{item.name}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => store(list.filter((row) => row.name !== item.name), `Deleted ${item.name}.`)}
+                  aria-label={`Delete layout ${item.name}`}
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-chip hover:text-fg"
+                >
+                  <X aria-hidden className="size-4" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value.slice(0, 24))}
+          placeholder="Name this layout"
+          aria-label="Name for the current layout"
+          className="h-10 min-w-0 flex-1 rounded-full border border-line bg-raise px-4 text-sm outline-none placeholder:text-faint hover:border-faint"
+        />
+        <button type="submit" className="h-10 shrink-0 rounded-full bg-chip px-4 text-sm font-semibold hover:bg-line">
+          Save current
+        </button>
+      </form>
+      <p role="status" className="mt-1.5 min-h-4 text-xs text-muted">
+        {note}
+      </p>
+    </section>
   );
 }
 

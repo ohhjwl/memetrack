@@ -26,7 +26,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 
 type Fact = { label: string; value: string; hint?: string; tone?: string };
 
-function Facts({ rows }: { rows: (Fact | null)[] }) {
+export function Facts({ rows }: { rows: (Fact | null)[] }) {
   return (
     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-4">
       {rows
@@ -54,7 +54,7 @@ function Sub({ title, children }: { title: string; children: ReactNode }) {
 type Bar = { label: string; value: number; text: string; note?: string; signed?: boolean };
 
 /** Labelled bars. Signed ones grow left or right of a middle line. */
-function Bars({ rows }: { rows: Bar[] }) {
+export function Bars({ rows }: { rows: Bar[] }) {
   const peak = Math.max(...rows.map((row) => Math.abs(row.value)), 1e-9);
   return (
     <ul className="mt-2 flex flex-col gap-1.5">

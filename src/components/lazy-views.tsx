@@ -14,6 +14,7 @@ type WalletProps = ComponentProps<typeof import("@/components/wallet-desk").Wall
 type AdminProps = ComponentProps<typeof import("@/components/admin-desk").AdminDesk>;
 type TraderProps = ComponentProps<typeof import("@/components/trader-panel").TraderPanel>;
 type LearnProps = ComponentProps<typeof import("@/components/learn-desk").LearnDesk>;
+type CalloutsProps = ComponentProps<typeof import("@/components/callouts-view").CalloutsView>;
 type ChartProps = ComponentProps<typeof import("@/components/coin-chart").CoinChart>;
 
 const loadChart = () => import("@/components/coin-chart");
@@ -24,6 +25,7 @@ const LazyPaper = lazy(() => import("@/components/paper-desk").then((m) => ({ de
 const LazyWallet = lazy(() => import("@/components/wallet-desk").then((m) => ({ default: m.WalletDesk })));
 const LazyAdmin = lazy(() => import("@/components/admin-desk").then((m) => ({ default: m.AdminDesk })));
 const LazyLearn = lazy(() => import("@/components/learn-desk").then((m) => ({ default: m.LearnDesk })));
+const LazyCallouts = lazy(() => import("@/components/callouts-view").then((m) => ({ default: m.CalloutsView })));
 const LazyTrader = lazy(() => loadTrader().then((m) => ({ default: m.TraderPanel })));
 const LazyChart = lazy(() => loadChart().then((m) => ({ default: m.CoinChart })));
 
@@ -83,6 +85,14 @@ export function LearnDesk(props: LearnProps) {
   return (
     <Suspense fallback={<ViewLoading />}>
       <LazyLearn {...props} />
+    </Suspense>
+  );
+}
+
+export function CalloutsView(props: CalloutsProps) {
+  return (
+    <Suspense fallback={<ViewLoading />}>
+      <LazyCallouts {...props} />
     </Suspense>
   );
 }

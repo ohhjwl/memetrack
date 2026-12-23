@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, Bell, BookOpen, Download, Eye, GraduationCap, LayoutDashboard, RotateCcw, Search, Shield, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, BookOpen, Check, Download, Eye, GraduationCap, LayoutDashboard, RotateCcw, Search, Shield, SlidersHorizontal, Upload, User, Wallet, X, type LucideIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { ProfileCard } from "@/components/admin-desk";
 import { AlertsCard } from "@/components/alerts-card";
@@ -22,16 +22,20 @@ import type { Me } from "@/lib/accounts";
 import { reapplyTheme, DEFAULT_THEME, THEME_FIELDS, THEME_PRESETS, type Theme } from "@/lib/themes";
 import { VENUES, type VenueId } from "@/lib/venues";
 import { cn } from "@/lib/utils";
+import { COIN_COLUMN_CHOICES, DESK_TABS, START_FILTERS, type CoinView, type Density, type DeskTabId, type PageWidth, type StartFilter, type StartWindow } from "@/lib/desk-prefs-core";
+import { useDeskPrefs } from "@/lib/use-desk-prefs";
+import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
 import { SwapPrefsControls } from "@/components/swap-status";
 import type { PrioritySetting } from "@/lib/swap-core";
 
-export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "layout" | "display" | "privacy";
+export type SettingsTab = "account" | "wallets" | "trading" | "alerts" | "desk" | "layout" | "display" | "privacy";
 
 const TABS: { id: SettingsTab; label: string; blurb: string; icon: LucideIcon }[] = [
   { id: "account", label: "Account", blurb: "Profile, security, plan and invites", icon: User },
   { id: "wallets", label: "Wallets", blurb: "Add, switch and remove", icon: Wallet },
   { id: "trading", label: "Trading", blurb: "Paper, slippage, fees", icon: ArrowLeftRight },
   { id: "alerts", label: "Alerts", blurb: "In-app, phone, Telegram", icon: Bell },
+  { id: "desk", label: "Desk", blurb: "Start page, tabs, coin list", icon: SlidersHorizontal },
   { id: "layout", label: "Layout", blurb: "Desk panels and sizes", icon: LayoutDashboard },
   { id: "display", label: "Display", blurb: "Theme, text, motion", icon: Eye },
   { id: "privacy", label: "Privacy & data", blurb: "Leaderboard, backup, reset", icon: Shield },
@@ -48,6 +52,7 @@ const TEXT_SIZES: { id: TextSize; label: string }[] = [
   { id: "default", label: "Default" },
   { id: "large", label: "Large" },
   { id: "larger", label: "Larger" },
+  { id: "largest", label: "Largest" },
 ];
 
 export type SettingsProps = {
@@ -317,6 +322,7 @@ export function SettingsPage(props: SettingsProps) {
             {tab === "wallets" ? <WalletsSection {...props} /> : null}
             {tab === "trading" ? <TradingSection {...props} /> : null}
             {tab === "alerts" ? <AlertsSection {...props} /> : null}
+            {tab === "desk" ? <DeskSection /> : null}
             {tab === "layout" ? <LayoutSection {...props} /> : null}
             {tab === "display" ? <DisplaySection {...props} /> : null}
             {tab === "privacy" ? <PrivacySection {...props} /> : null}
@@ -508,6 +514,7 @@ function TradingSection(props: SettingsProps) {
             ))}
           </div>
         </SettingRow>
+        <ExitsRow />
       </Card>
 
       <Card title="Ticket" note="How the buy and sell ticket behaves.">
@@ -538,12 +545,13 @@ function TradingSection(props: SettingsProps) {
         </SettingRow>
       </Card>
 
-      <Card title="Wallet swaps" note="Real swaps go through Jupiter and you sign every one in your wallet. MemeTrack adds a 0.5% fee.">
+      <Card title="Wallet swaps" note={`Real swaps go through Jupiter and you sign every one in your wallet. ${SWAP_FEE_BPS > 0 ? `MemeTrack adds a ${SWAP_FEE_LABEL} fee.` : "MemeTrack adds no fee."}`}>
         <div className="space-y-3">
           <SwapPrefsControls prefs={{ slippage, priority, onSlippage, onPriority }} />
           <p className="mt-3 text-xs leading-relaxed text-faint">
             The coin page ticket has the same controls under its gear, and you can retry a failed swap there with more slippage or a faster fee for that one swap.
           </p>
+          <BigBuyRow />
         </div>
       </Card>
     </>
@@ -568,6 +576,171 @@ function AlertsSection({ me, alerts, dnd, onAlerts, onDnd }: SettingsProps) {
         />
       </Card>
       {me ? <AlertsCard /> : null}
+    </>
+  );
+}
+
+/* ---------- Trading safeguards ---------- */
+
+/** A number that saves when you leave the box. Empty or 0 = off. */
+function AmountInput({ value, onSave, label, before, after }: { value: number; onSave: (next: number) => void; label: string; before?: string; after?: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <span className="relative block">
+      {before ? (
+        <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-faint">
+          {before}
+        </span>
+      ) : null}
+      <input
+        value={draft ?? (value ? String(value) : "")}
+        inputMode="decimal"
+        placeholder="Off"
+        aria-label={label}
+        onChange={(event) => setDraft(event.target.value.replace(/[^0-9.]/g, "").slice(0, 8))}
+        onBlur={() => {
+          if (draft !== null) onSave(Number(draft) || 0);
+          setDraft(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        className={cn("h-11 w-full rounded-xl border border-line bg-panel text-sm tabular-nums outline-none placeholder:text-faint", before ? "pl-7" : "pl-3", after ? "pr-7" : "pr-3")}
+      />
+      {after ? (
+        <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-faint">
+          {after}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function ExitsRow() {
+  const [prefs, save] = useDeskPrefs();
+  return (
+    <SettingRow title="Automatic exits" note="Put on every new paper position when you buy from the desk. They sell the whole position and are watched while MemeTrack is open. For exits that run with it closed, use the ticket's Stop and Limit tabs.">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <p className="mb-1 text-xs text-muted">Stop loss</p>
+          <AmountInput value={prefs.autoStop} onSave={(autoStop) => save({ autoStop })} label="Automatic stop loss, percent below entry" before="-" after="%" />
+        </div>
+        <div>
+          <p className="mb-1 text-xs text-muted">Take profit</p>
+          <AmountInput value={prefs.autoTake} onSave={(autoTake) => save({ autoTake })} label="Automatic take profit, percent above entry" before="+" after="%" />
+        </div>
+      </div>
+    </SettingRow>
+  );
+}
+
+function BigBuyRow() {
+  const [prefs, save] = useDeskPrefs();
+  return (
+    <SettingRow title="Ask before big buys" note="A Solana wallet buy above this many dollars asks for a second yes before your wallet opens.">
+      <div className="max-w-40">
+        <AmountInput value={prefs.bigBuyUsd} onSave={(bigBuyUsd) => save({ bigBuyUsd })} label="Ask before wallet buys above this many dollars" before="$" />
+      </div>
+    </SettingRow>
+  );
+}
+
+/* ---------- Desk ---------- */
+
+const START_WINDOWS: { id: StartWindow; label: string }[] = [
+  { id: "m5", label: "5m" },
+  { id: "h1", label: "1h" },
+  { id: "h6", label: "6h" },
+  { id: "h24", label: "24h" },
+];
+const COIN_VIEWS: { id: CoinView; label: string }[] = [
+  { id: "table", label: "Table" },
+  { id: "cards", label: "Cards" },
+];
+const DENSITIES: { id: Density; label: string }[] = [
+  { id: "comfortable", label: "Comfortable" },
+  { id: "compact", label: "Compact" },
+];
+const WIDTHS: { id: PageWidth; label: string }[] = [
+  { id: "standard", label: "Standard" },
+  { id: "wide", label: "Wide" },
+];
+const SELECT = "h-11 w-full rounded-xl border border-line bg-panel px-3 text-sm outline-none hover:border-faint";
+
+/** Chips that turn things on and off; pressed = shown. */
+function ShowChips<T extends string>({ label, options, hidden, onHidden }: { label: string; options: { id: T; label: string }[]; hidden: T[]; onHidden: (next: T[]) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((item) => {
+        const on = !hidden.includes(item.id);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onHidden(on ? [...hidden, item.id] : hidden.filter((id) => id !== item.id))}
+            className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium", on ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
+          >
+            {on ? <Check aria-hidden className="size-3.5" /> : null}
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function DeskSection() {
+  const [prefs, save] = useDeskPrefs();
+  return (
+    <>
+      <Card title="Start and tabs" note="Saved on this device.">
+        <SettingRow title="Open MemeTrack on">
+          <select value={prefs.start} onChange={(event) => save({ start: event.target.value as DeskTabId })} aria-label="Open MemeTrack on" className={SELECT}>
+            {DESK_TABS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}: {item.blurb}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow title="Tabs" note="Tap one to hide or show it. Hidden sections still open from the command palette. Copy and Contest need an account.">
+          <ShowChips label="Tabs shown" options={DESK_TABS.filter((item) => item.id !== "discover")} hidden={prefs.hiddenTabs} onHidden={(hiddenTabs) => save({ hiddenTabs })} />
+        </SettingRow>
+        <SettingRow
+          title="Prices next to the tabs"
+          note="SOL price, paper cash and the swap fee, on wide screens."
+          control={(ids) => <Switch on={prefs.status} onChange={(status) => save({ status })} {...ids} />}
+        />
+        <SettingRow title="Price ticker" note="The scrolling prices at the bottom." control={(ids) => <Switch on={prefs.ticker} onChange={(ticker) => save({ ticker })} {...ids} />} />
+        <SettingRow title="Page width" note="Wide lets Market, Portfolio and the other pages use a big monitor.">
+          <Segmented label="Page width" options={WIDTHS} value={prefs.pageWidth} onChange={(pageWidth) => save({ pageWidth })} />
+        </SettingRow>
+      </Card>
+
+      <Card title="Coin list">
+        <SettingRow title="Coin list view" note="Cards show the buy and sell split on every coin.">
+          <Segmented label="Coin list view" options={COIN_VIEWS} value={prefs.coinView} onChange={(coinView) => save({ coinView })} />
+        </SettingRow>
+        <SettingRow title="Row spacing" note="Compact fits about a quarter more coins.">
+          <Segmented label="Row spacing" options={DENSITIES} value={prefs.density} onChange={(density) => save({ density })} />
+        </SettingRow>
+        <SettingRow title="Columns" note="Market cap and change always show. The rest appear when the panel is wide enough.">
+          <ShowChips label="Columns shown" options={COIN_COLUMN_CHOICES} hidden={prefs.hiddenColumns} onHidden={(hiddenColumns) => save({ hiddenColumns })} />
+        </SettingRow>
+        <SettingRow title="Coin list starts on" note="Used the next time you open MemeTrack.">
+          <select value={prefs.startFilter} onChange={(event) => save({ startFilter: event.target.value as StartFilter })} aria-label="Coin list starts on" className={SELECT}>
+            {START_FILTERS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow title="Change window" note="Used the next time you open MemeTrack.">
+          <Segmented label="Change window" options={START_WINDOWS} value={prefs.startWindow} onChange={(startWindow) => save({ startWindow })} />
+        </SettingRow>
+      </Card>
     </>
   );
 }
@@ -640,6 +813,34 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
               {...ids}
             />
           )}
+        />
+        <SettingRow
+          title="Blue and orange instead of green and red"
+          note="Up shows in blue and down in orange on every page and chart, for red-green colour blindness."
+          control={(ids) => (
+            <Switch
+              on={prefs.safeColors}
+              onChange={(safeColors) => {
+                setPrefs({ safeColors });
+                requestAnimationFrame(reapplyTheme);
+              }}
+              {...ids}
+            />
+          )}
+        />
+        <SettingRow
+          title="Roomier text"
+          note="More space between letters, words and lines."
+          control={(ids) => <Switch on={prefs.spacing} onChange={(spacing) => setPrefs({ spacing })} {...ids} />}
+        />
+        <SettingRow
+          title="Bigger buttons"
+          note="Small buttons, chips and menus grow to at least 40 pixels, so they're easier to hit."
+          control={(ids) => <Switch on={prefs.bigTargets} onChange={(bigTargets) => setPrefs({ bigTargets })} {...ids} />}
+        />
+        <SettingRow
+          title="Underline links"
+          control={(ids) => <Switch on={prefs.underline} onChange={(underline) => setPrefs({ underline })} {...ids} />}
         />
         <SettingRow
           title="Reduce motion"
@@ -728,9 +929,16 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
       </Card>
 
       <Card title="Keyboard" note="Shortcuts work anywhere on the desk except while typing." className="hidden sm:block">
+        <SettingRow
+          title="Single-key shortcuts"
+          note="Turn off if you use speech input or press keys by accident. Ctrl or Cmd K and Esc keep working."
+          control={(ids) => <Switch on={prefs.shortcuts} onChange={(shortcuts) => setPrefs({ shortcuts })} {...ids} />}
+        />
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2.5 text-sm">
           {[
-            ["/", "Search coins, perps and traders"],
+            ["Ctrl K", "Open the command palette (Cmd K on a Mac)"],
+            ["1 – 9", "Switch tabs, left to right"],
+            ["/", "Search coins and traders"],
             ["P", "Open Portfolio"],
             ["?", "Open Guides"],
             ["L", "Open the desk layout sidebar"],
