@@ -102,8 +102,11 @@ Optional extras:
                             Free key at solanatracker.io (data API)    Sensitive
   COPYTOP_API_KEY           turns on copying pump.fun and Fomo traders
                             and raises copy.top limits. Boards and
-                            profiles work without it. Free key at
+                            profiles work without it. Key at
                             copy.top/account#api                      Sensitive
+                            copy.top's free key is for personal use and
+                            testing. Showing its data to other people
+                            needs a paid plan (copy.top/api).
 
 VITE_ keys are baked in at build time, so change them only with a redeploy.
 

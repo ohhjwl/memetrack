@@ -21,6 +21,7 @@ const good = {
   SOLANA_RPC_URL: "https://rpc",
   JUPITER_API_KEY: "j",
   SOLANA_TRACKER_API_KEY: "s",
+  COPYTOP_API_KEY: "ct_x",
 };
 
 const byId = (checks: ReturnType<typeof envChecks>) => Object.fromEntries(checks.map((c) => [c.id, c]));

@@ -140,6 +140,29 @@ export function defaultRule(mode: CopyMode): Omit<CopyRule, "id" | "sourceKind" 
   };
 }
 
+/**
+ * A pump.fun coin on its bonding curve has no pool, so data providers give no liquidity. The curve
+ * itself fixes it: it starts from 30 virtual SOL against 1.073B virtual coins, so the SOL inside
+ * follows from the market cap (about 85 SOL when it fills). Counted on both sides, like a pool.
+ */
+export function curveLiquidity(marketCapUsd: number, solUsd: number) {
+  if (!(marketCapUsd > 0) || !(solUsd > 0)) return 0;
+  const inside = Math.sqrt((marketCapUsd / solUsd) * 30 * 1.073) - 30;
+  return Math.min(85, Math.max(0, inside)) * 2 * solUsd;
+}
+
+/** A Solana wallet from a pasted address, or from a pump.fun, Solscan or GMGN profile link. */
+export function walletFromText(text: string): string | null {
+  const value = text.trim();
+  if (BASE58.test(value)) return value;
+  if (!/^(https?:\/\/)?(www\.)?(pump\.fun|solscan\.io|gmgn\.ai)\//i.test(value)) return null;
+  const path = value.split(/[?#]/)[0].split("/");
+  const at = path.findIndex((part) => part === "profile" || part === "account" || part === "address");
+  // gmgn.ai links put a referral in front: "abc_<wallet>".
+  const id = at < 0 ? "" : (path[at + 1] ?? "").replace(/^[^_]*_/, "");
+  return BASE58.test(id) ? id : null;
+}
+
 export type RuleInput = Omit<CopyRule, "id" | "createdAt"> & { id?: string };
 
 /** Validate a rule from the browser. Returns null when it can't be used. */
@@ -220,6 +243,9 @@ export function planCopyBuy(rule: CopyRule, trade: SourceTrade, ctx: BuyContext)
   if (rule.mode === "wallet" && trade.chain !== "solana") return { ok: false, reason: "wallet copies are Solana only" };
   if (rule.minSourceUsd > 0 && trade.usd > 0 && trade.usd < rule.minSourceUsd) {
     return { ok: false, reason: `their buy was under $${fmt(rule.minSourceUsd)}` };
+  }
+  if (!(trade.liquidity > 0) && !(trade.marketCap > 0) && (rule.minLiquidity > 0 || rule.minMcap > 0 || rule.maxMcap > 0)) {
+    return { ok: false, reason: "no market data for this coin yet" };
   }
   if (rule.minLiquidity > 0 && trade.liquidity < rule.minLiquidity) return { ok: false, reason: `liquidity under $${fmt(rule.minLiquidity)}` };
   if (rule.minMcap > 0 && trade.marketCap < rule.minMcap) return { ok: false, reason: `market cap under $${fmt(rule.minMcap)}` };

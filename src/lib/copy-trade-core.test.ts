@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   cleanRule,
+  curveLiquidity,
   defaultRule,
   exitPrices,
   planCopyBuy,
@@ -10,6 +11,7 @@ import {
   sizeText,
   soldShare,
   utcDayStart,
+  walletFromText,
   type CopyRule,
   type SourceTrade,
 } from "./copy-trade-core.ts";
@@ -124,4 +126,27 @@ test("cleanRule validates sources and clamps numbers", () => {
   const wallet = cleanRule({ sourceKind: "wallet", sourceId: WALLET, mode: "wallet", amount: 0.05 });
   assert.equal(wallet?.mode, "wallet");
   assert.equal(cleanRule({ sourceKind: "wallet", sourceId: WALLET, sizeKind: "ratio", ratio: 0 }), null);
+});
+
+test("bonding curve liquidity follows from the market cap", () => {
+  // A new coin (about 28 SOL of market cap) has next to nothing in the curve, a full one 85 SOL a side.
+  assert.ok(curveLiquidity(28 * 150, 150) < 50);
+  assert.ok(Math.abs(curveLiquidity(410 * 150, 150) - 85 * 2 * 150) < 300);
+  assert.equal(curveLiquidity(1e9, 150), 85 * 2 * 150);
+  assert.equal(curveLiquidity(0, 150), 0);
+  assert.equal(curveLiquidity(5000, 0), 0);
+});
+
+test("a coin nobody lists yet is skipped with the real reason", () => {
+  const plan = planCopyBuy(rule(), buy({ price: 0, marketCap: 0, liquidity: 0 }), ctx);
+  assert.deepEqual(plan, { ok: false, reason: "no market data for this coin yet" });
+});
+
+test("wallet from an address or a profile link", () => {
+  assert.equal(walletFromText(` ${WALLET} `), WALLET);
+  assert.equal(walletFromText(`https://pump.fun/profile/${WALLET}?tab=coins`), WALLET);
+  assert.equal(walletFromText(`solscan.io/account/${WALLET}#transfers`), WALLET);
+  assert.equal(walletFromText(`https://gmgn.ai/sol/address/abc_${WALLET}`), WALLET);
+  // A coin page or a user name isn't a wallet.
+  for (const bad of [`https://pump.fun/coin/${WALLET}`, "https://pump.fun/profile/ansem", `https://evil.example/profile/${WALLET}`, "", "0xabc"]) assert.equal(walletFromText(bad), null);
 });

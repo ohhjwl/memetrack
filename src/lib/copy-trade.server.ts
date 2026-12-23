@@ -19,11 +19,15 @@ import type { Sql } from "@/lib/db";
 import { isDeskChain } from "@/lib/chains";
 import { upstreamFetch } from "@/lib/upstream";
 import { applyPricedFill, livePrices } from "@/lib/paper-ledger.server";
+import { FEED_EVERY_MS, FEED_TRADERS, feedSince, readFeedCursor, readFeedState, takeFresh } from "@/lib/copy-feed-core";
+import { FEED_ROW, feedOn, readFeed, saveFeedState } from "@/lib/copy-feed.server";
+import type { TapeTrade } from "@/lib/platform-profile-core";
 import {
   COPY_FRESH_MS,
   PROMPT_TTL_MS,
   exitPrices,
   cleanSourceKind,
+  curveLiquidity,
   planCopyBuy,
   planCopySell,
   soldShare,
@@ -91,9 +95,7 @@ export type TradeRow = {
 /** A source is read at most this often (wallet reads cost RPC calls). */
 const WALLET_EVERY_MS = 15_000;
 const TRADER_EVERY_MS = 4_000;
-/** pump.fun / Fomo traders are read from copy.top, which allows 60 calls a minute with its free key. */
-const PLATFORM_EVERY_MS = 30_000;
-const everyMs = (kind: string) => (kind === "wallet" ? WALLET_EVERY_MS : kind === "platform" ? PLATFORM_EVERY_MS : TRADER_EVERY_MS);
+const everyMs = (kind: string) => (kind === "wallet" ? WALLET_EVERY_MS : TRADER_EVERY_MS);
 const SIGS_PER_WALLET = 15;
 const SOURCES_PER_RUN = 40;
 /** How long a paper copy's stop loss / take profit stays open. */
@@ -169,6 +171,7 @@ export function toTrade(row: TradeRow): CopyTrade {
 type Market = { price: number; marketCap: number; liquidity: number; symbol: string };
 type Pair = {
   chainId?: string;
+  dexId?: string;
   baseToken?: { address?: string; symbol?: string };
   priceUsd?: string;
   marketCap?: number;
@@ -177,8 +180,10 @@ type Pair = {
 };
 
 /** Price, market cap and liquidity for `chain:address` ids (deepest pool wins). */
-async function markets(tokenIds: string[]): Promise<Map<string, Market>> {
+async function markets(tokenIds: string[], solUsd: () => Promise<number>): Promise<Map<string, Market>> {
   const out = new Map<string, Market>();
+  // Coins still on pump.fun's bonding curve come without a liquidity number.
+  const onCurve = new Set<string>();
   const byChain = new Map<string, string[]>();
   for (const id of new Set(tokenIds)) {
     const [chain, address] = id.split(":");
@@ -203,6 +208,8 @@ async function markets(tokenIds: string[]): Promise<Map<string, Market>> {
               const liquidity = num(pair.liquidity?.usd);
               const prev = out.get(id);
               if (prev && prev.liquidity >= liquidity) continue;
+              if (pair.dexId === "pumpfun" && !(liquidity > 0)) onCurve.add(id);
+              else onCurve.delete(id);
               out.set(id, { price, liquidity, marketCap: num(pair.marketCap) || num(pair.fdv), symbol: pair.baseToken?.symbol || "?" });
             }
           })
@@ -211,6 +218,13 @@ async function markets(tokenIds: string[]): Promise<Map<string, Market>> {
     }
   }
   await Promise.all(jobs);
+  if (onCurve.size) {
+    const sol = await solUsd();
+    for (const id of onCurve) {
+      const market = out.get(id);
+      if (market) market.liquidity = curveLiquidity(market.marketCap, sol);
+    }
+  }
   return out;
 }
 
@@ -243,7 +257,7 @@ async function readWallet(address: string, lastRef: string, now: number, solUsd:
       usd,
       price,
       marketCap: info?.marketCap ?? 0,
-      liquidity: info?.liquidity ?? 0,
+      liquidity: info?.dex === "pumpfun" && !(info.liquidity > 0) ? curveLiquidity(info.marketCap, sol) : (info?.liquidity ?? 0),
       fraction: swap.side === "sell" ? soldShare(swap.qty, num((swap as { left?: number }).left)) : 0,
     };
   });
@@ -251,7 +265,7 @@ async function readWallet(address: string, lastRef: string, now: number, solUsd:
   return { trades: trades.reverse(), next };
 }
 
-async function readTrader(sql: Sql, userId: string, lastRef: string, now: number): Promise<Read> {
+async function readTrader(sql: Sql, userId: string, lastRef: string, now: number, solUsd: () => Promise<number>): Promise<Read> {
   const after = /^\d+$/.test(lastRef) ? lastRef : "";
   if (!after) {
     const top = await sql<{ id: string }>`select coalesce(max(id), 0)::text as id from paper_trades where user_id = ${userId}`;
@@ -282,7 +296,7 @@ async function readTrader(sql: Sql, userId: string, lastRef: string, now: number
     select token_id, qty from paper_positions where user_id = ${userId} and token_id = any(${[...new Set(own.map((row) => row.token_id))]})
   `;
   const left = new Map(held.map((row) => [row.token_id, num(row.qty)]));
-  const info = await markets(own.filter((row) => row.side === "buy").map((row) => row.token_id));
+  const info = await markets(own.filter((row) => row.side === "buy").map((row) => row.token_id), solUsd);
   return {
     next,
     trades: own.map((row): SourceTrade => {
@@ -305,39 +319,31 @@ async function readTrader(sql: Sql, userId: string, lastRef: string, now: number
   };
 }
 
-/** A pump.fun / Fomo trader's new trades. The cursor is the time of the last trade seen. */
-async function readPlatform(sourceId: string, lastRef: string, now: number): Promise<Read> {
-  const { traderTape } = await import("@/lib/platform-profile.server");
-  const seen = Number(lastRef);
-  // First sight: start from now, copy nothing.
-  if (!lastRef || !Number.isFinite(seen)) return { trades: [], next: String(now) };
-  const all = await traderTape(sourceId.slice(sourceId.indexOf(":") + 1), Math.max(seen, now - COPY_FRESH_MS));
-  if (!all.length) return { trades: [], next: lastRef };
-  // They also trade on chains the desk doesn't have; those can't be copied.
-  const tape = all.filter((row) => isDeskChain(row.chain));
-  const info = await markets(tape.map((row) => `${row.chain}:${row.address}`));
-  return {
-    next: String(all[all.length - 1].time),
-    trades: tape.map((row): SourceTrade => {
-      const tokenId = `${row.chain}:${row.address}`;
-      const market = info.get(tokenId);
-      return {
-        ref: `ct:${row.ref}`,
-        time: row.time,
-        side: row.side,
-        tokenId,
-        chain: row.chain,
-        address: row.address,
-        symbol: market?.symbol || row.symbol,
-        usd: row.usd,
-        price: market?.price ?? 0,
-        marketCap: market?.marketCap ?? 0,
-        liquidity: market?.liquidity ?? 0,
-        // The tape doesn't say how much of their bag they sold, so a sell closes the whole copy.
-        fraction: row.side === "sell" ? 1 : 0,
-      };
-    }),
-  };
+/** Trades from the pump.fun / Fomo feed, with the coin's market now. */
+async function priceTape(tape: TapeTrade[], solUsd: () => Promise<number>): Promise<SourceTrade[]> {
+  const info = await markets(tape.map((row) => `${row.chain}:${row.address}`), solUsd);
+  // The desk uses DexScreener's spelling of an EVM address; the feed may use another letter case.
+  const spelled = new Map([...info.keys()].map((id) => [id.toLowerCase(), id]));
+  return tape.map((row): SourceTrade => {
+    const raw = `${row.chain}:${row.address}`;
+    const tokenId = row.chain === "solana" ? raw : (spelled.get(raw.toLowerCase()) ?? raw);
+    const market = info.get(tokenId);
+    return {
+      ref: `ct:${row.ref}`,
+      time: row.time,
+      side: row.side,
+      tokenId,
+      chain: row.chain,
+      address: tokenId.slice(tokenId.indexOf(":") + 1),
+      symbol: market?.symbol || row.symbol,
+      usd: row.usd,
+      price: market?.price ?? 0,
+      marketCap: market?.marketCap ?? 0,
+      liquidity: market?.liquidity ?? 0,
+      // The feed doesn't say how much of their bag they sold, so a sell closes the whole copy.
+      fraction: row.side === "sell" ? 1 : 0,
+    };
+  });
 }
 
 // ---------------------------------------------------------------- the run
@@ -365,7 +371,7 @@ export async function runCopyTrades(sql: Sql, userId: string | null = null, now 
   `;
   const checked = new Map(cursors.map((row) => [`${row.source_kind}:${row.source_id}`, ms(row.checked_at) ?? 0]));
   const due = sourceRows
-    .filter((row) => now - (checked.get(`${row.source_kind}:${row.source_id}`) ?? 0) >= everyMs(row.source_kind))
+    .filter((row) => row.source_kind !== "platform" && now - (checked.get(`${row.source_kind}:${row.source_id}`) ?? 0) >= everyMs(row.source_kind))
     .sort((a, b) => (checked.get(`${a.source_kind}:${a.source_id}`) ?? 0) - (checked.get(`${b.source_kind}:${b.source_id}`) ?? 0))
     .slice(0, SOURCES_PER_RUN);
 
@@ -388,7 +394,11 @@ export async function runCopyTrades(sql: Sql, userId: string | null = null, now 
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, due.length) }, worker));
+  const jobs = Array.from({ length: Math.min(4, due.length) }, worker);
+  if (sourceRows.some((row) => row.source_kind === "platform")) {
+    jobs.push(runPlatforms(sql, now, solUsd, report).catch((err) => console.error("[copy] pump.fun / Fomo run failed", err)));
+  }
+  await Promise.all(jobs);
   return report;
 }
 
@@ -428,8 +438,6 @@ async function runSource(
   let read: Read;
   if (kind === "wallet") {
     read = await readWallet(sourceId, cursor.lastRef, now, solUsd);
-  } else if (kind === "platform") {
-    read = await readPlatform(sourceId, cursor.lastRef, now);
   } else {
     const owner = ruleRows.find((row) => row.source_user)?.source_user ?? "";
     const visible = owner
@@ -440,16 +448,67 @@ async function runSource(
       await sql`update copy_cursors set last_ref = '' where source_kind = ${kind} and source_id = ${sourceId}`;
       return;
     }
-    read = await readTrader(sql, owner, cursor.lastRef, now);
+    read = await readTrader(sql, owner, cursor.lastRef, now, solUsd);
   }
   if (read.next !== cursor.lastRef) {
     await sql`update copy_cursors set last_ref = ${read.next} where source_kind = ${kind} and source_id = ${sourceId}`;
   }
-  if (!read.trades.length) return;
+  await copyAll(sql, ruleRows, read.trades, now, solUsd, report);
+}
 
+/**
+ * Every copied pump.fun / Fomo trader, whoever copies them, in one shared read: whichever desk or
+ * scheduler run gets the lease serves all of them. Up to 25 traders a read, longest unread first.
+ */
+async function runPlatforms(sql: Sql, now: number, solUsd: () => Promise<number>, report: CopyRunReport) {
+  if (!feedOn()) return;
+  const lease = await claimCursor(sql, "platform", FEED_ROW, FEED_EVERY_MS);
+  if (!lease) return;
+  const sources = await sql<{ source_id: string; last_ref: string | null }>`
+    select s.source_id, c.last_ref
+    from (select distinct r.source_id from copy_rules r join profiles p on p.user_id = r.user_id and p.banned = false
+          where r.source_kind = 'platform' and r.enabled = true) s
+    left join copy_cursors c on c.source_kind = 'platform' and c.source_id = s.source_id
+    order by c.checked_at asc nulls first limit ${FEED_TRADERS}
+  `;
+  const known = sources.map((row) => {
+    const cursor = readFeedCursor(row.last_ref ?? "");
+    // First sight: start from now, copy nothing.
+    return { id: row.source_id, handle: row.source_id.slice(row.source_id.indexOf(":") + 1), cursor: cursor ?? { from: now, seen: {} }, since: cursor ? feedSince(cursor, now, COPY_FRESH_MS) : now };
+  });
+  const wants = new Map<string, number>();
+  for (const row of known) wants.set(row.handle, Math.min(row.since, wants.get(row.handle) ?? row.since));
+  const read = await readFeed([...wants].map(([handle, since]) => ({ handle, since })));
+  await saveFeedState(sql, read.status, readFeedState(lease.lastRef), now);
+
+  for (const row of known) {
+    const trades = read.trades.get(row.handle);
+    // Not read this time: the cursor stays, so nothing is lost.
+    if (!trades) continue;
+    report.sources += 1;
+    const { fresh, next } = takeFresh(row.cursor, trades, row.since);
+    await sql`
+      insert into copy_cursors (source_kind, source_id, last_ref, checked_at) values ('platform', ${row.id}, ${JSON.stringify(next)}, now())
+      on conflict (source_kind, source_id) do update set last_ref = excluded.last_ref, checked_at = excluded.checked_at
+    `;
+    // They also trade on chains the desk doesn't have; those can't be copied.
+    const usable = fresh.filter((trade) => isDeskChain(trade.chain));
+    if (!usable.length) continue;
+    const ruleRows = await sql<RuleRow>`
+      select r.* from copy_rules r join profiles p on p.user_id = r.user_id and p.banned = false
+      where r.source_kind = 'platform' and r.source_id = ${row.id} and r.enabled = true
+    `;
+    await copyAll(sql, ruleRows, await priceTape(usable, solUsd), now, solUsd, report);
+  }
+}
+
+/** Put a source's new trades through every rule that follows it. */
+async function copyAll(sql: Sql, ruleRows: RuleRow[], trades: SourceTrade[], now: number, solUsd: () => Promise<number>, report: CopyRunReport) {
   const rules = ruleRows.map((row) => ({ rule: toRule(row), userId: row.user_id }));
-  for (const trade of read.trades) {
+  for (const trade of trades) {
     for (const { rule, userId } of rules) {
+      // Someone else may already be copying this source: a new rule only copies what comes after it.
+      if (trade.time > 0 && trade.time < rule.createdAt) continue;
       try {
         if (trade.side === "buy") await copyBuy(sql, userId, rule, trade, now, solUsd, report);
         else await copySell(sql, userId, rule, trade, report);
@@ -620,6 +679,9 @@ export async function placeExits(
 
 async function copySell(sql: Sql, userId: string, rule: CopyRule, trade: SourceTrade, report: CopyRunReport) {
   const open = await copiedHoldings(sql, userId, rule, true);
+  // The same EVM address can come in another letter case than the copy was saved with.
+  const same = trade.chain === "solana" ? undefined : [...open.keys()].find((id) => id.toLowerCase() === trade.tokenId.toLowerCase());
+  if (same && same !== trade.tokenId) trade = { ...trade, tokenId: same, address: same.slice(same.indexOf(":") + 1) };
   const copied = open.get(trade.tokenId) ?? 0;
   const share = planCopySell(rule, trade, copied);
   // Nothing copied of this coin, or sells aren't copied: stay quiet.

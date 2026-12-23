@@ -5,14 +5,12 @@ import {
   parseCopyTopProfile,
   parseHyperliquid,
   parseSearch,
-  parseTape,
   parseTrackerProfile,
   TRACKER_CLOSED_MAX,
   TRACKER_OPEN_MAX,
   type PlatformProfile,
   type ProfileAnswer,
   type ProfileTrade,
-  type TapeTrade,
   type TraderHit,
 } from "@/lib/platform-profile-core";
 import { memo, upstreamFetch } from "@/lib/upstream";
@@ -118,13 +116,6 @@ export async function platformProfile(platform: PlatformId, id: string): Promise
 
 export async function searchTraders(query: string): Promise<TraderHit[]> {
   return memo(`trader-search:${query.toLowerCase()}`, 5 * 60_000, STALE_MS, async () => parseSearch(await json(`${COPY_TOP}/search?query=${encodeURIComponent(query)}`, copyTopHeaders())));
-}
-
-/** New trades by one pump.fun / Fomo trader since `after` (ms), oldest first. Needs the copy.top key. */
-export async function traderTape(handle: string, after: number): Promise<TapeTrade[]> {
-  if (!env("COPYTOP_API_KEY")) return [];
-  const params = new URLSearchParams({ traders: handle, since: new Date(after).toISOString(), limit: "30" });
-  return parseTape(await json(`${COPY_TOP}/trades?${params}`, copyTopHeaders()), handle, after);
 }
 
 export function canCopyPlatform(platform: PlatformId) {

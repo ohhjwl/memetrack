@@ -167,6 +167,11 @@ export function envChecks(env: Env, origin = ""): Check[] {
       ? { id: "st-key", group: "Data", label: "Axiom board", level: "ok", detail: "SOLANA_TRACKER_API_KEY is set." }
       : { id: "st-key", group: "Data", label: "Axiom board", level: "info", detail: "The Axiom tab says it needs a key (optional)." },
   );
+  add(
+    val(env, "COPYTOP_API_KEY")
+      ? { id: "copytop-key", group: "Data", label: "Copy pump.fun / Fomo traders", level: "ok", detail: "COPYTOP_API_KEY is set. The Copy view shows whether the feed is live." }
+      : { id: "copytop-key", group: "Data", label: "Copy pump.fun / Fomo traders", level: "info", detail: "Off: COPYTOP_API_KEY is not set. Copying by wallet still works.", fix: "Get a key at copy.top/account#api and add it as COPYTOP_API_KEY (Secret, Production). copy.top's free key is for personal use and testing; a site other people use needs its paid plan (copy.top/api)." },
+  );
 
   return out;
 }

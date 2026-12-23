@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { ProfileFeedNote } from "@/components/copy-feed-note";
+import type { CopyFeed } from "@/lib/copy-feed-core";
 import { ExternalLink, Link2, Quote, ShieldAlert, ShieldCheck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { ChainChip } from "@/components/chain-chip";
@@ -59,7 +61,7 @@ export function PlatformProfileView({
 }) {
   const load = useServerFn(loadPlatformProfile);
   const key = refKey(target);
-  const [answer, setAnswer] = useState<{ key: string; value: ProfileAnswer } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; value: ProfileAnswer & { feed?: CopyFeed } } | null>(null);
   const [retry, setRetry] = useState(0);
   const got = useRef("");
 
@@ -126,18 +128,20 @@ export function PlatformProfileView({
       </section>
     );
   }
-  return <Loaded key={key} profile={current.profile} canCopy={current.canCopy} copy={copy} onOpenCoin={onOpenCoin} onWallet={onWallet} />;
+  return <Loaded key={key} profile={current.profile} canCopy={current.canCopy} feed={current.feed} copy={copy} onOpenCoin={onOpenCoin} onWallet={onWallet} />;
 }
 
 function Loaded({
   profile,
   canCopy,
+  feed,
   copy,
   onOpenCoin,
   onWallet,
 }: {
   profile: PlatformProfile;
   canCopy: boolean;
+  feed?: CopyFeed;
   copy: CopyAccess;
   onOpenCoin?: (coin: ProfileCoin) => void;
   onWallet?: (address: string) => void;
@@ -271,6 +275,16 @@ function Loaded({
                 : undefined
           }
         />
+        {platform === "pumpfun" || platform === "fomo" ? (
+          <ProfileFeedNote
+            feed={feed}
+            canCopy={canCopy}
+            copying={copy.rules.some((rule) => rule.enabled && rule.sourceKind === source.kind && rule.sourceId === source.id)}
+            label={label}
+            name={profile.name}
+            onCopy={copy.onAdvanced}
+          />
+        ) : null}
         <CopyCheck profile={profile} />
       </aside>
     </div>

@@ -592,7 +592,7 @@ export function parseTape(answer: unknown, handle: string, after: number): TapeT
     const time = when(row.at);
     const token = address(row.token);
     const chain = deskChain(row.chain);
-    if (row.handle !== handle || time == null || time <= after || !token || !chain || (row.side !== "buy" && row.side !== "sell")) continue;
+    if (String(row.handle).toLowerCase() !== handle.toLowerCase() || time == null || time <= after || !token || !chain || (row.side !== "buy" && row.side !== "sell")) continue;
     // No trade id is given: same moment, coin, side and size is one trade, numbered if it repeats.
     const base = `${time}:${token}:${row.side}:${num(row.usd) ?? 0}`;
     const n = seen.get(base) ?? 0;

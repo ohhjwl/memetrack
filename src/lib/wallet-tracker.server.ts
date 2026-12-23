@@ -31,10 +31,12 @@ export type Meta = {
   liquidity: number;
   change24: number;
   pair: string;
+  dex?: string;
 };
 
 type Pair = {
   chainId?: string;
+  dexId?: string;
   pairAddress?: string;
   baseToken?: { address?: string; symbol?: string; name?: string };
   priceUsd?: string;
@@ -103,6 +105,7 @@ export async function coinMeta(mints: string[]): Promise<Map<string, Meta>> {
             liquidity: num(pair.liquidity?.usd),
             change24: num(pair.priceChange?.h24),
             pair: pair.pairAddress || "",
+            dex: pair.dexId,
           }
         : null;
     cacheSet(metaCache, mint, { at: now, meta });
