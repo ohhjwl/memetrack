@@ -13,6 +13,7 @@ import type { SwapPreview } from "@/lib/jupiter";
 import { EvmSwapPanel } from "@/components/evm-swap-panel";
 import { EVM_SWAPS_ON } from "@/lib/evm-swap";
 import { isEvmChain } from "@/lib/chains";
+import { curveAt, isPaperToken, quoteBuy, quoteSell } from "@/lib/coin-maker-core";
 import { compactAmount, impactLevel, priorityLabel, slippageLabel, AUTO_SLIPPAGE } from "@/lib/swap-core";
 
 /** The real-wallet side of the ticket, filled in by the desk. */
@@ -148,6 +149,10 @@ export function TradeTicket({
         : 0;
   const usdOut = walletBuy ? (solUsd > 0 && raw > 0 ? raw * solUsd : 0) : spend;
   const qtyOut = token.price > 0 && (walletBuy ? usdOut : spend) > 0 ? (walletBuy ? usdOut : spend) / token.price : 0;
+  // Coins made on MemeTrack fill along their curve, so the size itself moves the price.
+  const made = isPaperToken(token);
+  const curve = made && token.price > 0 ? curveAt(token.price, token.marketCap / token.price) : null;
+  const madeQuote = curve && spend > 0 ? (side === "buy" ? quoteBuy(curve, spend) : quoteSell(curve, Math.min(qtyOut, paper?.qty ?? 0))) : null;
   const presets = walletSell ? SELL_PRESETS : walletBuy ? SOL_PRESETS : buySizes;
 
   // Live quote for wallet swaps, so the trader sees what they get before the wallet pops up.
@@ -232,6 +237,7 @@ export function TradeTicket({
       return;
     }
     if (paper?.on) paper.onBuy(next);
+    else if (made) toast("Turn on paper trade in Settings to trade this coin");
     else if (token.chain === "solana") onSwap(next);
     else window.open(venueHref, "_blank", "noopener,noreferrer");
   };
@@ -439,10 +445,25 @@ export function TradeTicket({
       <p className="px-1 pt-2 text-sm tabular-nums text-faint">
         {walletBuy ? (usdOut > 0 ? `≈ ${money(usdOut)}` : solUsd > 0 ? "$0" : "SOL price loading") : walletSell && spend > 0 ? `≈ ${money(spend)}` : `$${spend ? spend.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "0"}`}
       </p>
-      {qtyOut > 0 && !(walletLive && quoteKey && previewFn) ? (
+      {qtyOut > 0 && !made && !(walletLive && quoteKey && previewFn) ? (
         <p className="px-1 text-xs tabular-nums text-muted">
           ≈ {qtyOut < 1 ? qtyOut.toPrecision(3) : qtyOut.toFixed(2)} {token.symbol}
           {walletFill && live && live.holding > 0 ? ` · bag ${live.holding < 1 ? live.holding.toPrecision(3) : live.holding.toFixed(2)}` : ""}
+        </p>
+      ) : null}
+
+      {madeQuote ? (
+        <p className="px-1 text-xs tabular-nums text-muted" aria-live="polite">
+          {madeQuote.ok ? (
+            <>
+              You get about {side === "buy" ? `${compactAmount(madeQuote.qty)} ${token.symbol}` : money(madeQuote.usd)}. Moves the price{" "}
+              <span className={madeQuote.impactPct >= 10 ? "font-semibold text-down" : ""}>{madeQuote.impactPct < 0.1 ? "<0.1" : madeQuote.impactPct.toFixed(1)}%</span>.
+            </>
+          ) : side === "buy" ? (
+            "That's more than what's left of the supply."
+          ) : (
+            "You don't hold any yet."
+          )}
         </p>
       ) : null}
 
@@ -534,7 +555,9 @@ export function TradeTicket({
             : "Connect a wallet to buy and sell this coin here."
           : paper?.on
             ? `Paper cash ${money(paper.cash)}. Nothing is charged.`
-            : `Opens ${venueLabel}. Nothing is charged.`}
+            : made
+              ? "Turn on paper trade in Settings to trade this coin."
+              : `Opens ${venueLabel}. Nothing is charged.`}
         {quickOn ? " Presets trade immediately." : " Presets only fill the box."}
       </p>
       {paper?.safety && paper.safety.reasons.length > 0 && !walletFill ? (
@@ -556,6 +579,7 @@ export function TradeTicket({
               />
             </div>
           ) : null}
+          {made ? null : (
           <form
             className="flex gap-2"
             onSubmit={(event) => {
@@ -569,7 +593,8 @@ export function TradeTicket({
               Arm
             </button>
           </form>
-          <div className="flex gap-2">
+          )}
+          <div className={cn("flex gap-2", made && "hidden")}>
             <a href={venueHref} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-xl border border-line bg-panel text-sm font-medium hover:bg-chip">
               Open {venueLabel}
             </a>
@@ -577,7 +602,7 @@ export function TradeTicket({
               Copy CA
             </button>
           </div>
-          <p className="text-xs text-faint">Now {price(token.price)}. Keys 1–4 hit the size chips. Wallet swaps are non-custodial.</p>
+          <p className="text-xs text-faint">Now {price(token.price)}. Keys 1–4 hit the size chips.{made ? "" : " Wallet swaps are non-custodial."}</p>
         </div>
       ) : null}
     </div>

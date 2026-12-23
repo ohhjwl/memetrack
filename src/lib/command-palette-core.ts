@@ -31,6 +31,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "chain", label: "Chain tracker", group: "Go to", keywords: "whales on-chain solana" },
   { id: "copy", label: "Copy trading", group: "Go to", keywords: "copy follow" },
   { id: "contest", label: "Weekly contest", group: "Go to", keywords: "season prize" },
+  { id: "create", label: "Create a coin", group: "Go to", keywords: "make launch mint pump paper real token" },
   { id: "learn", label: "Learn course", group: "Go to", keywords: "lessons tutorial quiz" },
   { id: "settings", label: "Settings", group: "Go to", keywords: "preferences account display alerts" },
   { id: "guides", label: "Guides and shortcuts", group: "Actions", keywords: "help tutorial keyboard", shortcut: "?" },

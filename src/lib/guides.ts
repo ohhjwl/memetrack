@@ -16,6 +16,7 @@ export type GuideAction =
   | "wallets"
   | "chain"
   | "learn"
+  | "create"
   | "settings-trading"
   | "settings-wallets"
   | "settings-alerts";
@@ -189,6 +190,21 @@ export const GUIDES: Guide[] = [
     action: { label: "Open Wallet tracker", kind: "wallets" },
   },
   {
+    id: "create-coin",
+    title: "Make your own coin",
+    blurb: "A pretend coin people trade on paper, or a real one on pump.fun.",
+    minutes: 1,
+    level: "next",
+    steps: [
+      "Open Create, give it a name, a ticker and a picture.",
+      "Paper is free and pretend: anyone on MemeTrack can trade it with paper dollars, and every trade moves its price.",
+      "Real launches it on pump.fun from your own wallet. You see the exact SOL cost before you approve, and it can't be undone.",
+      "Find everyone's coins under Created in the coin list.",
+    ],
+    tip: "Created coins don't count on the leaderboard or in contests.",
+    action: { label: "Open Create", kind: "create" },
+  },
+  {
     id: "learn-course",
     title: "The Learn course",
     blurb: "Eight short modules on sizing, exits and reading a launch, with quizzes.",
@@ -216,6 +232,7 @@ export const GUIDE_ACTIONS: GuideAction[] = [
   "wallets",
   "chain",
   "learn",
+  "create",
   "settings-trading",
   "settings-wallets",
   "settings-alerts",

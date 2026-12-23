@@ -36,6 +36,10 @@ export function setPrioritySetting(next: PrioritySetting) {
   prioritySetting = next;
 }
 
+export function currentPriority(): PrioritySetting {
+  return prioritySetting;
+}
+
 // The wallet that is paid the platform fee. Jupiter cannot pay a wallet directly: it pays a token
 // account for one of the two coins in the swap. Every swap here has SOL on one side, so the fee is
 // taken in wrapped SOL and lands in this wallet's wrapped SOL account (see feeAccountStatus).
@@ -200,7 +204,7 @@ export async function solPriceUsd(): Promise<number> {
   return 0;
 }
 
-async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
   let reason = "Solana RPC did not answer";
   for (const url of RPCS) {
     try {
@@ -505,7 +509,7 @@ async function signAndSend(injected: InjectedWallet, tx: unknown): Promise<strin
 }
 
 /** Send signed bytes, checking with a simulation first so a doomed swap costs nothing. */
-async function sendSigned(bytes: Uint8Array): Promise<string> {
+export async function sendSigned(bytes: Uint8Array): Promise<string> {
   const { Connection } = await import("@solana/web3.js");
   let last: unknown = null;
   for (const url of RPCS) {
@@ -902,7 +906,7 @@ export async function mintDecimals(mint: string): Promise<number> {
   return decimals;
 }
 
-async function connectedSigner(expected?: string): Promise<{ injected: InjectedWallet; pubkey: string } | { error: string }> {
+export async function connectedSigner(expected?: string): Promise<{ injected: InjectedWallet; pubkey: string } | { error: string }> {
   const injected = signer();
   if (!injected) return { error: "Connect a wallet first" };
   try {
@@ -916,7 +920,7 @@ async function connectedSigner(expected?: string): Promise<{ injected: InjectedW
   }
 }
 
-function toBase64(bytes: Uint8Array) {
+export function toBase64(bytes: Uint8Array) {
   let text = "";
   for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i]);
   return btoa(text);

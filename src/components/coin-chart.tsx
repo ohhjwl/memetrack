@@ -57,6 +57,7 @@ import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 import { HoldersCard } from "@/components/holders-card";
 import { ChainChip } from "@/components/chain-chip";
 import { ShareCoinButton } from "@/components/share-coin";
+import { PaperCoinCard, type MadeCoinActions } from "@/components/paper-coin-card";
 import { explorerName, explorerToken } from "@/lib/chains";
 import { hasSafety } from "@/lib/safety";
 
@@ -211,6 +212,7 @@ export function CoinChart({
   seedSol,
   preferPaper,
   orderTicket,
+  madeCoin,
   ordersPanel,
   watchlist,
   onOpenWallet,
@@ -258,6 +260,8 @@ export function CoinChart({
   seedSol?: number | null;
   /** First-trade guide: the ticket opens on Paper. */
   preferPaper?: boolean;
+  /** Actions for coins made on MemeTrack (chain "paper"). */
+  madeCoin?: MadeCoinActions;
   orderTicket?: {
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -311,6 +315,7 @@ export function CoinChart({
   onLiveRef.current = onLive;
   const run = useServerFn(loadCandles);
   // Axiom, Pump and Fomo are Solana venues; other chains open the coin on DexScreener.
+  const made = token.chain === "paper";
   const label = token.chain === "solana" ? venueLabel(venue) : "DexScreener";
   const href = buyUrl(venue, token);
   const [liqFloor, setLiqFloor] = useState("");
@@ -906,16 +911,22 @@ export function CoinChart({
           </h2>
           <div className="flex items-center gap-1.5 text-xs text-faint">
             <ChainChip chain={token.chain} />
-            <a
-              href={explorerToken(token.chain, token.address)}
-              target="_blank"
-              rel="noreferrer"
-              title={`Open on ${explorerName(token.chain)}`}
-              className="font-mono underline-offset-2 hover:text-fg hover:underline"
-            >
-              {shortAddr(token.address)}
-            </a>
-            <SafetyBadge token={token} deep />
+            {made ? (
+              <span>Made on MemeTrack</span>
+            ) : (
+              <>
+                <a
+                  href={explorerToken(token.chain, token.address)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`Open on ${explorerName(token.chain)}`}
+                  className="font-mono underline-offset-2 hover:text-fg hover:underline"
+                >
+                  {shortAddr(token.address)}
+                </a>
+                <SafetyBadge token={token} deep />
+              </>
+            )}
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -946,19 +957,21 @@ export function CoinChart({
               >
                 <Star className="size-4" fill={watchlist.starred ? "currentColor" : "none"} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                aria-label={`Alerts for ${token.symbol}`}
-                title="Price move and volume spike alerts for this coin"
-                onClick={watchlist.onAlerts}
-                className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg",
-                  watchlist.alertOn && "border-hot/50 text-hot",
-                )}
-              >
-                <BellRing className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Alerts</span>
-              </button>
+              {made ? null : (
+                <button
+                  type="button"
+                  aria-label={`Alerts for ${token.symbol}`}
+                  title="Price move and volume spike alerts for this coin"
+                  onClick={watchlist.onAlerts}
+                  className={cn(
+                    "inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg",
+                    watchlist.alertOn && "border-hot/50 text-hot",
+                  )}
+                >
+                  <BellRing className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Alerts</span>
+                </button>
+              )}
             </>
           ) : null}
           <button
@@ -970,14 +983,16 @@ export function CoinChart({
             <Bell className="size-4" aria-hidden="true" />
             {unread > 0 ? <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
           </button>
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className="grid h-9 place-items-center rounded-full bg-fg px-4 text-sm font-semibold text-bg hover:opacity-90"
-          >
-            Open {label}
-          </a>
+          {made ? null : (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="grid h-9 place-items-center rounded-full bg-fg px-4 text-sm font-semibold text-bg hover:opacity-90"
+            >
+              Open {label}
+            </a>
+          )}
         </div>
       </header>
 
@@ -1295,40 +1310,54 @@ export function CoinChart({
             quickSizes={quickSizes}
             seedSol={seedSol}
             preferPaper={preferPaper}
-            orders={orderTicket}
+            orders={made ? undefined : orderTicket}
           />
-          {ordersPanel}
+          {made ? null : ordersPanel}
           <div className="min-h-0 flex-1 overflow-y-auto">
-          <SafetyCard token={token} rug={rug} loading={rugLoading} />
-          <HoldersCard token={token} onOpenWallet={onOpenWallet} />
+          {made ? (
+            <PaperCoinCard token={token} actions={madeCoin} />
+          ) : (
+            <>
+              <SafetyCard token={token} rug={rug} loading={rugLoading} />
+              <HoldersCard token={token} onOpenWallet={onOpenWallet} />
+            </>
+          )}
           <div className="grid grid-cols-3 gap-2 p-3 text-center">
             <Cell label="Mcap" value={money(token.marketCap)} />
             <Cell label="Liq" value={money(token.liquidity)} />
-            <Cell
-              label="Rug"
-              value={hasSafety(token.chain) ? (rugLoading ? "…" : (rug?.label ?? "—")) : "n/a"}
-              tone={rug?.label === "Good" ? "up" : rug?.label === "Bad" || rug?.label === "Risky" ? "down" : undefined}
-            />
-            <Cell label="Holders" value={rug?.totalHolders != null ? rug.totalHolders.toLocaleString() : "—"} />
-            <Cell
-              label="Top 10"
-              value={topTen != null ? `${topTen.toFixed(0)}%` : "—"}
-              tone={topTen != null && topTen >= 50 ? "down" : undefined}
-            />
+            {made ? null : (
+              <>
+                <Cell
+                  label="Rug"
+                  value={hasSafety(token.chain) ? (rugLoading ? "…" : (rug?.label ?? "—")) : "n/a"}
+                  tone={rug?.label === "Good" ? "up" : rug?.label === "Bad" || rug?.label === "Risky" ? "down" : undefined}
+                />
+                <Cell label="Holders" value={rug?.totalHolders != null ? rug.totalHolders.toLocaleString() : "—"} />
+                <Cell
+                  label="Top 10"
+                  value={topTen != null ? `${topTen.toFixed(0)}%` : "—"}
+                  tone={topTen != null && topTen >= 50 ? "down" : undefined}
+                />
+              </>
+            )}
             <Cell label="Age" value={token.created ? ago(token.created) : "—"} />
             <Cell label="5m buys" value={String(token.buys5 || 0)} tone="up" />
             <Cell label="5m sells" value={String(token.sells5 || 0)} tone="down" />
-            <Cell label="Mint" value={rug?.mintOn == null ? "—" : rug.mintOn ? "On" : "Off"} tone={rug?.mintOn ? "down" : "up"} />
-            {rug?.tax ? (
-              <Cell
-                label="Tax B/S"
-                value={`${rug.tax.buy == null ? "?" : rug.tax.buy.toFixed(rug.tax.buy >= 10 || rug.tax.buy === 0 ? 0 : 1)}/${rug.tax.sell == null ? "?" : rug.tax.sell.toFixed(rug.tax.sell >= 10 || rug.tax.sell === 0 ? 0 : 1)}%`}
-                tone={rug.honeypot || (rug.tax.sell ?? 0) >= 10 || (rug.tax.buy ?? 0) >= 10 ? "down" : "up"}
-              />
-            ) : (
-              <Cell label="Freeze" value={rug?.freezeOn == null ? "—" : rug.freezeOn ? "On" : "Off"} tone={rug?.freezeOn ? "down" : "up"} />
+            {made ? null : (
+              <>
+                <Cell label="Mint" value={rug?.mintOn == null ? "—" : rug.mintOn ? "On" : "Off"} tone={rug?.mintOn ? "down" : "up"} />
+                {rug?.tax ? (
+                  <Cell
+                    label="Tax B/S"
+                    value={`${rug.tax.buy == null ? "?" : rug.tax.buy.toFixed(rug.tax.buy >= 10 || rug.tax.buy === 0 ? 0 : 1)}/${rug.tax.sell == null ? "?" : rug.tax.sell.toFixed(rug.tax.sell >= 10 || rug.tax.sell === 0 ? 0 : 1)}%`}
+                    tone={rug.honeypot || (rug.tax.sell ?? 0) >= 10 || (rug.tax.buy ?? 0) >= 10 ? "down" : "up"}
+                  />
+                ) : (
+                  <Cell label="Freeze" value={rug?.freezeOn == null ? "—" : rug.freezeOn ? "On" : "Off"} tone={rug?.freezeOn ? "down" : "up"} />
+                )}
+                <Cell label="LP" value={rug?.locked == null ? "—" : rug.locked >= 90 ? "Locked" : `${rug.locked.toFixed(0)}%`} />
+              </>
             )}
-            <Cell label="LP" value={rug?.locked == null ? "—" : rug.locked >= 90 ? "Locked" : `${rug.locked.toFixed(0)}%`} />
             <Cell label="Vol" value={money(token.volume)} />
             <Cell label="5m" value={pct(token.change.m5)} tone={token.change.m5 >= 0 ? "up" : "down"} />
             <Cell label="1h" value={pct(token.change.h1)} tone={token.change.h1 >= 0 ? "up" : "down"} />
@@ -1343,7 +1372,7 @@ export function CoinChart({
               ))}
             </div>
           ) : null}
-          {onLiq ? (
+          {onLiq && !made ? (
             <form
               className="flex gap-2 px-3 pt-2"
               onSubmit={(event) => {
@@ -1393,11 +1422,13 @@ export function CoinChart({
             {rug?.locked != null ? ` · LP locked ${rug.locked.toFixed(0)}%` : ""}
             {rug?.totalHolders != null ? ` · ${rug.totalHolders.toLocaleString()} holders` : ""}
           </p>
-          <div className="flex gap-2 px-3 pt-3">
-            <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
-              Pair
-            </a>
-          </div>
+          {made ? null : (
+            <div className="flex gap-2 px-3 pt-3">
+              <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
+                Pair
+              </a>
+            </div>
+          )}
           {rug && rug.holders.length > 0 ? (
             <div className="px-3 pt-3">
               <p className="eyebrow">Top holders</p>
@@ -1428,7 +1459,7 @@ export function CoinChart({
               </div>
             </div>
           ) : null}
-          <div className="px-3 pb-4">{children}</div>
+          <div className="px-3 pb-4">{made ? null : children}</div>
           </div>
         </aside>
       </div>
@@ -1476,7 +1507,8 @@ function compactUsd(n: number) {
   const sign = n < 0 ? "-" : "";
   if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(1)}B`;
   if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
+  // Small coins need the decimal, or every label on the scale reads the same.
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(abs < 1e5 ? 1 : 0)}K`;
   if (abs >= 1) return `${sign}$${abs.toFixed(0)}`;
   // Axis ticks near zero (indicator panes, far-zoomed scales) read as $0, not "$5.4e-11".
   if (abs < 0.01) return "$0";

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { searchTokens, type Token } from "@/lib/market";
+import { loadTokensByIds, searchTokens, type Token } from "@/lib/market";
 import { savePushSub, removePushSub, addAlertTarget } from "./api";
 
 export function pushSupported() {
@@ -89,6 +89,12 @@ export function useCoinDeepLink(ready: boolean, open: (token: Token) => void) {
     window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
     const address = coin.split(":")[1];
     if (!address) return;
+    if (coin.startsWith("paper:")) {
+      loadTokensByIds([coin])
+        .then((found) => found[0] && open(found[0]))
+        .catch(() => undefined);
+      return;
+    }
     searchTokens(address)
       .then((hits) => {
         const match = hits.find((token) => token.id === coin) ?? hits.find((token) => token.address === address);
