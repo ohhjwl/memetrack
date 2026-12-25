@@ -3,15 +3,18 @@ import { Copy as CopyIcon, Pause, Play, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useModal } from "@/lib/a11y";
 import { Segmented, Switch } from "@/components/controls";
+import { CopyByWallet, FeedChip } from "@/components/copy-feed-note";
+import { feedText } from "@/lib/copy-feed-core";
+import { useFeedClock } from "@/lib/use-feed-clock";
 import { SWAP_FEE_LABEL } from "@/lib/swap-fee";
 import {
   MAX_RULES,
   PROMPT_TTL_MS,
   defaultRule,
-  isSourceId,
   sizeText,
   sourceKindText,
   sourceText,
+  walletFromText,
   type CopyMode,
   type CopyRule,
   type CopySizeKind,
@@ -191,7 +194,7 @@ export function CopyRuleEditor({
               </div>
             </div>
 
-            <ToggleRow title="Copy their sells" note="When they sell, sell the same share of your copy." on={form.copySells} onChange={(copySells) => set({ copySells })} />
+            <ToggleRow title="Copy their sells" note={source.kind === "platform" ? "When they sell any of a coin, sell your whole copy of it." : "When they sell, sell the same share of your copy."} on={form.copySells} onChange={(copySells) => set({ copySells })} />
             <ToggleRow title="One buy per coin" note="Skip their extra buys of a coin you already copied." on={form.oncePerCoin} onChange={(oncePerCoin) => set({ oncePerCoin })} />
             <ToggleRow title="Copying on" note="Pause to stop new copies. Open copies keep their exits." on={form.enabled} onChange={(enabled) => set({ enabled })} />
 
@@ -384,6 +387,8 @@ export function CopyDesk({
 }) {
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const now = useFeedClock();
+  const followsPlatform = copy.rules.some((rule) => rule.sourceKind === "platform" && rule.enabled);
   const activity = copy.trades.filter((trade) => trade.status !== "pending").slice(0, 60);
   const copied = copy.trades.filter((trade) => trade.status === "filled" || trade.status === "sent");
 
@@ -453,9 +458,9 @@ export function CopyDesk({
                   className="flex min-w-0 flex-1 justify-end gap-2 sm:flex-none"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const address = paste.trim();
-                    if (!isSourceId("wallet", address)) {
-                      toast("Paste a Solana wallet address");
+                    const address = walletFromText(paste);
+                    if (!address) {
+                      toast("Paste a Solana wallet address, or a pump.fun or Solscan link that has it");
                       return;
                     }
                     setPaste("");
@@ -499,6 +504,7 @@ export function CopyDesk({
                           <span className={cn("rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", rule.mode === "wallet" ? "bg-up/15 text-up" : "bg-chip text-muted")}>
                             {rule.mode === "wallet" ? "Wallet" : "Paper"}
                           </span>
+                          {rule.enabled && rule.sourceKind === "platform" ? <FeedChip feed={copy.feed} now={now} /> : null}
                           {!rule.enabled ? <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
                         </span>
                         <span className="block truncate text-xs text-faint">
@@ -539,6 +545,30 @@ export function CopyDesk({
                   ))}
                 </ul>
               )}
+            </section>
+
+            <section className="rounded-2xl border border-line bg-panel px-4 py-3.5" aria-labelledby="copy-feed">
+              <div className="flex items-center justify-between gap-3">
+                <h3 id="copy-feed" className="text-sm font-semibold">
+                  pump.fun and Fomo traders
+                </h3>
+                {copy.feed.status === "off" || followsPlatform ? (
+                  <FeedChip feed={copy.feed} now={now} />
+                ) : (
+                  <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">Ready</span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-muted" role="status">
+                {copy.feed.status === "off" || followsPlatform
+                  ? feedText(copy.feed, now).detail
+                  : "You can copy them. Open one from the pump.fun or Fomo tab of the Traders board and press Start copying."}
+              </p>
+              {copy.feed.status === "off" ? (
+                <>
+                  <p className="mt-2 text-sm text-muted">Copying by wallet works now: paste the Solana wallet they trade with, and MemeTrack follows it on the chain.</p>
+                  <CopyByWallet id="copy-feed-wallet" label="" onCopy={(source) => onEdit(source)} />
+                </>
+              ) : null}
             </section>
 
             <section className="rounded-2xl border border-line bg-panel" aria-labelledby="copy-activity">
@@ -591,7 +621,7 @@ export function CopyDesk({
             </section>
 
             <p className="text-xs text-faint">
-              How it works: MemeTrack reads each source about every 15 seconds while your desk is open, and every run of the scheduler otherwise. A copy fills after their trade,
+              How it works: MemeTrack reads wallets about every 15 seconds and pump.fun / Fomo traders about every 30 seconds while your desk is open, and every run of the scheduler otherwise. A copy fills after their trade,
               usually at a slightly different price. Wallet copies never move funds without your wallet's approval, and no keys are stored.
               {walletConnected ? "" : " Connect a wallet to approve wallet copies."}
             </p>

@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
+import type { CopyFeed } from "@/lib/copy-feed-core";
 import { MAX_RULES, cleanRule, type CopyRule, type CopyTrade } from "@/lib/copy-trade-core";
 
 export type { CopyRule, CopyTrade } from "@/lib/copy-trade-core";
-export type CopyState = { rules: CopyRule[]; trades: CopyTrade[] };
+export type CopyState = { rules: CopyRule[]; trades: CopyTrade[]; /** Can pump.fun and Fomo traders be copied right now? */ feed: CopyFeed };
 
 /** Per-user throttle for desk-driven copy checks. */
 const lastCheck = new Map<string, number>();
@@ -19,8 +20,9 @@ async function banned(userId: string) {
 async function state(userId: string): Promise<CopyState> {
   const sql = await getSql();
   const { listCopyTrades, listRules } = await import("@/lib/copy-trade.server");
-  const [rules, trades] = await Promise.all([listRules(sql, userId), listCopyTrades(sql, userId)]);
-  return { rules, trades };
+  const { copyFeed } = await import("@/lib/copy-feed.server");
+  const [rules, trades, feed] = await Promise.all([listRules(sql, userId), listCopyTrades(sql, userId), copyFeed(sql)]);
+  return { rules, trades, feed };
 }
 
 export const getCopyState = createServerFn({ method: "GET" })
@@ -50,8 +52,17 @@ export const saveCopyRule = createServerFn({ method: "POST" })
     if (data.sourceKind === "platform") {
       const { canCopyPlatform } = await import("@/lib/platform-profile.server");
       if (data.enabled && !canCopyPlatform(data.sourceId.startsWith("fomo:") ? "fomo" : "pumpfun")) {
-        return { ok: false, reason: "Copying pump.fun and Fomo traders isn't switched on yet" };
+        return { ok: false, reason: "Copying pump.fun and Fomo traders by name is off right now. If you know their Solana wallet, copy that instead." };
       }
+    }
+
+    // Nobody is following this source right now, so its cursor is old. Start it over, or the first
+    // read would copy trades made while copying was paused.
+    if (data.enabled) {
+      await sql`
+        delete from copy_cursors where source_kind = ${data.sourceKind} and source_id = ${data.sourceId}
+          and not exists (select 1 from copy_rules where source_kind = ${data.sourceKind} and source_id = ${data.sourceId} and enabled = true)
+      `;
     }
 
     const existing = await sql<{ id: string }>`
