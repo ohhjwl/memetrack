@@ -39,6 +39,11 @@ export type ProfilePosition = {
   dead?: boolean;
   /** Perps: "Short 15x · entry $43,770 · liq $57,218". */
   detail?: string;
+  /** Closed positions, where the provider says. */
+  invested?: number | null;
+  holdMin?: number | null;
+  buys?: number | null;
+  sells?: number | null;
 };
 
 export type ProfileTrade = {
@@ -52,12 +57,33 @@ export type ProfileTrade = {
   address: string | null;
   usd: number;
   marketCap: number | null;
+  /** `marketCap` is from the moment of the trade, so it can be compared with now. */
+  capAtTrade?: boolean;
   pnl: number | null;
 };
 
-export type ProfileThesis = { id: string; time: number; symbol: string; chain: string; address: string | null; text: string; ret: number | null; usd: number | null };
+export type ProfileThesis = { id: string; time: number; symbol: string; chain: string; address: string | null; text: string; ret: number | null; usd: number | null; /** Market cap where they got in, and at the provider's last look. */ entryCap: number | null; cap: number | null };
 
-export type CopySim = { sizeUsd: number; delaySec: number; positions: number; pnl: number; roi: number | null; traderRoi: number | null; winRate: number | null; maxDrawdown: number | null; capped: boolean };
+export type CopySim = { sizeUsd: number; delaySec: number; positions: number; pnl: number; roi: number | null; traderRoi: number | null; winRate: number | null; maxDrawdown: number | null; capped: boolean; /** Dollars lost to being late. */ delayCost: number | null };
+
+/** What a coin looks like right now, from DexScreener. */
+export type CoinNow = { marketCap: number; liquidity: number; change24: number };
+
+export type PerpCoin = { coin: string; closes: number; pnl: number; winRate: number | null };
+/** Hyperliquid only: how they trade and what it costs them. */
+export type PerpStyle = {
+  longShare: number | null;
+  leverage: number | null;
+  leveragePeak: number | null;
+  tradesPerDay: number | null;
+  takerShare: number | null;
+  /** Over the daily history (up to 90 days). */
+  fees: number | null;
+  funding: number | null;
+  liquidations: number | null;
+  /** Closes of the last 30 days by market. */
+  coins: PerpCoin[];
+};
 
 export type PlatformProfile = {
   platform: PlatformId;
@@ -84,6 +110,8 @@ export type PlatformProfile = {
   badges: ProfileBadge[];
   curve: ProfileCurve | null;
   top: ProfileTopTrade[];
+  /** Biggest losers, worst first. */
+  worst: ProfileTopTrade[];
   open: ProfilePosition[];
   closedPositions: ProfilePosition[];
   trades: ProfileTrade[];
@@ -91,6 +119,9 @@ export type PlatformProfile = {
   sim: CopySim | null;
   /** Coin pictures by Solana mint, where DexScreener has one. */
   images: Record<string, string>;
+  /** Market now by Solana mint, where DexScreener has one. */
+  coins: Record<string, CoinNow>;
+  perps: PerpStyle | null;
   source: string;
   url: string;
   fetchedAt: string;
@@ -255,19 +286,22 @@ function blank(platform: PlatformId, id: string, at: number): PlatformProfile {
     badges: [],
     curve: null,
     top: [],
+    worst: [],
     open: [],
     closedPositions: [],
     trades: [],
     theses: [],
     sim: null,
     images: {},
+    coins: {},
+    perps: null,
     source: "copy.top",
     url: "https://copy.top",
     fetchedAt: new Date(at).toISOString(),
   };
 }
 
-export function parseBacktest(answer: unknown): { sim: CopySim; curve: ProfileCurve | null; top: ProfileTopTrade[] } | null {
+export function parseBacktest(answer: unknown): { sim: CopySim; curve: ProfileCurve | null; top: ProfileTopTrade[]; worst: ProfileTopTrade[] } | null {
   const raw = obj(answer);
   const pnl = num(raw.pnl_usd);
   const size = num(raw.size_usd) ?? 100;
@@ -277,14 +311,15 @@ export function parseBacktest(answer: unknown): { sim: CopySim; curve: ProfileCu
   const capped = typeof raw.capped === "string" && raw.capped.length > 0;
   // `equity_by_day` is a running total.
   const days = fillDays(dailyFromEquity(list(raw.equity_by_day).map((row) => ({ day: String(row.day ?? ""), pnl: num(row.pnl_usd) ?? Number.NaN }))));
-  const top = list(raw.best)
-    .map((row): ProfileTopTrade | null => {
-      const gain = num(row.pnl_usd);
-      const symbol = text(row.symbol, 24);
-      if (gain == null || gain <= 0 || !symbol) return null;
-      return { symbol, chain: deskChain(row.chain), address: address(row.token), pnl: gain, ret: size > 0 ? gain / size : null, time: when(row.closed_at) };
-    })
-    .filter((row): row is ProfileTopTrade => row !== null);
+  const ends = (rows: unknown, sign: 1 | -1) =>
+    list(rows)
+      .map((row): ProfileTopTrade | null => {
+        const gain = num(row.pnl_usd);
+        const symbol = text(row.symbol, 24);
+        if (gain == null || gain * sign <= 0 || !symbol) return null;
+        return { symbol, chain: deskChain(row.chain), address: address(row.token), pnl: gain, ret: size > 0 ? gain / size : null, time: when(row.closed_at) };
+      })
+      .filter((row): row is ProfileTopTrade => row !== null);
   return {
     sim: {
       sizeUsd: size,
@@ -296,6 +331,7 @@ export function parseBacktest(answer: unknown): { sim: CopySim; curve: ProfileCu
       winRate: asFraction(raw.win_rate),
       maxDrawdown: num(raw.max_drawdown_usd),
       capped,
+      delayCost: num(raw.delay_cost_usd),
     },
     curve: days.length
       ? {
@@ -304,7 +340,8 @@ export function parseBacktest(answer: unknown): { sim: CopySim; curve: ProfileCu
           note: `Simulated by copy.top: $${size} into each trade, ${delay}s after them${capped ? `, their latest ${positions} closed trades` : ""}. Fees not counted.`,
         }
       : null,
-    top,
+    top: ends(raw.best, 1),
+    worst: ends(raw.worst, -1),
   };
 }
 
@@ -335,6 +372,7 @@ export function parseCopyTopProfile(platform: "pumpfun" | "fomo", answer: unknow
     curve: back?.curve ?? null,
     sim: back?.sim ?? null,
     top: back?.top ?? [],
+    worst: back?.worst ?? [],
     open: list(raw.open_positions).map((row) => ({
       symbol: text(row.symbol, 24) ?? "?",
       chain: deskChain(row.chain),
@@ -358,6 +396,7 @@ export function parseCopyTopProfile(platform: "pumpfun" | "fomo", answer: unknow
           address: address(row.token),
           usd: num(row.usd) ?? 0,
           marketCap: num(row.mcap),
+          capAtTrade: true,
           pnl: null,
         };
       })
@@ -367,7 +406,7 @@ export function parseCopyTopProfile(platform: "pumpfun" | "fomo", answer: unknow
         const body = text(row.text, 600);
         const time = when(row.at);
         if (!body || time == null) return null;
-        return { id: text(row.id, 80) ?? String(i), time, symbol: text(row.symbol, 24) ?? "?", chain: deskChain(row.chain), address: address(row.token), text: body, ret: num(row.sinceRet), usd: num(row.sinceUsd) };
+        return { id: text(row.id, 80) ?? String(i), time, symbol: text(row.symbol, 24) ?? "?", chain: deskChain(row.chain), address: address(row.token), text: body, ret: num(row.sinceRet), usd: num(row.sinceUsd), entryCap: num(row.entryMcap), cap: num(row.mcap) };
       })
       .filter((row): row is ProfileThesis => row !== null),
     url: safeProfileUrl(trader.url, "copy.top", `https://copy.top/t/${encodeURIComponent(id)}`),
@@ -393,11 +432,12 @@ export function parseHyperliquid(id: string, answer: unknown, history: unknown, 
   const ends = obj(closed);
   const roi = num(metrics.roi30d);
   const month = list(profile.windows).find((row) => row.window === "30d");
-  const perp = (row: Obj): ProfileTopTrade | null => {
+  const totals = obj(obj(history).totals);
+  const perp = (row: Obj, sign: 1 | -1): ProfileTopTrade | null => {
     const gain = num(row.pnl_usd);
     const size = num(row.size_usd);
     const coin = text(row.coin, 24);
-    if (gain == null || gain <= 0 || !coin) return null;
+    if (gain == null || gain * sign <= 0 || !coin) return null;
     // size_usd is what the close was worth, so the money in is size minus gain on a long, plus on a short.
     const cost = size == null ? 0 : /short/i.test(String(row.dir)) ? size + gain : size - gain;
     return { symbol: coin, chain: "hyperliquid", address: null, pnl: gain, ret: cost > 0 ? gain / cost : null, time: when(row.t) };
@@ -424,9 +464,33 @@ export function parseHyperliquid(id: string, answer: unknown, history: unknown, 
       .map((label) => ({ label, tone: "good" as const, detail: "" })),
     curve: days.length ? { kind: "realized", days, note: "Closed P&L per day after trading costs, funding included. Updates once a day." } : null,
     top: list(ends.best)
-      .map(perp)
+      .map((row) => perp(row, 1))
       .filter((row): row is ProfileTopTrade => row !== null)
       .slice(0, 5),
+    worst: list(ends.worst)
+      .map((row) => perp(row, -1))
+      .filter((row): row is ProfileTopTrade => row !== null)
+      .slice(0, 5),
+    perps: {
+      longShare: num(metrics.longShare),
+      leverage: num(metrics.leverageUsual),
+      leveragePeak: num(metrics.leveragePeak),
+      tradesPerDay: num(metrics.tradesPerDay),
+      takerShare: num(metrics.takerRatio),
+      fees: num(totals.trading_costs_usd),
+      funding: num(totals.funding_usd),
+      liquidations: num(totals.liquidations),
+      coins: list(ends.by_coin)
+        .map((row): PerpCoin | null => {
+          const coin = text(row.coin, 24);
+          const pnl = num(row.pnl_usd);
+          const rate = num(row.win_rate_pct);
+          return coin && pnl != null ? { coin, closes: num(row.closes) ?? 0, pnl, winRate: rate == null ? null : rate / 100 } : null;
+        })
+        .filter((row): row is PerpCoin => row !== null)
+        .sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl))
+        .slice(0, 8),
+    },
     open: list(live.positions).map((row) => {
       const size = num(row.size) ?? 0;
       const entry = num(row.entryPx);
@@ -492,6 +556,8 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
   const rows = list(held.positions);
   const openRows = list(obj(holding).positions);
   const openKnown = Array.isArray(obj(holding).positions);
+  // A wallet-wide count, there even when the list itself is cut off.
+  const heldCount = num(obj(obj(holding).stats).holding);
   const capped = rows.length >= TRACKER_CLOSED_MAX;
   const days = fillDays(
     list(perf.days).map((row) => ({ day: String(row.date ?? ""), pnl: num(row.realizedPnl) ?? 0 })),
@@ -523,14 +589,21 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
     const invested = num(row.invested) ?? 0;
     const made = num(gain.realized);
     if ((num(obj(row.counts).sells) ?? 0) > 0 && made != null) {
-      done.push(shape(row, num(row.proceeds) ?? 0, made, invested > 0 ? made / invested : null));
-      if (made > 0) wins += 1;
       const hold = num(obj(row.timing).holdTimeSecs);
+      done.push({
+        ...shape(row, num(row.proceeds) ?? 0, made, invested > 0 ? made / invested : null),
+        invested: invested > 0 ? invested : null,
+        holdMin: hold == null ? null : hold / 60,
+        buys: num(obj(row.counts).buys),
+        sells: num(obj(row.counts).sells),
+      });
+      if (made > 0) wins += 1;
       if (hold != null) holds.push(hold / 60);
     }
   }
   open.sort((a, b) => b.value - a.value);
   done.sort((a, b) => (b.pnl ?? 0) - (a.pnl ?? 0));
+  const asTrade = (row: ProfilePosition): ProfileTopTrade => ({ symbol: row.symbol, chain: row.chain, address: row.address, pnl: row.pnl ?? 0, ret: row.ret, time: null });
   return {
     ...blank("axiom", wallet, at),
     name: text(identity.name) ?? shortWallet(wallet),
@@ -541,13 +614,21 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
     winRate: done.length && !capped ? wins / done.length : null,
     closed: capped ? null : done.length || null,
     holdMin: capped ? null : median(holds),
-    openCount: openKnown && openRows.length < TRACKER_OPEN_MAX ? open.length : null,
+    openCount: !openKnown ? null : openRows.length < TRACKER_OPEN_MAX ? open.length : heldCount,
     volume: num(obj(perf.totals).volume),
     curve: days.length ? { kind: "realized", days, note: "Closed P&L per day for this wallet, from Solana Tracker." } : null,
     top: done
       .filter((row) => (row.pnl ?? 0) > 0)
       .slice(0, 5)
-      .map((row) => ({ symbol: row.symbol, chain: row.chain, address: row.address, pnl: row.pnl ?? 0, ret: row.ret, time: null })),
+      .map(asTrade),
+    // A full list holds the best results only, so its last rows aren't their worst.
+    worst: capped
+      ? []
+      : done
+          .filter((row) => (row.pnl ?? 0) < 0)
+          .slice(-5)
+          .reverse()
+          .map(asTrade),
     open,
     closedPositions: done,
     trades,
@@ -592,7 +673,7 @@ export function parseTape(answer: unknown, handle: string, after: number): TapeT
     const time = when(row.at);
     const token = address(row.token);
     const chain = deskChain(row.chain);
-    if (row.handle !== handle || time == null || time <= after || !token || !chain || (row.side !== "buy" && row.side !== "sell")) continue;
+    if (String(row.handle).toLowerCase() !== handle.toLowerCase() || time == null || time <= after || !token || !chain || (row.side !== "buy" && row.side !== "sell")) continue;
     // No trade id is given: same moment, coin, side and size is one trade, numbered if it repeats.
     const base = `${time}:${token}:${row.side}:${num(row.usd) ?? 0}`;
     const n = seen.get(base) ?? 0;

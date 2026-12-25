@@ -1,327 +1,158 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
-import { refreshTokens, type Token } from "@/lib/market";
+import { ChevronDown, Pause, Play } from "lucide-react";
+import { CallMark, CallSpark } from "@/components/call-parts";
+import { RowButton } from "@/components/controls";
+import { prefetchCandles } from "@/lib/candle-client";
+import {
+  CALL_KINDS,
+  agoLabel,
+  callReason,
+  feedRows,
+  moveLabel,
+  moveTone,
+  readCallView,
+  sinceCall,
+  summarizeCalls,
+  DEFAULT_CALL_VIEW,
+  type CallFilter,
+  type CallSort,
+  type CallView,
+  type FeedRow,
+} from "@/lib/callouts-core";
+import { useCallouts } from "@/lib/callouts-store";
+import type { Token } from "@/lib/market";
 import { cn, money, pct, price } from "@/lib/utils";
 
-/** How often the feed re-prices its coins and looks for new callouts. */
-const REFRESH_MS = 15_000;
-/** A coin becomes a callout when it is in the top HOT_RANK by 1h move. */
-const HOT_RANK = 10;
-/** The same coin isn't called again within this window. */
-const RECALL_MS = 2 * 60 * 60 * 1000;
-/** Calls older than this drop off the feed. */
-const KEEP_MS = 24 * 60 * 60 * 1000;
-const MAX_CALLS = 20;
 /** New callouts stay highlighted this long. */
 const FRESH_MS = 12_000;
-const STORE_KEY = "mt-callouts";
 const PAUSE_KEY = "mt-callouts-paused";
+const VIEW_KEY = "mt-callouts-view";
 
-type Call = {
-  id: string;
-  /** When the coin was called. */
-  at: number;
-  /** Market cap at the moment it was called. */
-  mcAt: number;
-  /** Last known token data, so a call still renders after the coin leaves the trending feed. */
-  token: Token;
-};
+const FILTERS: { id: CallFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "up", label: "Up" },
+  { id: "down", label: "Down" },
+];
 
-function readCalls(): Call[] {
+function remember(key: string, value: string) {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]") as unknown;
-    if (!Array.isArray(raw)) return [];
-    const cutoff = Date.now() - KEEP_MS;
-    return raw
-      .filter((item): item is Call => !!item && typeof item.id === "string" && typeof item.at === "number" && !!item.token)
-      .filter((item) => item.at >= cutoff)
-      .slice(0, MAX_CALLS);
+    localStorage.setItem(key, value);
   } catch {
-    return [];
+    // Storage blocked: the choice lasts for this visit.
   }
-}
-
-function writeCalls(calls: Call[]) {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(calls.slice(0, MAX_CALLS)));
-  } catch {
-    // Storage full or blocked: the feed still works for this visit.
-  }
-}
-
-function ago(ts: number, now: number) {
-  const secs = Math.max(0, Math.round((now - ts) / 1000));
-  if (secs < 45) return "just now";
-  const mins = Math.max(1, Math.round(secs / 60));
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  return `${hours}h ago`;
-}
-
-/** Compact move label: +184% / +12% / +4.2%. */
-function move(value: number) {
-  const abs = Math.abs(value);
-  const text = abs >= 10 ? abs.toFixed(0) : abs.toFixed(1);
-  return `${value >= 0 ? "+" : "-"}${text}%`;
-}
-
-function hotList(pool: Token[]) {
-  return [...pool]
-    .filter((token) => token.price > 0 && Number.isFinite(token.change.h1))
-    .sort((a, b) => Math.abs(b.change.h1) - Math.abs(a.change.h1))
-    .slice(0, HOT_RANK);
 }
 
 /**
- * Callouts: coins making the biggest 1h moves, as a feed that keeps itself current.
- * Every 15s it re-prices every coin on the desk plus every coin already called, so prices
- * tick in place and a coin that breaks into the top 10 movers shows up at the top,
- * highlighted. Pause (or hovering / focusing the list) holds new callouts in a queue so
- * the list never jumps under the cursor; prices keep updating while held.
+ * Callouts: coins making the biggest 1h moves, written down as they happen and followed after.
+ * The list itself lives in callouts-store (shared with the chart). Pause, or hovering / focusing
+ * the list, holds new callouts back so rows never jump under the cursor; prices keep updating.
  */
-export function CalloutsFeed({ tokens, onPick }: { tokens: Token[]; onPick: (token: Token) => void }) {
-  const [calls, setCalls] = useState<Call[]>([]);
-  const [queued, setQueued] = useState<Call[]>([]);
-  const [pool, setPool] = useState<Token[]>([]);
+export function CalloutsFeed({ onPick }: { onPick: (token: Token) => void }) {
+  const { calls, updated, failed } = useCallouts();
+  const [view, setViewState] = useState<CallView>(DEFAULT_CALL_VIEW);
   const [paused, setPaused] = useState(false);
   const [holding, setHolding] = useState(false);
-  const [updated, setUpdated] = useState(0);
-  const [failed, setFailed] = useState(false);
+  /** While held: only calls up to this moment are listed. */
+  const [cut, setCut] = useState<number | null>(null);
+  /** Calls let through after a hold are highlighted as new too. */
+  const [released, setReleased] = useState({ from: Infinity, until: 0 });
   const [now, setNow] = useState(() => Date.now());
-  const [fresh, setFresh] = useState<Record<string, number>>({});
-  const [flash, setFlash] = useState<Record<string, "up" | "down">>({});
-  const [announce, setAnnounce] = useState("");
-
-  const loaded = useRef(false);
-  const callsRef = useRef<Call[]>([]);
-  const queuedRef = useRef<Call[]>([]);
-  const basisRef = useRef<Token[]>(tokens);
-  const lastPrice = useRef(new Map<string, number>());
+  const [open, setOpen] = useState<string | null>(null);
   const held = paused || holding;
-  const heldRef = useRef(held);
-  heldRef.current = held;
-  callsRef.current = calls;
-  queuedRef.current = queued;
 
-  // Restore the feed and the pause switch from this device.
   useEffect(() => {
-    setCalls(readCalls());
     try {
+      setViewState(readCallView(localStorage.getItem(VIEW_KEY)));
       setPaused(localStorage.getItem(PAUSE_KEY) === "1");
     } catch {
-      // ignore
+      // Storage blocked: defaults.
     }
-    loaded.current = true;
   }, []);
 
-  // The desk's trending pull (every 45s) is the candidate pool.
-  useEffect(() => {
-    basisRef.current = tokens;
-    if (tokens.length === 0) return;
-    setPool(tokens);
-    setUpdated(Date.now());
-  }, [tokens]);
-
-  // Fast re-price of the desk coins plus every called coin. Skipped while the tab is hidden.
-  useEffect(() => {
-    let stop = false;
-    let busy = false;
-    const pull = () => {
-      if (busy || document.visibilityState === "hidden") return;
-      const basis = basisRef.current;
-      if (basis.length === 0) return;
-      const ids = new Set(basis.map((token) => token.id));
-      const extra = [...callsRef.current, ...queuedRef.current].map((call) => call.token).filter((token) => !ids.has(token.id));
-      busy = true;
-      refreshTokens([...basis, ...extra])
-        .then((rows) => {
-          if (stop) return;
-          setPool(rows);
-          setUpdated(Date.now());
-          setFailed(false);
-        })
-        .catch(() => {
-          if (!stop) setFailed(true);
-        })
-        .finally(() => {
-          busy = false;
-        });
-    };
-    const id = window.setInterval(pull, REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") pull();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      stop = true;
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, []);
-
-  // Clock for the "updated 8s ago" / "called 3m ago" labels.
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 5000);
     return () => window.clearInterval(id);
   }, []);
 
-  const live = useMemo(() => new Map(pool.map((token) => [token.id, token])), [pool]);
-
-  // Price ticks: flash green/red on the coins whose price moved since the last pull.
   useEffect(() => {
-    if (pool.length === 0) return;
-    const moved: Record<string, "up" | "down"> = {};
-    for (const token of pool) {
-      const before = lastPrice.current.get(token.id);
-      if (before && before !== token.price) moved[token.id] = token.price > before ? "up" : "down";
-      lastPrice.current.set(token.id, token.price);
-    }
-    if (Object.keys(moved).length === 0) return;
-    setFlash(moved);
-    const id = window.setTimeout(() => setFlash({}), 1400);
-    return () => window.clearTimeout(id);
-  }, [pool]);
-
-  // Find new callouts each time the pool is re-priced.
-  useEffect(() => {
-    if (!loaded.current || pool.length === 0) return;
-    const at = Date.now();
-    const hot = hotList(pool);
-    const existing = callsRef.current;
-    if (existing.length === 0 && queuedRef.current.length === 0) {
-      // First visit: seed the feed quietly with today's top movers.
-      const seed = hot.map((token) => ({ id: token.id, at, mcAt: token.marketCap, token }));
-      setCalls(seed);
-      writeCalls(seed);
-      return;
-    }
-    const recent = new Set(
-      [...existing, ...queuedRef.current].filter((call) => at - call.at < RECALL_MS).map((call) => call.id),
-    );
-    const incoming = hot
-      .filter((token) => !recent.has(token.id))
-      .map((token) => ({ id: token.id, at, mcAt: token.marketCap, token }));
-    if (incoming.length === 0) return;
-    if (heldRef.current) setQueued((current) => [...incoming, ...current].slice(0, MAX_CALLS));
-    else deliver(incoming);
-  }, [pool]);
-
-  // Keep stored token snapshots current, so a reload shows the last known prices.
-  useEffect(() => {
-    if (!loaded.current || calls.length === 0 || pool.length === 0) return;
-    writeCalls(calls.map((call) => ({ ...call, token: live.get(call.id) ?? call.token })));
-  }, [calls, live, pool.length]);
-
-  function deliver(incoming: Call[]) {
-    if (incoming.length === 0) return;
-    const ids = new Set(incoming.map((call) => call.id));
-    const cutoff = Date.now() - KEEP_MS;
-    const next = [...incoming, ...callsRef.current.filter((call) => !ids.has(call.id) && call.at >= cutoff)].slice(0, MAX_CALLS);
-    callsRef.current = next;
-    setCalls(next);
-    writeCalls(next);
-    const stamp = Date.now();
-    setFresh((current) => {
-      const out: Record<string, number> = {};
-      for (const [id, until] of Object.entries(current)) if (until > stamp) out[id] = until;
-      for (const call of incoming) out[call.id] = stamp + FRESH_MS;
-      return out;
-    });
-    setAnnounce(
-      incoming.length === 1
-        ? `New callout: ${incoming[0].token.symbol} ${move(incoming[0].token.change.h1)} in the last hour`
-        : `${incoming.length} new callouts`,
-    );
-  }
-
-  function release() {
-    const waiting = queuedRef.current;
-    queuedRef.current = [];
-    setQueued([]);
-    deliver(waiting);
-  }
-
-  // Letting go of a hover/focus hold releases the queue, unless the feed is paused.
-  useEffect(() => {
-    if (!held && queuedRef.current.length > 0) release();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (held) setCut((at) => at ?? Date.now());
+    else release(null);
   }, [held]);
 
-  // Drop expired highlights.
-  useEffect(() => {
-    const ids = Object.keys(fresh);
-    if (ids.length === 0) return;
-    const soonest = Math.min(...Object.values(fresh));
-    const id = window.setTimeout(() => {
-      const stamp = Date.now();
-      setFresh((current) => Object.fromEntries(Object.entries(current).filter(([, until]) => until > stamp)));
-    }, Math.max(200, soonest - Date.now()));
-    return () => window.clearTimeout(id);
-  }, [fresh]);
-
-  function togglePause() {
-    const next = !paused;
-    setPaused(next);
-    try {
-      localStorage.setItem(PAUSE_KEY, next ? "1" : "0");
-    } catch {
-      // ignore
-    }
+  /** Let waiting calls in. `next` is the new cut-off (still paused) or null (live). */
+  function release(next: number | null) {
+    setCut((at) => {
+      if (at !== null) setReleased({ from: at, until: Date.now() + FRESH_MS });
+      return next;
+    });
   }
 
-  const status = paused
-    ? "Paused"
-    : failed
-      ? "Reconnecting…"
-      : updated
-        ? `Live · ${Math.max(0, Math.round((now - updated) / 1000))}s`
-        : "Live";
+  function setView(patch: Partial<CallView>) {
+    const next = { ...view, ...patch };
+    setViewState(next);
+    remember(VIEW_KEY, JSON.stringify(next));
+  }
+
+  function togglePause() {
+    setPaused(!paused);
+    remember(PAUSE_KEY, paused ? "0" : "1");
+  }
+
+  const listed = useMemo(() => (cut === null ? calls : calls.filter((call) => call.at <= cut || call.seed)), [calls, cut]);
+  const waiting = calls.length - listed.length;
+  const rows = useMemo(() => feedRows(listed, view), [listed, view]);
+  const summary = useMemo(() => summarizeCalls(calls), [calls]);
+  const clock = Math.max(now, updated);
+  const isFresh = (at: number) => clock - at < FRESH_MS || (at > released.from && clock < released.until);
+
+  // Read out each new call once.
+  const newest = listed[0];
+  const announce = newest && !newest.seed && isFresh(newest.at) ? `New callout: ${newest.token.symbol}, ${callReason(newest)}` : "";
+
+  const status = paused ? "Paused" : failed ? "Reconnecting…" : updated ? `Live · ${Math.max(0, Math.round((clock - updated) / 1000))}s` : "Live";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
         <h2 id="callouts-title" className="text-sm font-semibold tracking-tight">
           Callouts
         </h2>
-        <div className="flex items-center gap-1.5">
-          <span className="hidden text-[0.6875rem] text-faint sm:inline">Top 1h movers</span>
-          <button
-            type="button"
-            onClick={togglePause}
-            aria-pressed={paused}
-            aria-label={paused ? "Resume live callouts" : "Pause live callouts"}
-            title={paused ? "Resume: new callouts go straight into the list" : "Pause: hold new callouts so the list stays put"}
-            className={cn(
-              "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[0.6875rem] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg",
-              paused ? "border-hot/50 bg-hot/10 text-hot" : "border-line/70 bg-raise text-muted hover:bg-chip hover:text-fg",
-            )}
-          >
-            {paused ? (
-              <Pause className="size-3" aria-hidden />
-            ) : (
-              <span className="relative flex size-2" aria-hidden>
-                <span className={cn("absolute inline-flex size-full rounded-full opacity-60", failed ? "bg-hot" : "bg-up motion-safe:animate-ping")} />
-                <span className={cn("relative inline-flex size-2 rounded-full", failed ? "bg-hot" : "bg-up")} />
-              </span>
-            )}
-            <span>{status}</span>
-            {paused ? <Play className="size-3 opacity-70" aria-hidden /> : null}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={togglePause}
+          aria-pressed={paused}
+          aria-label={paused ? "Resume live callouts" : "Pause live callouts"}
+          title={paused ? "Resume: new callouts go straight into the list" : "Pause: hold new callouts so the list stays put"}
+          className={cn(
+            "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[0.6875rem] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg",
+            paused ? "border-hot/50 bg-hot/10 text-hot" : "border-line/70 bg-raise text-muted hover:bg-chip hover:text-fg",
+          )}
+        >
+          {paused ? (
+            <Pause className="size-3" aria-hidden />
+          ) : (
+            <span className="relative flex size-2" aria-hidden>
+              <span className={cn("absolute inline-flex size-full rounded-full opacity-60", failed ? "bg-hot" : "bg-up motion-safe:animate-ping")} />
+              <span className={cn("relative inline-flex size-2 rounded-full", failed ? "bg-hot" : "bg-up")} />
+            </span>
+          )}
+          <span>{status}</span>
+          {paused ? <Play className="size-3 opacity-70" aria-hidden /> : null}
+        </button>
       </div>
 
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
 
-      {queued.length > 0 ? (
+      {waiting > 0 ? (
         <button
           type="button"
-          onClick={release}
+          onClick={() => release(held ? Date.now() : null)}
           className="mx-3 mb-2 flex items-center justify-center gap-1.5 rounded-full border border-hot/40 bg-hot/10 py-1.5 text-xs font-semibold text-hot hover:bg-hot/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hot"
         >
           <span aria-hidden>↑</span>
-          {queued.length === 1 ? "1 new callout" : `${queued.length} new callouts`} · Show
+          {waiting === 1 ? "1 new callout" : `${waiting} new callouts`} · Show
         </button>
       ) : null}
 
@@ -337,109 +168,199 @@ export function CalloutsFeed({ tokens, onPick }: { tokens: Token[]; onPick: (tok
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHolding(false);
         }}
       >
-        {calls.length === 0 ? (
-          <li className="flex items-center justify-center gap-2 px-3 py-8 text-center text-xs text-faint">
-            <span className="size-1.5 rounded-full bg-up motion-safe:animate-pulse" aria-hidden />
-            Watching for big movers…
+        {/* Scrolls away with the list, so a short panel still has room for calls. */}
+        <li className="px-3 pb-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div role="group" aria-label="Which callouts" className="flex items-center gap-0.5">
+              {FILTERS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={view.filter === item.id}
+                  onClick={() => setView({ filter: item.id })}
+                  className={cn("tap h-7 rounded-full px-2.5 text-xs font-medium", view.filter === item.id ? "bg-fg text-bg" : "text-muted hover:bg-chip hover:text-fg")}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Sort callouts"
+              value={view.sort}
+              onChange={(event) => setView({ sort: event.target.value as CallSort })}
+              className="h-7 min-w-0 rounded-full border border-line/70 bg-raise px-2 text-xs font-medium text-fg"
+            >
+              <option value="new">Newest</option>
+              <option value="since">Best since call</option>
+              <option value="peak">Highest peak</option>
+            </select>
+          </div>
+          {summary.total > 0 ? (
+            <p className="mt-2 text-[0.6875rem] text-faint tabular-nums" title="Every callout in the last 24 hours, measured from the market cap it was called at">
+              <span className="font-medium text-fg">
+                {summary.up} of {summary.total}
+              </span>{" "}
+              up since called
+              {summary.median !== null ? (
+                <>
+                  {" · middle "}
+                  <span className={cn("font-medium", moveTone(summary.median))}>{moveLabel(summary.median)}</span>
+                </>
+              ) : null}
+              {summary.best && summary.bestPct !== null ? (
+                <>
+                  {` · top ${summary.best.token.symbol} `}
+                  <span className="font-medium text-up">{moveLabel(summary.bestPct)}</span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </li>
+        {rows.length === 0 ? (
+          <li className="px-3 py-8 text-center text-xs text-faint">
+            {calls.length === 0 ? "Watching for coins moving 8% or more in an hour." : view.filter === "up" ? "No rising coins called in the last 24 hours." : "No falling coins called in the last 24 hours."}
           </li>
         ) : null}
-        {calls.map((call) => {
-          const token = live.get(call.id) ?? call.token;
-          const since = call.mcAt > 0 && token.marketCap > 0 ? ((token.marketCap - call.mcAt) / call.mcAt) * 100 : null;
-          const isFresh = !!fresh[call.id];
-          const tick = flash[call.id];
-          return (
-            <li key={call.id} className={cn("border-t border-line/60", isFresh && "callout-fresh")}>
-              <button
-                type="button"
-                onClick={() => onPick(token)}
-                aria-label={`${token.name} (${token.symbol}), ${move(token.change.h1)} in 1 hour, ${money(token.marketCap)} market cap. Open chart`}
-                className="group block w-full px-3 py-3.5 text-left hover:bg-raise focus-visible:bg-raise focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
-              >
-                <span className="flex items-center gap-2">
-                  <Mark token={token} className="size-7" />
-                  <span className="text-sm font-semibold">{token.symbol}</span>
-                  {isFresh ? (
-                    <span className="rounded-full bg-hot px-1.5 py-px text-[0.625rem] font-bold tracking-wide text-bg uppercase">New</span>
-                  ) : null}
-                  <span className={cn("text-xs font-medium whitespace-nowrap tabular-nums", token.change.h1 >= 0 ? "text-up" : "text-down")}>
-                    {move(token.change.h1)} 1h
-                  </span>
-                  <span className="ml-auto text-[0.6875rem] font-semibold whitespace-nowrap text-pay opacity-80 group-hover:opacity-100">Open chart →</span>
-                </span>
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[0.6875rem] text-faint tabular-nums">
-                  <span>
-                    Called {ago(call.at, now)}
-                    {call.mcAt > 0 ? ` at ${money(call.mcAt)} MC` : ""}
-                  </span>
-                  {since !== null && Math.abs(since) >= 0.05 ? (
-                    <span className={cn("font-medium", since >= 0 ? "text-up" : "text-down")}>· {move(since)} since</span>
-                  ) : null}
-                </span>
-                <span className="mt-2 block text-[0.8125rem] leading-relaxed text-muted">
-                  {token.description ||
-                    `${token.name} is ${pct(token.change.h1)} over the last hour, sitting at ${money(token.marketCap)} market cap.`}
-                </span>
-                {token.header ? (
-                  <img src={token.header} alt="" loading="lazy" className="mt-2.5 h-32 w-full rounded-xl object-cover ring-1 ring-line" />
-                ) : null}
-                <span className="mt-2.5 flex items-center justify-between rounded-xl border border-line/60 bg-raise px-2.5 py-2 group-hover:bg-chip">
-                  <span className="flex items-center gap-2">
-                    <Mark token={token} className="size-8" />
-                    <span>
-                      <span className="block text-sm font-medium">{token.name}</span>
-                      <span className="block text-xs text-faint">
-                        {token.symbol} · {money(token.marketCap)} MC
-                      </span>
-                    </span>
-                  </span>
-                  <span className="text-right">
-                    <span
-                      className={cn(
-                        "block rounded px-1 text-sm tabular-nums transition-colors duration-700",
-                        tick === "up" && "bg-up/20 text-up",
-                        tick === "down" && "bg-down/20 text-down",
-                      )}
-                    >
-                      {price(token.price)}
-                    </span>
-                    <span className={cn("block text-xs font-medium", token.change.h24 >= 0 ? "text-up" : "text-down")}>
-                      {pct(token.change.h24)} 24h
-                    </span>
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {rows.map((row) => (
+          <CallRow
+            key={row.call.key}
+            row={row}
+            now={clock}
+            fresh={!row.call.seed && isFresh(row.call.at)}
+            open={open === row.call.key}
+            onToggle={() => setOpen(open === row.call.key ? null : row.call.key)}
+            onPick={onPick}
+          />
+        ))}
       </ul>
     </div>
   );
 }
 
-/** Same coin mark as the desk list. */
-function Mark({ token, className }: { token: Pick<Token, "symbol" | "image">; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!token.image || failed) {
-    return (
-      <span
-        aria-hidden
-        className={cn(
-          "grid shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold text-fg ring-1 ring-inset ring-fg/10",
-          className,
-        )}
-      >
-        {(token.symbol || "?").slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
+function CallRow({ row, now, fresh, open, onToggle, onPick }: { row: FeedRow; now: number; fresh: boolean; open: boolean; onToggle: () => void; onPick: (token: Token) => void }) {
+  const { call, times } = row;
+  const { token } = call;
+  const kind = CALL_KINDS[call.kind];
+  const since = sinceCall(call, token.marketCap);
+  const peak = sinceCall(call, call.peakMc);
+  const low = sinceCall(call, call.lowMc);
+  const tick = useTick(token.price);
+  const detailId = `call-${call.key}`;
+  const detail = useRef<HTMLDivElement>(null);
+  // The panel can be short: bring the details into view when they open.
+  useEffect(() => {
+    if (open) detail.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   return (
-    <img
-      src={token.image}
-      alt=""
-      loading="lazy"
-      className={cn("shrink-0 rounded-full object-cover ring-1 ring-fg/10", className)}
-      onError={() => setFailed(true)}
-    />
+    <li className={cn("border-t border-line/60", fresh && "callout-fresh")}>
+      <div className="group relative px-3 py-2.5 hover:bg-raise">
+        <RowButton
+          label={`${token.name} (${token.symbol}). ${kind.label}. Called ${agoLabel(call.at, now)} at ${money(call.mcAt)} market cap${since === null ? "" : `, ${moveLabel(since)} since`}. Open chart`}
+          onClick={() => onPick(token)}
+          onIntent={() => prefetchCandles(token)}
+        />
+        <div className="flex items-start gap-2.5">
+          <CallMark token={token} className="mt-0.5 size-8" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-semibold">{token.symbol}</span>
+              {fresh ? <span className="shrink-0 rounded-full bg-hot px-1.5 py-px text-[0.625rem] font-bold tracking-wide text-bg uppercase">New</span> : null}
+              <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[0.6875rem] font-medium", kind.up ? "bg-up/10 text-up" : "bg-down/10 text-down")}>{kind.label}</span>
+            </div>
+            <p className="mt-0.5 text-[0.6875rem] text-faint tabular-nums">
+              Called {agoLabel(call.at, now)} at {money(call.mcAt)}
+              {times > 1 ? ` · ${times} calls today` : ""}
+            </p>
+          </div>
+          <CallSpark call={call} className="mt-1 hidden h-7 w-16 shrink-0 @xs:block" />
+          <div className="shrink-0 text-right tabular-nums">
+            <p className={cn("text-sm font-semibold", since === null ? "text-faint" : moveTone(since))}>{since === null ? "—" : moveLabel(since)}</p>
+            <p className={cn("rounded px-1 text-[0.6875rem] text-faint transition-colors duration-700", tick === "up" && "bg-up/20 text-up", tick === "down" && "bg-down/20 text-down")}>
+              {money(token.marketCap)}
+            </p>
+          </div>
+        </div>
+        <div className="mt-0.5 flex items-center justify-between gap-2 pl-[2.625rem]">
+          <p className="text-xs leading-relaxed text-muted">{callReason(call, false)}</p>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={detailId}
+            aria-label={`${open ? "Hide" : "Show"} details for ${token.symbol}`}
+            onClick={onToggle}
+            className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+          >
+            <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {open ? (
+        <div ref={detail} id={detailId} className="px-3 pb-3.5 text-xs">
+          {token.header ? <img src={token.header} alt="" loading="lazy" className="mb-2.5 h-24 w-full rounded-xl object-cover ring-1 ring-line" /> : null}
+          <CallSpark call={call} className="mb-2.5 h-14 w-full @xs:hidden" />
+          <table className="w-full tabular-nums">
+            <thead>
+              <tr className="text-right text-[0.6875rem] text-faint">
+                <th scope="col" className="text-left font-normal">
+                  <span className="sr-only">Number</span>
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  At the call
+                </th>
+                <th scope="col" className="py-1 font-normal">
+                  Now
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <Line label="Market cap" was={money(call.mcAt)} is={money(token.marketCap)} />
+              <Line label="Price" was={price(call.priceAt)} is={price(token.price)} />
+              <Line label="Liquidity" was={money(call.snap.liquidity)} is={money(token.liquidity)} />
+              <Line label="1h move" was={pct(call.snap.h1)} is={pct(token.change.h1)} />
+              <Line label="24h volume" was={money(call.snap.volume)} is={money(token.volume)} />
+              <Line label="5m buys / sells" was={`${call.snap.buys5} / ${call.snap.sells5}`} is={`${token.buys5} / ${token.sells5}`} />
+            </tbody>
+          </table>
+          <p className="mt-2 text-muted tabular-nums">
+            {peak !== null && low !== null ? (
+              <>
+                Highest seen since: {money(call.peakMc)} ({moveLabel(peak)}). Lowest: {money(call.lowMc)} ({moveLabel(low)}).{" "}
+              </>
+            ) : null}
+            <span className="text-faint">Seen while your desk was open.</span>
+          </p>
+          {token.description ? <p className="mt-2 line-clamp-4 leading-relaxed break-words text-muted">{token.description}</p> : null}
+          <button type="button" onClick={() => onPick(token)} className="mt-3 h-9 w-full rounded-full bg-chip text-xs font-semibold hover:bg-line">
+            Open {token.symbol} chart
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** Which way the price just went, for a moment after each change. */
+function useTick(value: number) {
+  const last = useRef(value);
+  const [tick, setTick] = useState<"up" | "down" | null>(null);
+  useEffect(() => {
+    if (value === last.current) return;
+    setTick(value > last.current ? "up" : "down");
+    last.current = value;
+    const id = window.setTimeout(() => setTick(null), 1400);
+    return () => window.clearTimeout(id);
+  }, [value]);
+  return tick;
+}
+
+function Line({ label, was, is }: { label: string; was: string; is: string }) {
+  return (
+    <tr className="border-t border-line/50 text-right">
+      <th scope="row" className="py-1.5 text-left font-normal text-faint">
+        {label}
+      </th>
+      <td className="py-1.5 text-muted">{was}</td>
+      <td className="py-1.5 font-medium">{is}</td>
+    </tr>
   );
 }

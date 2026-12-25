@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { answerCopyPrompt, deleteCopyRule, getCopyState, saveCopyRule, syncCopy, type CopyState } from "@/lib/copy-trade";
+import { FEED_OFF, type CopyFeed } from "@/lib/copy-feed-core";
 import type { CopyRule, CopyTrade, RuleInput } from "@/lib/copy-trade-core";
 
 const APPLIED = "mt-copy-applied";
@@ -38,6 +39,7 @@ export function useCopyTrading(enabled: boolean, onPaperFill: (trade: CopyTrade)
   const answer = useServerFn(answerCopyPrompt);
   const [rules, setRules] = useState<CopyRule[]>([]);
   const [trades, setTrades] = useState<CopyTrade[]>([]);
+  const [feed, setFeed] = useState<CopyFeed>(FEED_OFF);
   const [ready, setReady] = useState(false);
   const fill = useRef(onPaperFill);
   fill.current = onPaperFill;
@@ -46,6 +48,7 @@ export function useCopyTrading(enabled: boolean, onPaperFill: (trade: CopyTrade)
   const take = useCallback((next: CopyState) => {
     setRules(next.rules);
     setTrades(next.trades);
+    setFeed(next.feed);
     setReady(true);
     const applied = readApplied();
     const seen = new Set(applied);
@@ -105,6 +108,7 @@ export function useCopyTrading(enabled: boolean, onPaperFill: (trade: CopyTrade)
   return {
     rules,
     trades,
+    feed,
     ready,
     pending: trades.filter((trade) => trade.status === "pending" && (!trade.expiresAt || trade.expiresAt > Date.now())),
     refresh,

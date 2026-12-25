@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addMyLayout,
+  parseMyLayouts,
+  MY_LAYOUTS_MAX,
   DESK_PANELS,
   LAYOUT_PRESETS,
   WIDTH_MAX,
@@ -27,7 +30,7 @@ function allIds(layout: ReturnType<typeof defaultLayout>) {
 test("default layout puts every panel in its home column once", () => {
   const layout = defaultLayout();
   assert.deepEqual(allIds(layout), DESK_PANELS.map((p) => p.id).sort());
-  assert.deepEqual(layout.columns.center, ["tokens"]);
+  assert.deepEqual(visibleIn(layout, "center"), ["tokens"]);
   assert.deepEqual(layout.hidden, DESK_PANELS.filter((p) => p.startHidden).map((p) => p.id));
 });
 
@@ -69,20 +72,22 @@ test("a new panel in the catalog slots into its home column of an old saved layo
 });
 
 test("show, hide, move and nudge", () => {
+  // Panels that start hidden sit at the end of the column and aren't part of this test.
+  const PARKED = DESK_PANELS.filter((p) => p.startHidden).map((p) => p.id);
   let layout = setShown(defaultLayout(), "hot", false);
   assert.deepEqual(visibleIn(layout, "left"), ["narratives", "traders"]);
   layout = setShown(layout, "hot", true);
   assert.deepEqual(visibleIn(layout, "left"), ["hot", "narratives", "traders"]);
   layout = movePanel(layout, "callouts", "left", 0);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["callouts", "hot", "narratives", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => !PARKED.includes(id)), ["callouts", "hot", "narratives", "traders"]);
   assert.ok(!layout.columns.right.includes("callouts"));
   layout = nudgePanel(layout, "callouts", 1);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["hot", "callouts", "narratives", "traders"]);
+  assert.deepEqual(layout.columns.left.filter((id) => !PARKED.includes(id)), ["hot", "callouts", "narratives", "traders"]);
   // Nudge skips hidden panels.
   layout = setShown(layout, "callouts", false);
   layout = setShown(layout, "narratives", false);
   layout = nudgePanel(layout, "traders", -1);
-  assert.deepEqual(layout.columns.left.filter((id) => id !== "platforms"), ["traders", "callouts", "narratives", "hot"]);
+  assert.deepEqual(layout.columns.left.filter((id) => !PARKED.includes(id)), ["traders", "callouts", "narratives", "hot"]);
   assert.equal(nudgePanel(layout, "traders", -1), layout);
 });
 
@@ -146,4 +151,19 @@ test("phones follow show/hide but never show an empty tab", () => {
   assert.deepEqual(phonePanels(layout, "feed"), ["positions", "tape", "callouts", "calendar"]);
   layout = setShown(layout, "tokens", false);
   assert.deepEqual(phonePanels(layout, "tokens"), ["tokens"]);
+});
+
+test("your own layouts: saved by name, replaced on a repeat, capped, junk dropped", () => {
+  const base = defaultLayout();
+  let list = addMyLayout([], "  My   desk ", base)!;
+  assert.equal(list[0].name, "My desk");
+  list = addMyLayout(list, "my DESK", setShown(base, "hot", false))!;
+  assert.equal(list.length, 1);
+  assert.ok(list[0].layout.hidden.includes("hot"));
+  assert.equal(addMyLayout(list, "   ", base), null);
+  for (let i = 1; i < MY_LAYOUTS_MAX; i += 1) list = addMyLayout(list, `L${i}`, base)!;
+  assert.equal(addMyLayout(list, "one more", base), null);
+  assert.equal(parseMyLayouts(JSON.stringify(list)).length, MY_LAYOUTS_MAX);
+  assert.deepEqual(parseMyLayouts("nope"), []);
+  assert.deepEqual(parseMyLayouts(JSON.stringify([{ name: "x" }, null, { name: "", layout: {} }, 4])), []);
 });

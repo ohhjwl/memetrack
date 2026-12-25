@@ -15,6 +15,7 @@ type AdminProps = ComponentProps<typeof import("@/components/admin-desk").AdminD
 type TraderProps = ComponentProps<typeof import("@/components/trader-panel").TraderPanel>;
 type LearnProps = ComponentProps<typeof import("@/components/learn-desk").LearnDesk>;
 type CreateProps = ComponentProps<typeof import("@/components/create-coin").CreateCoin>;
+type CalloutsProps = ComponentProps<typeof import("@/components/callouts-view").CalloutsView>;
 type ChartProps = ComponentProps<typeof import("@/components/coin-chart").CoinChart>;
 
 const loadChart = () => import("@/components/coin-chart");
@@ -26,6 +27,7 @@ const LazyWallet = lazy(() => import("@/components/wallet-desk").then((m) => ({ 
 const LazyAdmin = lazy(() => import("@/components/admin-desk").then((m) => ({ default: m.AdminDesk })));
 const LazyLearn = lazy(() => import("@/components/learn-desk").then((m) => ({ default: m.LearnDesk })));
 const LazyCreate = lazy(() => import("@/components/create-coin").then((m) => ({ default: m.CreateCoin })));
+const LazyCallouts = lazy(() => import("@/components/callouts-view").then((m) => ({ default: m.CalloutsView })));
 const LazyTrader = lazy(() => loadTrader().then((m) => ({ default: m.TraderPanel })));
 const LazyChart = lazy(() => loadChart().then((m) => ({ default: m.CoinChart })));
 
@@ -40,11 +42,11 @@ function ViewLoading() {
 }
 
 /** Full-screen placeholder for an overlay (coin chart, trader card) that is still loading. */
-function OverlayLoading() {
+function OverlayLoading({ label }: { label?: string }) {
   return (
-    <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-bg/70 backdrop-blur-sm">
+    <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-bg/70 backdrop-blur-sm">
       <span className="size-7 animate-spin rounded-full border-2 border-line border-t-hot" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
+      <span className={label ? "text-sm font-semibold" : "sr-only"}>{label ?? "Loading…"}</span>
     </div>
   );
 }
@@ -97,6 +99,14 @@ export function LearnDesk(props: LearnProps) {
   );
 }
 
+export function CalloutsView(props: CalloutsProps) {
+  return (
+    <Suspense fallback={<ViewLoading />}>
+      <LazyCallouts {...props} />
+    </Suspense>
+  );
+}
+
 export function TraderPanel(props: TraderProps) {
   return (
     <Suspense fallback={<OverlayLoading />}>
@@ -107,7 +117,7 @@ export function TraderPanel(props: TraderProps) {
 
 export function CoinChart(props: ChartProps) {
   return (
-    <Suspense fallback={<OverlayLoading />}>
+    <Suspense fallback={<OverlayLoading label="Loading chart…" />}>
       <LazyChart {...props} />
     </Suspense>
   );

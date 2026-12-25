@@ -180,20 +180,8 @@ async function browserFeed(): Promise<ChainFeed> {
 }
 
 async function browserRpc<T>(method: string, params: unknown[]): Promise<T> {
-  for (const url of ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"]) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const body = (await res.json()) as { result?: T; error?: unknown };
-      if (res.ok && !body.error) return body.result as T;
-    } catch {
-      /* next */
-    }
-  }
-  throw new Error("Solana RPC did not answer");
+  const { rpc } = await import("./solana-rpc");
+  return (await rpc<{ result: T }>(method, params)).result;
 }
 
 async function browserStats(): Promise<ChainStats> {

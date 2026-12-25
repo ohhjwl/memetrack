@@ -31,6 +31,7 @@ export type LimitName =
   | "auth"
   | "image"
   | "jupiter"
+  | "solana"
   | "health"
   | "cron";
 
@@ -57,6 +58,8 @@ export const RATE_LIMITS: Record<LimitName, RateLimitOptions> = {
   image: { capacity: 30, refillPerSec: 0.5, maxKeys: 10_000 },
   /** The keyed Jupiter relay (spends MemeTrack's Jupiter key). */
   jupiter: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
+  /** The backup way to Solana (one swap makes about 40 calls while it waits to land). */
+  solana: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
   /** Uptime probes. */
   health: { capacity: 30, refillPerSec: 0.5, maxKeys: 5_000 },
   /** The alert runner (one scheduler calling every minute). */
@@ -111,6 +114,7 @@ export function classifyRequest(pathname: string): LimitCheck[] {
   if (path.startsWith("/api/auth/")) return [{ name: "auth", scope: "auth" }];
   if (path.startsWith("/api/share-image/")) return [{ name: "image", scope: "image" }];
   if (path.startsWith("/api/jupiter/")) return [{ name: "jupiter", scope: "jupiter" }];
+  if (path === "/api/solana") return [{ name: "solana", scope: "solana" }];
   if (path.startsWith("/api/health")) return [{ name: "health", scope: "health" }];
   if (path.startsWith("/api/alerts/run")) return [{ name: "cron", scope: "cron" }];
   if (path.startsWith("/api/")) return [{ name: "fn", scope: "api" }];

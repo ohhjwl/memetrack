@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { RowButton, Switch } from "@/components/controls";
 import { followTrader, getLeaderboard, getLeaderboardPrivacy, setLeaderboardHidden, type Board, type BoardWindow, type LeaderRow } from "@/lib/leaderboard";
 import { cn, pnl } from "@/lib/utils";
+import { BoardStats, ResultBar } from "@/components/board-stats";
 import { PlatformBoardList } from "@/components/platform-board";
 import { PLATFORM_LABEL, PLATFORMS, type PlatformId, type PlatformWindow } from "@/lib/platform-board-core";
 import { usePlatformBoard } from "@/lib/platform-board";
@@ -272,7 +273,9 @@ export function TraderBoard({
             )}
           </div>
         ) : (
-          rows.map((row) => {
+          <>
+          <BoardStats rows={rows.map((row) => ({ pnl: row.pnl, winRate: row.winRate == null ? null : row.winRate / 100, trades: row.trades }))} />
+          {rows.map((row) => {
             const on = followed.includes(row.id);
             return (
               <div
@@ -291,7 +294,11 @@ export function TraderBoard({
                   <span className="flex items-center gap-1.5 text-[0.6875rem] tabular-nums">
                     <span className={cn("font-semibold", row.pnl >= 0 ? "text-up" : "text-down")}>{pnl(row.pnl)}</span>
                     <span className="text-faint">{signedPct(row.returnPct)}</span>
+                    <span className="truncate text-faint">
+                      {[row.winRate != null ? `${Math.round(row.winRate)}% win` : "", `${row.trades.toLocaleString()} ${row.trades === 1 ? "trade" : "trades"}`].filter(Boolean).map((part) => `· ${part}`).join(" ")}
+                    </span>
                   </span>
+                  <ResultBar pnl={row.pnl} rows={rows} />
                 </span>
                 {row.me ? null : (
                   <button
@@ -312,7 +319,8 @@ export function TraderBoard({
                 )}
               </div>
             );
-          })
+          })}
+          </>
         )}
       </div>
       {showMine ? (

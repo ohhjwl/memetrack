@@ -208,8 +208,8 @@ export function SafetyBadge({
           if (!pinned) hoverTimer.current = setTimeout(() => setOpen(false), 150);
         }}
         className={cn(
-          "inline-flex h-[18px] shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
-          compact === "phone" ? "w-[18px] justify-center sm:w-auto sm:px-1.5" : compact ? "w-[18px] justify-center" : "px-1.5",
+          "inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
+          compact === "phone" ? "w-6 justify-center sm:w-auto sm:px-1.5" : compact ? "w-6 justify-center" : "px-1.5",
           TONE_PILL[tone],
           !graded && "opacity-60",
           className,

@@ -1,4 +1,4 @@
-import { withContrast } from "@/lib/a11y";
+import { withContrast, withSafeColors } from "@/lib/a11y";
 import { setThemeColor } from "@/lib/pwa";
 
 export type Theme = {
@@ -281,7 +281,8 @@ export function applyTheme(theme: Theme) {
   lastTheme = theme;
   const root = document.documentElement;
   // "Higher contrast" (Settings > Display) lifts only the colours that fall short of WCAG AA.
-  const shown = root.dataset.contrast === "more" ? withContrast(theme) : theme;
+  const colors = root.dataset.safecolors === "on" ? withSafeColors(theme) : theme;
+  const shown = root.dataset.contrast === "more" ? withContrast(colors) : colors;
   (Object.keys(shown) as (keyof Theme)[]).forEach((key) => {
     root.style.setProperty(`--color-${key}`, shown[key]);
   });

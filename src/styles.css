@@ -202,6 +202,57 @@ html[data-text="larger"] {
   font-size: 125%;
 }
 
+html[data-text="largest"] {
+  font-size: 143.75%;
+}
+
+/* Roomier text (Settings > Display). The amounts are the ones WCAG 1.4.12 asks pages to survive, eased a little for a dense desk. */
+html[data-spacing="on"] body {
+  letter-spacing: 0.03em;
+  word-spacing: 0.1em;
+}
+
+html[data-spacing="on"] p,
+html[data-spacing="on"] li {
+  line-height: 1.7;
+}
+
+/* Bigger buttons: every control is at least 40px tall, icon buttons 40px square. The desk's own hit-area
+   overlays (row buttons) and switches keep their shape. */
+html[data-targets="on"] button:not(.absolute):not([role="switch"]),
+html[data-targets="on"] select,
+html[data-targets="on"] input:not([type="range"]):not([type="color"]):not([type="checkbox"]):not([type="radio"]):not(.sr-only),
+html[data-targets="on"] a.rounded-full {
+  min-height: 2.5rem;
+}
+
+html[data-targets="on"] button.grid:not(.absolute),
+html[data-targets="on"] button.tap:not([role="switch"]) {
+  min-width: 2.5rem;
+}
+
+html[data-underline="on"] main a:not([class*="rounded"]),
+html[data-underline="on"] footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Compact rows and wide pages (Settings > Desk). */
+.coin-row {
+  padding-block: 0.5rem;
+}
+
+html[data-density="compact"] .coin-row {
+  padding-block: 0.1875rem;
+}
+
+html[data-width="wide"] #main .max-w-3xl,
+html[data-width="wide"] #main .max-w-4xl,
+html[data-width="wide"] #main .max-w-5xl,
+html[data-width="wide"] #main .max-w-6xl {
+  max-width: 96rem;
+}
+
 /* "Skip to content" link: hidden until it gets keyboard focus. */
 .skip-link {
   position: fixed;

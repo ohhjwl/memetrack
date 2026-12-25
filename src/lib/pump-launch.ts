@@ -1,6 +1,7 @@
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
-import { connectedSigner, currentPriority, rpc, sendSigned, toBase64, watchSignature } from "@/lib/jupiter";
+import { connectedSigner, currentPriority, toBase64, watchSignature } from "@/lib/jupiter";
 import { LAMPORTS, launchTransaction, parsePumpGlobal, planLaunch, pumpGlobalAddress, type LaunchPlan, type PumpGlobal } from "@/lib/pump-create-core";
+import { rpc, sendSigned } from "@/lib/solana-rpc";
 import { explainSwapError } from "@/lib/swap-core";
 
 /**

@@ -51,6 +51,8 @@ export type CoinPageData = {
   liquidity: number;
   volume: number;
   change: { m5: number; h1: number; h6: number; h24: number };
+  volumes?: Record<"m5" | "h1" | "h6" | "h24", number>;
+  trades?: Record<"m5" | "h1" | "h6" | "h24", { buys: number; sells: number }>;
   buys24: number;
   sells24: number;
   dex: string;

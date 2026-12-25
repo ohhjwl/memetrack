@@ -1,5 +1,6 @@
 import { USDC_MINT } from "./shared";
 import { TOKEN_PROGRAM, ATA_PROGRAM } from "@/lib/solana-programs";
+import { rpc, sendSigned } from "@/lib/solana-rpc";
 
 /**
  * Browser side of a SOL / USDC plan payment: builds one transfer to the
@@ -8,8 +9,6 @@ import { TOKEN_PROGRAM, ATA_PROGRAM } from "@/lib/solana-programs";
  * then finds the transfer by that reference and checks the amount itself, so
  * nothing here is trusted for the grant.
  */
-
-const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
 
 type Injected = {
   connect: () => Promise<{ publicKey: { toString: () => string } }>;
@@ -33,14 +32,13 @@ export async function payFromWallet(req: PayRequest): Promise<{ ok: true; signat
   const wallet = injected();
   if (!wallet?.connect) return { ok: false, reason: "No Solana wallet found in this browser. Install Phantom, Solflare or Backpack, or send the payment manually." };
   const web3 = await import("@solana/web3.js");
-  const { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction } = web3;
+  const { PublicKey, SystemProgram, Transaction, TransactionInstruction } = web3;
   let payer: InstanceType<typeof PublicKey>;
   try {
     payer = new PublicKey((await wallet.connect()).publicKey.toString());
   } catch {
     return { ok: false, reason: "Wallet connection was cancelled." };
   }
-  const connection = new Connection(RPCS[0], "confirmed");
   const recipient = new PublicKey(req.recipient);
   const reference = new PublicKey(req.reference);
   const amount = BigInt(req.amountRaw);
@@ -91,8 +89,10 @@ export async function payFromWallet(req: PayRequest): Promise<{ ok: true; signat
     );
   }
   try {
-    const { blockhash } = await connection.getLatestBlockhash("confirmed");
-    tx.recentBlockhash = blockhash;
+    const latest = await rpc<{ result?: { value?: { blockhash?: string } } }>("getLatestBlockhash", [{ commitment: "confirmed" }]);
+    const blockhash = latest.result?.value?.blockhash;
+    if (!blockhash) throw new Error("No blockhash");
+    tx.recentBlockhash = blockhash as never;
     tx.feePayer = payer;
   } catch {
     return { ok: false, reason: "The Solana network did not answer. Try again in a moment." };
@@ -104,8 +104,7 @@ export async function payFromWallet(req: PayRequest): Promise<{ ok: true; signat
     }
     if (!wallet.signTransaction) return { ok: false, reason: "This wallet cannot sign here." };
     const signed = await wallet.signTransaction(tx);
-    const signature = await connection.sendRawTransaction(signed.serialize());
-    return { ok: true, signature };
+    return { ok: true, signature: await sendSigned(signed.serialize()) };
   } catch {
     return { ok: false, reason: "The payment was cancelled or the wallet could not send it." };
   }

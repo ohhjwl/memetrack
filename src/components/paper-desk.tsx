@@ -7,6 +7,8 @@ import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareCardButton, ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import { PortfolioAnalytics } from "@/components/portfolio-analytics";
+import { BookBreakdown, EquityFacts, FillLog, PositionFacts } from "@/components/portfolio-detail";
+import { positionDetails, type StopAt } from "@/lib/position-detail-core";
 import { TaxReport } from "@/components/tax-report";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
@@ -19,6 +21,10 @@ export function PaperDesk({
   book,
   tokens,
   onClose,
+  paperOn = true,
+  onEnablePaper,
+  onQuickBuy,
+  onGuides,
   onSell,
   onReset,
   onCopySize,
@@ -35,6 +41,12 @@ export function PaperDesk({
   book: Book;
   tokens: Token[];
   onClose: () => void;
+  /** Paper trading switch: the empty-book card offers to turn it on. */
+  paperOn?: boolean;
+  onEnablePaper?: () => void;
+  /** Opens the quick buy sheet (the empty-book guide points at it). */
+  onQuickBuy?: () => void;
+  onGuides?: () => void;
   onSell: (tokenId: string, fraction: number) => void;
   onReset: () => void;
   onCopySize: (usd: number) => void;
@@ -63,6 +75,8 @@ export function PaperDesk({
     tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   const stats = summarize(book, mark);
   const curve = book.equity.map((point) => ({ t: point.t, v: point.v }));
+  const details = positionDetails(book.lots, book.fills, book.cash, mark);
+  const stops = stopLevels(book, orders?.list);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
@@ -95,6 +109,7 @@ export function PaperDesk({
           onOpenCoin={onOpenCoin}
           onOpenWallet={onOpenWallet}
         />
+        {book.lots.length === 0 && book.fills.length === 0 ? <StartHere paperOn={paperOn} onEnablePaper={onEnablePaper} onQuickBuy={onQuickBuy} onGuides={onGuides} /> : null}
         <section className="rounded-2xl border border-line bg-panel p-3">
           <h3 className="text-sm font-semibold tracking-tight">Equity</h3>
           {curve.length < 2 ? (
@@ -119,7 +134,9 @@ export function PaperDesk({
               </ResponsiveContainer>
             </div>
           )}
+          <EquityFacts curve={curve} />
         </section>
+        <BookBreakdown rows={details} names={Object.fromEntries(book.lots.map((lot) => [lot.tokenId, lot.symbol]))} cash={book.cash} stops={stops} />
         <WalletHistoryCard history={walletHistory} wallets={walletNames} fills={liveFills ?? []} />
         <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <PortfolioAnalytics fills={book.fills} liveFills={liveFills} />
@@ -145,15 +162,14 @@ export function PaperDesk({
             const avg = lot.cost / lot.qty;
             const open = px > 0 ? lot.qty * px - lot.cost : 0;
             const change = px > 0 ? ((px - avg) / avg) * 100 : 0;
+            const detail = details.find((row) => row.tokenId === lot.tokenId);
             return (
               <div key={lot.tokenId} className="border-t border-line px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{lot.symbol}</span>
                     <span className="block text-xs text-faint">
-                      {price(px || avg)} · avg {price(avg)}
-                      {lot.tpPct ? ` · TP +${lot.tpPct}%` : ""}
-                      {lot.slPct ? ` · SL -${lot.slPct}%` : ""}
+                      {[lot.name, lot.tpPct ? `TP +${lot.tpPct}%` : "", lot.slPct ? `SL -${lot.slPct}%` : ""].filter(Boolean).join(" · ")}
                     </span>
                     {book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note ? (
                       <span className="mt-1 block text-xs text-muted">{book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note}</span>
@@ -181,8 +197,9 @@ export function PaperDesk({
                     Close
                   </button>
                 </div>
+                {detail ? <PositionFacts row={detail} chain={lot.chain} /> : null}
                 {orders ? (
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
                     {orders.list
                       .filter((order) => order.tokenId === lot.tokenId && order.status === "open")
                       .map((order) => (
@@ -227,7 +244,7 @@ export function PaperDesk({
                     ))}
                   </div>
                 ) : (
-                <div className="mt-1 flex flex-wrap gap-1">
+                <div className="mt-2.5 flex flex-wrap gap-1">
                   {[50, 100].map((tp) => (
                     <button
                       key={tp}
@@ -306,40 +323,7 @@ export function PaperDesk({
             ))}
           </section>
         ) : null}
-        <section className="rounded-2xl border border-line bg-panel">
-          <h3 className="px-3 py-2 text-sm font-semibold tracking-tight">Fills</h3>
-          {book.fills.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Buys and sells land here.</p> : null}
-          {book.fills.slice(0, 12).map((fill) => {
-            const entry = fill.qty > 0 ? (fill.side === "sell" ? (fill.usd - fill.pnl) / fill.qty : fill.price) : fill.price;
-            const change = entry > 0 && fill.side === "sell" ? ((fill.price - entry) / entry) * 100 : 0;
-            return (
-              <div key={fill.id} className="flex items-center gap-2 border-t border-line px-3 py-2 text-sm">
-                <span className={cn("w-10 text-xs font-semibold", fill.side === "buy" ? "text-up" : "text-down")}>{fill.side}</span>
-                <span className="min-w-0 flex-1 truncate">{fill.symbol}</span>
-                <span className="text-xs text-faint">{fill.source}</span>
-                <span className="tabular-nums">{money(fill.usd)}</span>
-                {fill.side === "sell" ? (
-                  <span className={cn("tabular-nums", fill.pnl >= 0 ? "text-up" : "text-down")}>{pnl(fill.pnl)}</span>
-                ) : null}
-                {fill.side === "sell" ? (
-                  <ShareCardButton
-                    target={{ kind: "trade", fillId: fill.id, symbol: fill.symbol }}
-                    fallback={() =>
-                      downloadPnlCard({
-                        symbol: fill.symbol,
-                        entry,
-                        mark: fill.price,
-                        pnlUsd: fill.pnl,
-                        pct: change,
-                        label: "Closed",
-                      })
-                    }
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-        </section>
+        <FillLog fills={book.fills} />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -380,6 +364,19 @@ export function PaperDesk({
   );
 }
 
+/** Where each position's stop loss sits: the server order when there is one, else the on-device percent. */
+function stopLevels(book: Book, orders: PaperOrder[] = []): Record<string, StopAt | undefined> {
+  const out: Record<string, StopAt | undefined> = {};
+  for (const lot of book.lots) {
+    if (lot.slPct && lot.qty > 0) out[lot.tokenId] = { price: (lot.cost / lot.qty) * (1 - Math.min(100, lot.slPct) / 100), fraction: 1 };
+    const own = orders.filter((order) => order.tokenId === lot.tokenId && order.status === "open" && order.side === "sell" && order.kind === "stop");
+    // With several, the highest one fires first.
+    const first = own.sort((a, b) => b.triggerPrice - a.triggerPrice)[0];
+    if (first) out[lot.tokenId] = { price: first.triggerPrice, fraction: first.fraction };
+  }
+  return out;
+}
+
 function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: number }) {
   return (
     <div className="rounded-2xl border border-line bg-panel px-4 py-3.5">
@@ -387,5 +384,60 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
       <div className={cn("mt-1.5 text-xl font-semibold tracking-tight tabular-nums", tone !== undefined && (tone >= 0 ? "text-up" : "text-down"))}>{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-faint">{hint}</div> : null}
     </div>
+  );
+}
+
+/** Shown on an untouched paper book: three steps and the buttons to start them. */
+function StartHere({
+  paperOn,
+  onEnablePaper,
+  onQuickBuy,
+  onGuides,
+}: {
+  paperOn: boolean;
+  onEnablePaper?: () => void;
+  onQuickBuy?: () => void;
+  onGuides?: () => void;
+}) {
+  const steps = [
+    ["Pick a coin", "Open one from the Coins list, or press / to search."],
+    ["Buy $100 of paper money", "Nothing real moves. Your $10,000 starter balance is free."],
+    ["Set a stop loss", "Decide where you would get out before you get in."],
+  ];
+  return (
+    <section aria-labelledby="start-here-title" className="rounded-2xl border border-hot/30 bg-hot/5 p-4">
+      <h3 id="start-here-title" className="font-display text-lg font-bold tracking-[-0.02em]">Start here</h3>
+      <p className="mt-0.5 text-sm text-muted">This book is empty. Your first paper trade takes about a minute.</p>
+      <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+        {steps.map(([title, body], index) => (
+          <li key={title} className="rounded-xl border border-line bg-panel p-3">
+            <span className="grid size-6 place-items-center rounded-full bg-hot text-xs font-bold text-bg" aria-hidden>
+              {index + 1}
+            </span>
+            <p className="mt-2 text-sm font-semibold">{title}</p>
+            <p className="mt-0.5 text-xs text-muted">{body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!paperOn && onEnablePaper ? (
+          <button type="button" onClick={onEnablePaper} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            Turn on paper trading
+          </button>
+        ) : onQuickBuy ? (
+          <button type="button" onClick={onQuickBuy} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            Quick buy
+          </button>
+        ) : null}
+        {onGuides ? (
+          <button type="button" onClick={onGuides} className="h-9 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+            Guides
+          </button>
+        ) : null}
+        <span className="hidden text-xs text-faint sm:inline">
+          Tip: press <kbd className="rounded border border-line px-1">B</kbd> any time to quick buy.
+        </span>
+      </div>
+    </section>
   );
 }

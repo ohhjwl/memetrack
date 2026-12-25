@@ -18,6 +18,8 @@ export type Token = {
   volume: number;
   /** USD traded per window, when the source gives it (DexScreener pairs do). */
   volumes?: Record<WindowKey, number>;
+  /** Buys and sells per window, when the source gives them (DexScreener pairs do). */
+  trades?: Record<WindowKey, { buys: number; sells: number }>;
   liquidity: number;
   marketCap: number;
   url: string;
@@ -82,7 +84,7 @@ type DexPair = {
   fdv?: number;
   pairCreatedAt?: number;
   info?: { imageUrl?: string; header?: string };
-  txns?: { h24?: { buys?: number; sells?: number }; m5?: { buys?: number; sells?: number } };
+  txns?: Partial<Record<WindowKey, { buys?: number; sells?: number }>>;
 };
 
 type FeedMeta = {
@@ -97,6 +99,10 @@ const CHAINS: readonly string[] = KNOWN_CHAINS;
 function num(value: unknown) {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+
+function sides(pair: DexPair, window: WindowKey) {
+  return { buys: num(pair.txns?.[window]?.buys), sells: num(pair.txns?.[window]?.sells) };
 }
 
 function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
@@ -120,6 +126,7 @@ function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
     },
     volume: num(pair.volume?.h24),
     volumes: { m5: num(pair.volume?.m5), h1: num(pair.volume?.h1), h6: num(pair.volume?.h6), h24: num(pair.volume?.h24) },
+    trades: pair.txns ? { m5: sides(pair, "m5"), h1: sides(pair, "h1"), h6: sides(pair, "h6"), h24: sides(pair, "h24") } : undefined,
     liquidity: num(pair.liquidity?.usd),
     marketCap: num(pair.marketCap) || num(pair.fdv),
     url: pair.url,

@@ -16,6 +16,30 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-market-callouts",
+    date: "2026-12-23",
+    title: "Market and Callouts pages, your own layouts, deeper settings",
+    points: [
+      "A tab bar under the header reaches every section, and keys 1 to 9 switch between them. New: Market (heatmap, gainers and losers, chains) and Callouts (a scoreboard of every call and what happened after).",
+      "Five new desk layouts, two new panels, and you can save your own. The coin list has a cards view, sortable columns and compact rows.",
+      "Settings has a Desk tab for your start page, tabs and columns. Trading adds automatic exits on paper buys and a second check before big wallet buys. Display adds blue and orange colours, bigger buttons, roomier text and a largest text size.",
+      "MemeTrack profiles have Insights and Compare tabs. Paper positions keep a live price, and their stops keep working, after a coin leaves the trending list.",
+    ],
+    path: "/app?tab=market",
+  },
+  {
+    id: "2026-12-23-chart-callouts",
+    date: "2026-12-23",
+    title: "Faster charts, and callouts on them",
+    points: [
+      "Charts open faster, and going back to a coin or interval you just looked at is instant. If our server can't reach the candle feed, your browser asks it directly.",
+      "While candles load the chart says \"Loading chart…\" and keeps trying. A rough dashed line only shows for coins that really have no candles, and says so.",
+      "Callouts are marked on the chart where they happened, with a bar above it to jump between called coins.",
+      "The Callouts panel says why each coin was called and how it has done since, with filters, sorting and details per call.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-23-create-coin",
     date: "2026-12-23",
     title: "Create your own coin",
@@ -27,6 +51,17 @@ export const CHANGELOG: ChangelogEntry[] = [
     path: "/app?tab=create",
   },
   {
+    id: "2026-12-22-more-detail",
+    date: "2026-12-22",
+    title: "More detail on every page",
+    points: [
+      "Coin pages now show price, volume, buys and sells over 5 minutes, 1 hour, 6 hours and 24 hours, an estimate of how far your trade size moves the price, and the full market and contract facts.",
+      "Portfolio shows where your book sits, what happens if every stop loss hits, and break-even, hold time and share of book for each position. Fills can be filtered to buys or sells.",
+      "The coin list adds volume, liquidity, buy share and age, and the Traders boards show the middle trader, the average win rate and how far ahead first place is.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-20-digest-track-record",
     date: "2026-12-20",
     title: "Daily digest, rug-watch track record and season cards",
@@ -36,6 +71,17 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Contest view has a four-step checklist for winning the season, and each finished season in Your seasons has a Share button for a result card.",
     ],
     path: "/app?tab=contest",
+  },
+  {
+    id: "2026-12-18-glance-quick-buy",
+    date: "2026-12-18",
+    title: "Your book at a glance, and B for quick buy",
+    points: [
+      "The Book chip in the header now shows your paper equity and how it moved over the last 24 hours. Hover it for the details.",
+      "Press B anywhere (or pick Quick buy in the command palette) to open the quick buy sheet.",
+      "An empty Portfolio now has a Start here card with the three steps of a first paper trade.",
+    ],
+    path: "/app",
   },
   {
     id: "2026-12-17-command-palette",
