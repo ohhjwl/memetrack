@@ -38,7 +38,7 @@ export function probeHealth(ok: boolean, ms: number, status = 0, slowMs = 2_500)
   return "down";
 }
 
-/** The alerts runner is healthy when the scheduler called it recently. */
+/** The alerts runner is healthy when a scheduler called it recently (GitHub calls every 5 minutes at best). */
 export function runnerHealth(lastRunIso: string | null, now: number, configured: boolean): Probe {
   if (!configured) return { health: "unknown", ms: null, note: "Not set up" };
   if (!lastRunIso) return { health: "down", ms: null, note: "Has not run yet" };
@@ -46,8 +46,8 @@ export function runnerHealth(lastRunIso: string | null, now: number, configured:
   if (!Number.isFinite(at)) return { health: "unknown", ms: null };
   const age = now - at;
   const note = `Last run ${ago(age)}`;
-  if (age <= 5 * 60_000) return { health: "up", ms: null, note };
-  if (age <= 15 * 60_000) return { health: "slow", ms: null, note };
+  if (age <= 10 * 60_000) return { health: "up", ms: null, note };
+  if (age <= 25 * 60_000) return { health: "slow", ms: null, note };
   return { health: "down", ms: null, note };
 }
 

@@ -134,7 +134,10 @@ something calls it. Settings > Alerts shows "Last check N min ago" (red when
 it hasn't run for 10 minutes), and each run logs one "[alerts] run" line in
 Vercel > Logs, so you can see whether the scheduler is working.
 
-  Free: make a free job at cron-job.org that calls, every 1 minute:
+  Already on: the Alerts workflow (.github/workflows/alerts.yml) calls it from
+  GitHub every 5 minutes at best, with no key to set. GitHub can start it late.
+
+  Faster, free: make a job at cron-job.org that calls, every 1 minute:
     https://www.memetrack.lol/api/alerts/run?key=YOUR_CRON_SECRET
 
   Vercel Pro instead: add this to vercel.json and redeploy:
