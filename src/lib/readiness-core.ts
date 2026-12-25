@@ -192,14 +192,14 @@ export function runnerCheck(lastRunIso: string | null, now: number): Check {
   }
   const t = Date.parse(lastRunIso);
   const mins = Number.isFinite(t) ? Math.max(0, Math.round((now - t) / 60_000)) : Infinity;
-  if (mins <= 5) return { id: "runner", group: "Alerts", label: "Alerts scheduler", level: "ok", detail: `Last run ${mins <= 1 ? "just now" : `${mins} min ago`}.` };
+  if (mins <= 10) return { id: "runner", group: "Alerts", label: "Alerts scheduler", level: "ok", detail: `Last run ${mins <= 1 ? "just now" : `${mins} min ago`}.` };
   return {
     id: "runner",
     group: "Alerts",
     label: "Alerts scheduler",
     level: mins <= 30 ? "warn" : "fail",
-    detail: Number.isFinite(mins) ? `Last run ${agoText(mins)} ago. It should run every minute.` : "Last run time is unreadable.",
-    fix: "Check the cron-job.org job calling /api/alerts/run (status, key, schedule).",
+    detail: Number.isFinite(mins) ? `Last run ${agoText(mins)} ago. It should run at least every 5 minutes.` : "Last run time is unreadable.",
+    fix: "Check the Alerts workflow in the GitHub Actions tab, and the cron-job.org job if you have one (status, key, schedule).",
   };
 }
 

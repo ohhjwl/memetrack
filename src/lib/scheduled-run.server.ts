@@ -1,6 +1,9 @@
+import type { Sql } from "@/lib/db";
+import { LAST_RUN_KEY, LEASE_KEY, leaseCutoff, schedulerQuiet } from "@/lib/scheduled-run-core";
+
 /**
  * Everything the minute scheduler does, shared by `/api/alerts/run` (cron-job.org,
- * Vercel Cron) and the backup run an open desk triggers when the scheduler is quiet
+ * GitHub Actions, Vercel Cron) and the backup run an open desk triggers when the scheduler is quiet
  * (see scheduled-run-core.ts). Throws only if the alert run itself fails.
  */
 export async function runScheduledJobs() {
@@ -73,4 +76,29 @@ export async function runScheduledJobs() {
   // One line per run, so Vercel logs show the scheduler is calling us.
   console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
   return { ok: true, ...report, contests, copy, sniper, walletOrders, trackRecord, status };
+}
+
+/** Runs the jobs if nobody else took the lease in the last LEASE_MS. One winner across instances. */
+export async function runWithLease(sql: Sql, now: number, onStart?: () => void): Promise<boolean> {
+  // Insert, or overwrite only a lease older than LEASE_MS.
+  const won = await sql<{ key: string }>`
+    insert into alert_state (key, value) values (${LEASE_KEY}, ${new Date(now).toISOString()})
+    on conflict (key) do update set value = excluded.value
+    where alert_state.value <= ${leaseCutoff(now)}
+    returning key
+  `;
+  if (!won.length) return false;
+  onStart?.();
+  await runScheduledJobs();
+  return true;
+}
+
+/** The GitHub Actions run: does nothing when a faster scheduler or an open desk just ran. */
+export async function runIfQuiet(): Promise<boolean> {
+  const { getSql } = await import("@/lib/db");
+  const sql = await getSql();
+  const now = Date.now();
+  const rows = await sql<{ value: string }>`select value from alert_state where key = ${LAST_RUN_KEY}`;
+  if (!schedulerQuiet(rows[0]?.value, now)) return false;
+  return runWithLease(sql, now);
 }

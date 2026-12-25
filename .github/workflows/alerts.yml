@@ -1,0 +1,45 @@
+name: Alerts
+
+# Asks the live site to run its scheduled jobs: alerts, paper orders, copy trades, the sniper,
+# watched wallet orders and contest results. Every 5 minutes is the most often GitHub allows,
+# and it can start late when GitHub is busy. The site skips a run if another scheduler (or an
+# open desk) just did one. No secret: the site checks the identity token GitHub signs for this
+# run (src/lib/github-run-core.ts). GitHub switches schedules off after 60 days without
+# activity in a public repo; turn it back on from the Actions tab.
+
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: alerts
+
+jobs:
+  run:
+    # Not in forks.
+    if: github.repository_id == '1455635544' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run the scheduled jobs
+        run: |
+          for try in 1 2 3; do
+            token=$(curl -sS --max-time 20 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=memetrack-alerts-run" | jq -r '.value // empty') || token=""
+            if [ -n "$token" ]; then
+              echo "::add-mask::$token"
+              code=$(curl -sS --max-time 150 -o /dev/null -w '%{http_code}' -X POST \
+                -H "Authorization: Bearer $token" https://www.memetrack.lol/api/alerts/run) || true
+              echo "Try $try: HTTP $code"
+              [ "$code" = "200" ] && exit 0
+            else
+              echo "Try $try: no identity token from GitHub"
+            fi
+            sleep 10
+          done
+          echo "::error::The site did not run its scheduled jobs."
+          exit 1

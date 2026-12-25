@@ -22,7 +22,7 @@ left for the owner to do.
 
 Checked and fine: Stripe webhook signature (HMAC, 5 min tolerance, constant-time), SOL/USDC
 payment verification (reference key, amount, idempotent per signature), admin-only server
-functions (role checked server-side), `/api/alerts/run` (constant-time secret compare), every
+functions (role checked server-side), `/api/alerts/run` (constant-time secret compare, or a GitHub-signed token pinned to this repo's Alerts workflow on `main`), every
 per-user server function goes through `authMiddleware` and scopes queries by the session user,
 public API (`/api/v1`) has its own limit and CORS, share pages respect hidden/banned.
 

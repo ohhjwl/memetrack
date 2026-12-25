@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { LAST_BACKUP_KEY, LAST_RUN_KEY, LEASE_KEY, NUDGE_MS, leaseCutoff, quietFor, schedulerQuiet } from "@/lib/scheduled-run-core";
+import { LAST_BACKUP_KEY, LAST_RUN_KEY, NUDGE_MS, quietFor, schedulerQuiet } from "@/lib/scheduled-run-core";
 
 /** See scheduled-run-core.ts. */
 
@@ -30,21 +30,14 @@ export const nudgeScheduler = createServerFn({ method: "POST" })
     checkedAt = now;
     quietCache = schedulerQuiet(lastRun, now);
     if (!quietCache) return { ran: false };
-    // Take the lease: insert, or overwrite only a lease older than LEASE_MS. One winner.
-    const stamp = new Date(now).toISOString();
-    const won = await sql<{ key: string }>`
-      insert into alert_state (key, value) values (${LEASE_KEY}, ${stamp})
-      on conflict (key) do update set value = excluded.value
-      where alert_state.value <= ${leaseCutoff(now)}
-      returning key
-    `.catch(() => []);
-    if (!won.length) return { ran: false };
-    console.log("[alerts] backup run", JSON.stringify({ quietSec: quietFor(lastRun, now) }));
+    const { runWithLease } = await import("@/lib/scheduled-run.server");
     try {
-      const { runScheduledJobs } = await import("@/lib/scheduled-run.server");
-      await runScheduledJobs();
+      const ran = await runWithLease(sql, now, () =>
+        console.log("[alerts] backup run", JSON.stringify({ quietSec: quietFor(lastRun, now) })),
+      );
+      if (!ran) return { ran: false };
       await sql`
-        insert into alert_state (key, value) values (${LAST_BACKUP_KEY}, ${stamp})
+        insert into alert_state (key, value) values (${LAST_BACKUP_KEY}, ${new Date(now).toISOString()})
         on conflict (key) do update set value = excluded.value
       `.catch(() => undefined);
       quietCache = false;
