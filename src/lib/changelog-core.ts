@@ -28,6 +28,18 @@ export const CHANGELOG: ChangelogEntry[] = [
     path: "/app?tab=market",
   },
   {
+    id: "2026-12-23-chart-callouts",
+    date: "2026-12-23",
+    title: "Faster charts, and callouts on them",
+    points: [
+      "Charts open faster, and going back to a coin or interval you just looked at is instant. If our server can't reach the candle feed, your browser asks it directly.",
+      "While candles load the chart says \"Loading chart…\" and keeps trying. A rough dashed line only shows for coins that really have no candles, and says so.",
+      "Callouts are marked on the chart where they happened, with a bar above it to jump between called coins.",
+      "The Callouts panel says why each coin was called and how it has done since, with filters, sorting and details per call.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-23-create-coin",
     date: "2026-12-23",
     title: "Create your own coin",

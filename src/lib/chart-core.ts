@@ -234,6 +234,70 @@ export function mergeLive(rows: Candle[], live: number, frame: FrameSpec, nowSec
   return [...rows, { time: now, open: last.close, high: Math.max(last.close, live), low: Math.min(last.close, live), close: live, volume: 0 }];
 }
 
+/**
+ * True when `next` is `prev` with only its last candle changed, or one candle added: what a live
+ * price does. The chart then updates one bar instead of redrawing every series.
+ */
+export function onlyTailChanged(prev: Candle[], next: Candle[]): boolean {
+  const n = prev.length;
+  if (n < 2 || (next.length !== n && next.length !== n + 1)) return false;
+  return prev[0] === next[0] && prev[n - 2] === next[n - 2] && (next.length === n ? prev[n - 1].time === next[n - 1].time : prev[n - 1] === next[n - 1]);
+}
+
+/** What a candle read came back with. "none": the pool really has no candles. "down": no answer, so we don't know. */
+export type FrameStatus = "ok" | "none" | "down";
+
+/** Wait before asking again after the nth failed read in a row (1 = first): 2 s, 4 s, 8 s, 16 s, then 30 s. */
+export function retryDelay(misses: number): number {
+  return Math.min(30_000, 2_000 * 2 ** Math.max(0, misses - 1));
+}
+
+/**
+ * A rough price path for a coin with no candles at all, drawn only from what DexScreener reports:
+ * the price now and its change over 5m, 1h, 6h and 24h. Straight lines between those points, no
+ * made-up wiggles or volume. Windows longer than the pool's age start at its first minute.
+ */
+export function estimatePath(
+  price: number,
+  change: { m5: number; h1: number; h6: number; h24: number },
+  createdMs: number | undefined,
+  nowSeconds: number,
+): Candle[] {
+  if (!(price > 0)) return [];
+  const born = createdMs && createdMs > 0 ? Math.floor(createdMs / 1000) : 0;
+  const points: { time: number; price: number }[] = [{ time: nowSeconds, price }];
+  const windows: [number, number][] = [
+    [5 * MIN, change.m5],
+    [HOUR, change.h1],
+    [6 * HOUR, change.h6],
+    [DAY, change.h24],
+  ];
+  for (const [seconds, pct] of windows) {
+    const start = nowSeconds - seconds;
+    const ratio = 1 + pct / 100;
+    if (Number.isFinite(ratio) && ratio > 0.0001) points.unshift({ time: Math.max(start, born), price: price / ratio });
+    if (start <= born) break;
+  }
+  const span = nowSeconds - points[0].time;
+  if (points.length < 2 || span < MIN) return [];
+  const step = Math.max(MIN, Math.ceil(span / 96 / MIN) * MIN);
+  const at = (time: number) => {
+    const i = points.findIndex((point) => point.time >= time);
+    if (i <= 0) return i === 0 ? points[0].price : price;
+    const a = points[i - 1];
+    const b = points[i];
+    return b.time === a.time ? b.price : a.price + ((b.price - a.price) * (time - a.time)) / (b.time - a.time);
+  };
+  const rows: Candle[] = [];
+  let prev = points[0].price;
+  for (let time = Math.floor(points[0].time / step) * step; time <= nowSeconds; time += step) {
+    const close = at(Math.min(nowSeconds, time + step));
+    rows.push({ time, open: prev, high: Math.max(prev, close), low: Math.min(prev, close), close, volume: 0 });
+    prev = close;
+  }
+  return rows;
+}
+
 // ───────────────────────────── Indicators ─────────────────────────────
 
 export type Series = (number | null)[];

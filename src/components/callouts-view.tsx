@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Copy, LineChart, Search, Star } from "lucide-react";
 import { ChainChip } from "@/components/chain-chip";
 import { CoinMark } from "@/components/coin-mark";
+import { CALL_KINDS } from "@/lib/callouts-core";
 import { chainLabel } from "@/lib/chains";
 import type { Token } from "@/lib/market";
 import { CALLS_KEY, callBoard, filterCalls, parseCalls, scoreCall, type CallShow, type CallSort, type SavedCall, type ScoredCall } from "@/lib/callouts-stats-core";
@@ -24,7 +25,7 @@ const SORTS: { id: CallSort; label: string }[] = [
   { id: "move", label: "Biggest 1h move" },
   { id: "volume", label: "Most volume" },
 ];
-const KINDS: Record<string, string> = { runner: "Runner", "fast-up": "Fast up", buyers: "Buyers", dump: "Dump", "fast-down": "Fast down" };
+const KINDS: Record<string, string> = Object.fromEntries(Object.entries(CALL_KINDS).map(([id, kind]) => [id, kind.label]));
 
 const signed = (value: number | null) => (value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(Math.abs(value) >= 100 ? 0 : 1)}%`);
 const tone = (value: number | null) => (!value ? "text-muted" : value > 0 ? "text-up" : "text-down");
