@@ -28,6 +28,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TrackRecordRouteImport } from './routes/track-record'
 import { Route as ApiClientErrorsRouteImport } from './routes/api/client-errors'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiSolanaRouteImport } from './routes/api/solana'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ResetTokenRouteImport } from './routes/reset.$token'
@@ -147,6 +148,11 @@ const ApiClientErrorsRoute = ApiClientErrorsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSolanaRoute = ApiSolanaRouteImport.update({
+  id: '/api/solana',
+  path: '/api/solana',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmbedKindRoute = EmbedKindRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/reset/$token': typeof ResetTokenRoute
@@ -344,6 +351,7 @@ export interface FileRoutesByTo {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/reset/$token': typeof ResetTokenRoute
@@ -391,6 +399,7 @@ export interface FileRoutesById {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
   '/reset/$token': typeof ResetTokenRoute
@@ -439,6 +448,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
     | '/reset/$token'
@@ -485,6 +495,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
     | '/reset/$token'
@@ -531,6 +542,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
     | '/reset/$token'
@@ -578,6 +590,7 @@ export interface RootRouteChildren {
   TrackRecordRoute: typeof TrackRecordRoute
   ApiClientErrorsRoute: typeof ApiClientErrorsRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiSolanaRoute: typeof ApiSolanaRoute
   EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
   ResetTokenRoute: typeof ResetTokenRoute
@@ -738,6 +751,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/solana': {
+      id: '/api/solana'
+      path: '/api/solana'
+      fullPath: '/api/solana'
+      preLoaderRoute: typeof ApiSolanaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/embed/$kind': {
@@ -938,6 +958,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrackRecordRoute: TrackRecordRoute,
   ApiClientErrorsRoute: ApiClientErrorsRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiSolanaRoute: ApiSolanaRoute,
   EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,
   ResetTokenRoute: ResetTokenRoute,

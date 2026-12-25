@@ -5,6 +5,7 @@ import type { PlanId, TermId } from "@/lib/pricing";
 import { grantPaidPlan, planPrice } from "./grant.server";
 import { USDC_MINT, type CryptoCurrency } from "./shared";
 import { upstreamFetch } from "@/lib/upstream";
+import { isFinalRpcError, type RpcBody } from "@/lib/solana-rpc-core";
 
 /**
  * SOL / USDC plan payments, verified on-chain by the server. Each checkout gets
@@ -55,6 +56,33 @@ export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
     }
   }
   throw new Error(last);
+}
+
+/**
+ * One call for the browser's backup route (/api/solana). The browser has already failed on
+ * publicnode, so that one goes last here. Errors about the request itself come back as they are.
+ */
+export async function relayRpc(method: string, params: unknown[]): Promise<RpcBody | null> {
+  const own = env("SOLANA_RPC_URL");
+  for (const url of [own, "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]) {
+    if (!url) continue;
+    try {
+      const res = await upstreamFetch(url, {
+        source: "solana-rpc",
+        pace: url !== own,
+        timeoutMs: 6_000,
+        maxWaitMs: 2_000,
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      const { result, error } = (await res.json()) as RpcBody;
+      if (error ? isFinalRpcError(error) : res.ok) return error ? { error } : { result };
+    } catch {
+      /* try the next RPC */
+    }
+  }
+  return null;
 }
 
 export async function solPriceUsd(): Promise<number> {
