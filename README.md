@@ -12,6 +12,7 @@ _Screenshots use made-up demo coins, not live market data._
 
 - **Live desk.** Trending, new, graduated and bonding coins, narratives (themed coin groups with a heat score), a live trade tape and a callouts feed of the biggest movers. Panels resize, hide and reorder.
 - **Command palette.** Press `Ctrl K` (or `Cmd K`) to jump to a coin, a view or an action without touching the mouse. Recently opened coins come first.
+- **Quick buy and portfolio glance.** Press `B` to open quick buy from anywhere. The header Book chip shows your paper equity and its 24 hour move, and an empty portfolio walks you through a first paper trade.
 - **Charts.** Candles from 1 second to 1 month, market cap or price on the right axis, indicators (MA, EMA, Bollinger, VWAP, RSI, MACD), drawing tools, and your own fills drawn on the chart with entry lines and live P&L.
 - **Safety score.** Every coin gets a 0 to 100 score from the rug check, holder spread, dev wallet and launch analysis (bundles, snipers, the deployer's past coins), plus a live rug watch that follows the dev and early wallets.
 - **Paper trading.** A free $10,000 book with market, limit, stop and take-profit orders filled on the server, a P&L calendar, trading analytics and tax-style CSV exports.

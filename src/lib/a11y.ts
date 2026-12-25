@@ -152,6 +152,11 @@ const FOCUSABLE =
 /** Open modals, innermost last. Only the innermost one handles Escape and Tab. */
 const modalStack: symbol[] = [];
 
+/** True while any `useModal` overlay is open (single-key shortcuts should stay quiet). */
+export function modalOpen(): boolean {
+  return modalStack.length > 0;
+}
+
 /**
  * Makes an overlay behave like a real modal for keyboard and screen reader users:
  * Escape closes it, Tab stays inside it, focus moves in when it opens and returns to the

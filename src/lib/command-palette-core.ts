@@ -36,6 +36,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "create", label: "Create a coin", group: "Go to", keywords: "make launch mint pump paper real token" },
   { id: "learn", label: "Learn course", group: "Go to", keywords: "lessons tutorial quiz" },
   { id: "settings", label: "Settings", group: "Go to", keywords: "preferences account display alerts" },
+  { id: "quickbuy", label: "Quick buy", group: "Actions", keywords: "buy trade paper wallet", shortcut: "B" },
   { id: "guides", label: "Guides and shortcuts", group: "Actions", keywords: "help tutorial keyboard", shortcut: "?" },
   { id: "layout", label: "Customize desk layout", group: "Actions", keywords: "panels columns presets", shortcut: "L" },
   { id: "desk-settings", label: "Desk settings", group: "Actions", keywords: "start page tabs density cards columns wide" },

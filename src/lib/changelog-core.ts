@@ -73,6 +73,17 @@ export const CHANGELOG: ChangelogEntry[] = [
     path: "/app?tab=contest",
   },
   {
+    id: "2026-12-18-glance-quick-buy",
+    date: "2026-12-18",
+    title: "Your book at a glance, and B for quick buy",
+    points: [
+      "The Book chip in the header now shows your paper equity and how it moved over the last 24 hours. Hover it for the details.",
+      "Press B anywhere (or pick Quick buy in the command palette) to open the quick buy sheet.",
+      "An empty Portfolio now has a Start here card with the three steps of a first paper trade.",
+    ],
+    path: "/app",
+  },
+  {
     id: "2026-12-17-command-palette",
     date: "2026-12-17",
     title: "Command palette and live price flashes",
