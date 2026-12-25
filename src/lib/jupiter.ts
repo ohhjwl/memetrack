@@ -1,6 +1,7 @@
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
 import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
 import { checkSwapMessage } from "@/lib/security-core";
+import { rpc, sendSigned } from "@/lib/solana-rpc";
 import {
   AUTO_SLIPPAGE,
   clampSlippage,
@@ -61,8 +62,6 @@ const JUP_HOSTS = [
   "https://api.jup.ag",
 ].filter((host, index, all): host is string => Boolean(host) && all.indexOf(host) === index);
 let relayOff = typeof window === "undefined";
-const RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
-const RPC = RPCS[0];
 
 export const PLATFORM_FEE_BPS = FEE_BPS;
 export const PLATFORM_FEE_LABEL = SWAP_FEE_LABEL;
@@ -202,28 +201,6 @@ export async function solPriceUsd(): Promise<number> {
     /* no price */
   }
   return 0;
-}
-
-export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  let reason = "Solana RPC did not answer";
-  for (const url of RPCS) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      const data = (await res.json()) as T & { error?: { message?: string } };
-      if (!res.ok || data.error) {
-        reason = data.error?.message || `RPC ${res.status}`;
-        continue;
-      }
-      return data;
-    } catch {
-      reason = "Solana RPC did not answer";
-    }
-  }
-  throw new Error(reason);
 }
 
 export async function tokenHolding(owner: string, mint: string): Promise<Holding> {
@@ -506,24 +483,6 @@ async function signAndSend(injected: InjectedWallet, tx: unknown): Promise<strin
   }
   const signed = await injected.signTransaction(tx);
   return sendSigned(signed.serialize());
-}
-
-/** Send signed bytes, checking with a simulation first so a doomed swap costs nothing. */
-export async function sendSigned(bytes: Uint8Array): Promise<string> {
-  const { Connection } = await import("@solana/web3.js");
-  let last: unknown = null;
-  for (const url of RPCS) {
-    try {
-      const connection = new Connection(url, "confirmed");
-      return await connection.sendRawTransaction(bytes, { skipPreflight: false });
-    } catch (err) {
-      last = err;
-      // A simulation failure is the swap's own fault, not the RPC's: another RPC says the same.
-      const text = err instanceof Error ? err.message : String(err);
-      if (/simulation failed|custom program error|insufficient|blockhash not found/i.test(text)) throw err;
-    }
-  }
-  throw last ?? new Error("Solana RPC did not answer");
 }
 
 export type SwapOptions = {
@@ -950,9 +909,7 @@ async function signAndExecute(injected: InjectedWallet, transaction: string, req
     /* Jupiter didn't answer: send it ourselves below */
   }
   try {
-    const { Connection } = await import("@solana/web3.js");
-    const signature = await new Connection(RPC, "confirmed").sendRawTransaction(bytes, { skipPreflight: false });
-    return { ok: true, signature };
+    return { ok: true, signature: await sendSigned(bytes) };
   } catch {
     return { ok: false, reason: "The order transaction could not be sent. Try again." };
   }

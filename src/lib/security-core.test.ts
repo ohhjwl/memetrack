@@ -41,6 +41,7 @@ test("routes map to their buckets; signed and self-limited routes are skipped", 
   assert.equal(classifyRequest("/api/auth/sign-in/email")[0].name, "auth");
   assert.equal(classifyRequest("/api/share-image/abc")[0].name, "image");
   assert.equal(classifyRequest("/api/jupiter/swap/v1/quote")[0].name, "jupiter");
+  assert.equal(classifyRequest("/api/solana")[0].name, "solana");
   assert.equal(classifyRequest("/api/health")[0].name, "health");
   assert.equal(classifyRequest("/api/alerts/run")[0].name, "cron");
   assert.equal(classifyRequest("/api/other")[0].name, "fn");
