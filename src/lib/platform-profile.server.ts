@@ -32,7 +32,16 @@ const COPY_TOP = "https://copy.top/v1";
 const TRACKER = "https://data.solanatracker.io/v2/pnl/wallets";
 
 /** Extra parts of a profile. When one fails the profile still shows, just without that part. */
-const soft = (url: string, headers: Record<string, string>) => json(url, headers).catch(() => null);
+const soft = (url: string, headers: Record<string, string>) =>
+  json(url, headers).catch((error: unknown) => {
+    const { hostname, pathname } = new URL(url);
+    console.warn(`[profile] ${hostname} ${pathname.split("/").pop()} failed: ${error instanceof Error ? error.message || error.name : "unknown"}`);
+    return null;
+  });
+
+/** Solana Tracker's free plan takes about one call a second, so a profile's calls start a beat apart. */
+const TRACKER_GAP_MS = 1_100;
+const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 async function fromCopyTop(platform: "pumpfun" | "fomo", id: string): Promise<PlatformProfile | null> {
   const headers = copyTopHeaders();
@@ -73,8 +82,8 @@ async function fromTracker(wallet: string, key: string): Promise<PlatformProfile
   const headers = { "x-api-key": key };
   const [performance, positions, holding, trades] = await Promise.all([
     json(`${TRACKER}/${wallet}/performance?days=90`, headers),
-    soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers),
-    soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers),
+    after(TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers)),
+    after(2 * TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers)),
     walletTrades(wallet).catch(() => []),
   ]);
   const parsed = parseTrackerProfile(wallet, performance, positions, holding, trades);
@@ -82,16 +91,20 @@ async function fromTracker(wallet: string, key: string): Promise<PlatformProfile
   return parsed && parsed.winRate == null ? { ...parsed, winRate: cachedBoardRow("axiom", "30d", wallet)?.winRate ?? null } : parsed;
 }
 
-/** Coin pictures for the Solana coins on the profile (one DexScreener call, 30 coins). */
-async function withImages(profile: PlatformProfile): Promise<PlatformProfile> {
-  const rows = [...profile.top, ...profile.open.slice(0, 12), ...profile.trades, ...profile.theses];
+/** Pictures and today's market for the Solana coins on the profile (one DexScreener call, 30 coins). */
+async function withCoins(profile: PlatformProfile): Promise<PlatformProfile> {
+  const rows = [...profile.top.slice(0, 4), ...profile.open.slice(0, 8), ...profile.trades.slice(0, 10), ...profile.theses, ...profile.worst.slice(0, 4), ...profile.open.slice(8), ...profile.closedPositions.slice(0, 8)];
   const mints = [...new Set(rows.filter((row) => row.chain === "solana" && row.address).map((row) => row.address as string))].slice(0, 30);
   if (!mints.length) return profile;
   const { coinMeta } = await import("@/lib/wallet-tracker.server");
   const meta = await coinMeta(mints).catch(() => null);
   const images: Record<string, string> = {};
-  for (const [mint, info] of meta ?? []) if (info.image?.startsWith("https://")) images[mint] = info.image;
-  return { ...profile, images };
+  const coins: PlatformProfile["coins"] = {};
+  for (const [mint, info] of meta ?? []) {
+    if (info.image?.startsWith("https://")) images[mint] = info.image;
+    if (info.marketCap > 0) coins[mint] = { marketCap: info.marketCap, liquidity: info.liquidity, change24: info.change24 };
+  }
+  return { ...profile, images, coins };
 }
 
 function canCopy(platform: PlatformId) {
@@ -106,7 +119,7 @@ export async function platformProfile(platform: PlatformId, id: string): Promise
   try {
     const profile = await memo(`profile:${platform}:${id}`, TTL_MS, STALE_MS, async () => {
       const read = await (platform === "axiom" ? fromTracker(id, tracker ?? "") : platform === "hyperliquid" ? fromHyperliquid(id) : fromCopyTop(platform, id));
-      return read ? withImages(read) : null;
+      return read ? withCoins(read) : null;
     });
     return profile ? { status: "ok", profile, canCopy: copy } : { status: "not-found", profile: null, canCopy: copy };
   } catch (error) {

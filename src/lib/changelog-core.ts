@@ -16,6 +16,18 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23-market-callouts",
+    date: "2026-12-23",
+    title: "Market and Callouts pages, your own layouts, deeper settings",
+    points: [
+      "A tab bar under the header reaches every section, and keys 1 to 9 switch between them. New: Market (heatmap, gainers and losers, chains) and Callouts (a scoreboard of every call and what happened after).",
+      "Five new desk layouts, two new panels, and you can save your own. The coin list has a cards view, sortable columns and compact rows.",
+      "Settings has a Desk tab for your start page, tabs and columns. Trading adds automatic exits on paper buys and a second check before big wallet buys. Display adds blue and orange colours, bigger buttons, roomier text and a largest text size.",
+      "MemeTrack profiles have Insights and Compare tabs. Paper positions keep a live price, and their stops keep working, after a coin leaves the trending list.",
+    ],
+    path: "/app?tab=market",
+  },
+  {
     id: "2026-12-23-create-coin",
     date: "2026-12-23",
     title: "Create your own coin",
@@ -25,6 +37,17 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The live rug watch and the wallet tracker now read newer pump.fun coins (Token-2022) correctly.",
     ],
     path: "/app?tab=create",
+  },
+  {
+    id: "2026-12-22-more-detail",
+    date: "2026-12-22",
+    title: "More detail on every page",
+    points: [
+      "Coin pages now show price, volume, buys and sells over 5 minutes, 1 hour, 6 hours and 24 hours, an estimate of how far your trade size moves the price, and the full market and contract facts.",
+      "Portfolio shows where your book sits, what happens if every stop loss hits, and break-even, hold time and share of book for each position. Fills can be filtered to buys or sells.",
+      "The coin list adds volume, liquidity, buy share and age, and the Traders boards show the middle trader, the average win rate and how far ahead first place is.",
+    ],
+    path: "/app",
   },
   {
     id: "2026-12-20-digest-track-record",

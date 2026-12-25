@@ -1,4 +1,5 @@
 import type { Token } from "@/lib/market";
+import { CHAIN_LABEL, COIN_PAGE_CHAINS, coinPagePath, compact, priceText } from "./coin-page-core.ts";
 
 /** Live rows for the landing page preview (real trending coins). Pure + tests. */
 
@@ -49,4 +50,57 @@ export function toPreviewRows(tokens: Token[], max = 5): PreviewRow[] {
     });
   }
   return out;
+}
+
+export type MarketRow = {
+  sym: string;
+  name: string;
+  chain: string;
+  /** The public coin page, or the desk for chains that don't have one. */
+  href: string;
+  price: string;
+  h1: number;
+  h24: number;
+  marketCap: string;
+  liquidity: string;
+  volume: string;
+  /** Buys as a share of the last 24 hours' trades, 0..1. */
+  buyShare: number | null;
+};
+
+/** Totals cover the whole trending list; the rows are the first few that pass the same checks as the preview. */
+export type LandingMarket = { coins: number; up: number; volume: string; trades: string; rows: MarketRow[] };
+
+export function toLandingMarket(tokens: Token[], max = 8): LandingMarket | null {
+  const byId = new Map(tokens.map((token) => [`${token.chain}:${token.address}`, token]));
+  const rows = toPreviewRows(tokens, max).flatMap((pick): MarketRow[] => {
+    const token = byId.get(pick.coin);
+    if (!token) return [];
+    const trades = token.buys24 + token.sells24;
+    const publicPage = (COIN_PAGE_CHAINS as readonly string[]).includes(token.chain);
+    return [
+      {
+        sym: pick.sym,
+        name: token.name.trim().slice(0, 24),
+        chain: CHAIN_LABEL[token.chain] ?? token.chain.slice(0, 1).toUpperCase() + token.chain.slice(1),
+        href: publicPage ? coinPagePath(token.chain, token.address) : `/app?coin=${encodeURIComponent(pick.coin)}`,
+        price: priceText(token.price),
+        h1: Number.isFinite(token.change.h1) ? token.change.h1 : 0,
+        h24: pick.ch,
+        marketCap: compact(token.marketCap),
+        liquidity: compact(token.liquidity),
+        volume: compact(token.volume),
+        buyShare: trades > 0 ? token.buys24 / trades : null,
+      },
+    ];
+  });
+  if (rows.length < 3) return null;
+  const sum = (of: (token: Token) => number) => tokens.reduce((total, token) => total + (of(token) || 0), 0);
+  return {
+    coins: tokens.length,
+    up: tokens.filter((token) => token.change.h24 > 0).length,
+    volume: compact(sum((token) => token.volume)),
+    trades: sum((token) => token.buys24 + token.sells24).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 }),
+    rows,
+  };
 }

@@ -12,6 +12,7 @@ import {
   CoinFace,
   CopyPanel,
   curveFacts,
+  hold,
   Pills,
   ProfileHero,
   signedMoney,
@@ -22,10 +23,11 @@ import {
   type HeroStat,
   type ProfileCoin,
 } from "@/components/profile-parts";
+import { ClosedDetail, DayDetail, FlowSummary, OpenDetail, PerpDetail } from "@/components/profile-insights";
 import { isDeskChain } from "@/lib/chains";
 import { PLATFORM_LABEL } from "@/lib/platform-board-core";
 import { loadPlatformProfile } from "@/lib/platform-profile";
-import { refKey, type PlatformProfile, type ProfileAnswer, type ProfilePosition, type ProfileRef, type ProfileThesis, type ProfileTrade } from "@/lib/platform-profile-core";
+import { refKey, type CoinNow, type PlatformProfile, type ProfileAnswer, type ProfilePosition, type ProfileRef, type ProfileThesis, type ProfileTrade } from "@/lib/platform-profile-core";
 import { cn, money } from "@/lib/utils";
 
 const REFRESH_MS = 2 * 60_000;
@@ -34,13 +36,6 @@ const REFRESH_MS = 2 * 60_000;
 function opener(row: { chain: string; address: string | null; symbol: string }, onOpenCoin?: (coin: ProfileCoin) => void) {
   const { address, chain, symbol } = row;
   return onOpenCoin && address && isDeskChain(chain) ? () => onOpenCoin({ chain, address, symbol }) : undefined;
-}
-
-function hold(minutes: number) {
-  if (minutes < 1) return "under 1 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  if (minutes < 60 * 48) return `${Math.round(minutes / 60)} h`;
-  return `${Math.round(minutes / 1440)} days`;
 }
 
 function compact(n: number) {
@@ -248,11 +243,23 @@ function Loaded({
         <TopTrades rows={profile.top} images={profile.images} percentOnly={!real} onOpenCoin={onOpenCoin} />
         {!real && profile.top.length ? <p className="-mt-2 text-xs text-faint">Return on the best trades a copier could have closed, {sim?.delaySec}s after them.</p> : null}
 
-        <div className={cn("grid gap-4", profile.theses.length > 0 && "xl:grid-cols-2")}>
+        {days?.length ? <DayDetail days={days} real={real} range={shown} /> : null}
+        {profile.perps ? <PerpDetail perps={profile.perps} /> : null}
+        <ClosedDetail profile={profile} />
+        <OpenDetail profile={profile} />
+        <div className={cn("grid items-start gap-4", profile.theses.length > 0 && "xl:grid-cols-2")}>
           <Positions profile={profile} onOpenCoin={onOpenCoin} />
           {profile.theses.length ? <Theses rows={profile.theses} images={profile.images} onOpenCoin={onOpenCoin} /> : null}
         </div>
         <Trades profile={profile} onOpenCoin={onOpenCoin} />
+        {profile.worst.length ? (
+          <div>
+            <h2 className="mb-2 text-sm font-semibold tracking-tight">
+              Biggest losers <span className="font-normal text-faint">{real ? "last 30 days" : "for a copier, last 30 days"}</span>
+            </h2>
+            <TopTrades rows={profile.worst} images={profile.images} percentOnly={!real} worst onOpenCoin={onOpenCoin} />
+          </div>
+        ) : null}
         {days?.length ? <DayGrid days={days} title={real ? "Realized by day" : "Copy simulation by day"} note={real ? undefined : curve?.note} /> : null}
         <p className="text-xs leading-relaxed text-faint">
           Data from{" "}
@@ -271,7 +278,7 @@ function Loaded({
             platform === "hyperliquid"
               ? "Hyperliquid trades are leveraged perps, which MemeTrack doesn't trade. You can follow their results here."
               : !canCopy
-                ? `Copying ${label} traders isn't switched on yet. Their results still update here.`
+                ? <CopyOff label={label} admin={copy.admin === true} />
                 : undefined
           }
         />
@@ -296,6 +303,37 @@ function IconAction({ label, onClick, children }: { label: string; onClick: () =
     <button type="button" aria-label={label} title={label} onClick={onClick} className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg">
       {children}
     </button>
+  );
+}
+
+/** Copying pump.fun and Fomo traders needs a key on the server. Only the admin can do something about it. */
+function CopyOff({ label, admin }: { label: string; admin: boolean }) {
+  if (!admin)
+    return (
+      <>
+        <p>Copying {label} traders isn&apos;t open yet. Their results still update here.</p>
+        <p className="mt-2">You can already copy Axiom wallets and MemeTrack traders.</p>
+      </>
+    );
+  return (
+    <>
+      <p>
+        <span className="font-semibold text-fg">One key to add.</span> Following a {label} trader&apos;s live trades needs a free copy.top key. Only you, the admin, see these steps.
+      </p>
+      <ol className="mt-3 list-decimal space-y-1.5 pl-5">
+        <li>
+          Get the key at{" "}
+          <a href="https://copy.top/account#api" target="_blank" rel="noopener noreferrer" className="font-medium text-fg underline">
+            copy.top/account
+          </a>
+          .
+        </li>
+        <li>
+          In Vercel, add it as <code className="rounded bg-chip px-1 py-0.5 text-xs text-fg">COPYTOP_API_KEY</code> (Production, Secret).
+        </li>
+        <li>Redeploy. The copy controls show up here.</li>
+      </ol>
+    </>
   );
 }
 
@@ -335,6 +373,7 @@ function CopyCheck({ profile }: { profile: PlatformProfile }) {
           <Line label={`A copier, ${sim.delaySec}s behind`} value={sim.roi == null ? signedMoney(sim.pnl) : signedPct(sim.roi * 100)} tone={toneOf(sim.pnl)} />
           {sim.traderRoi != null ? <Line label="The trader, same trades" value={signedPct(sim.traderRoi * 100)} tone={toneOf(sim.traderRoi)} /> : null}
           {sim.winRate != null ? <Line label="Copies that made money" value={`${Math.round(sim.winRate * 100)}%`} /> : null}
+          {sim.delayCost != null && sim.delayCost > 0 ? <Line label="Lost to the delay" value={`-${money(sim.delayCost)}`} /> : null}
           {sim.maxDrawdown != null ? <Line label="Biggest drop" value={`-${money(sim.maxDrawdown)}`} /> : null}
         </dl>
       ) : null}
@@ -367,6 +406,7 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
   const closed = side === "closed" && hasClosed;
   // A busy wallet: we only have its best results, not every close.
   const best = closed && profile.closed == null;
+  const listed = source.reduce((sum, row) => sum + row.value, 0);
   const total = closed ? source.length : (profile.openCount ?? source.length);
   return (
     <section className="min-w-0 rounded-2xl border border-line bg-panel p-4 sm:p-5">
@@ -397,7 +437,7 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
       {rows.length ? (
         <div className="mt-2 divide-y divide-line">
           {rows.slice(0, all ? undefined : FIRST).map((row, i) => (
-            <PositionRow key={`${row.chain}:${row.address ?? row.symbol}:${i}`} row={row} closed={side === "closed"} image={row.address ? profile.images[row.address] : undefined} onClick={opener(row, onOpenCoin)} />
+            <PositionRow key={`${row.chain}:${row.address ?? row.symbol}:${i}`} row={row} closed={closed} total={closed ? 0 : listed} now={row.address ? profile.coins[row.address] : undefined} image={row.address ? profile.images[row.address] : undefined} onClick={opener(row, onOpenCoin)} />
           ))}
         </div>
       ) : (
@@ -412,7 +452,18 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
   );
 }
 
-function PositionRow({ row, closed, image, onClick }: { row: ProfilePosition; closed: boolean; image?: string; onClick?: () => void }) {
+/** "$4.2M MC · $210K liquidity · +42% 24h" */
+function nowText(now?: CoinNow) {
+  if (!now) return "";
+  return `${money(now.marketCap)} MC · ${money(now.liquidity)} liq · ${signedPct(now.change24)} 24h`;
+}
+
+function PositionRow({ row, closed, total, now, image, onClick }: { row: ProfilePosition; closed: boolean; /** Value of all listed positions, for each one's share. */ total: number; now?: CoinNow; image?: string; onClick?: () => void }) {
+  const market = nowText(now);
+  const part = total > 0 ? row.value / total : 0;
+  const about = closed
+    ? [row.invested != null ? `${money(row.invested)} in` : "", row.holdMin != null ? `held ${hold(row.holdMin)}` : "", row.buys != null && row.sells != null ? `${row.buys} buys, ${row.sells} sells` : ""]
+    : [row.detail ?? (row.openedAt ? `Opened ${ago(row.openedAt)} ago` : ""), part >= 0.01 ? `${Math.round(part * 100)}% of the list` : ""];
   return (
     <Row onClick={onClick} label={`Open ${row.symbol}`}>
       <CoinFace symbol={row.symbol} image={image} />
@@ -422,7 +473,8 @@ function PositionRow({ row, closed, image, onClick }: { row: ProfilePosition; cl
           {row.address && isDeskChain(row.chain) ? <ChainChip chain={row.chain} /> : null}
           {row.dead ? <span className="rounded bg-down/15 px-1.5 text-[0.6875rem] font-semibold text-down">Dead</span> : null}
         </span>
-        <span className="block truncate text-xs text-faint tabular-nums">{row.detail ?? (row.openedAt ? `Opened ${ago(row.openedAt)} ago` : "Open")}</span>
+        <span className="block truncate text-xs text-faint tabular-nums">{about.filter(Boolean).join(" · ") || (closed ? "Closed" : "Open")}</span>
+        {market ? <span className="block truncate text-xs text-muted tabular-nums">{market}</span> : null}
       </span>
       <span className="text-right tabular-nums">
         <span className="block text-sm font-semibold">{closed ? (row.pnl == null ? "—" : <span className={toneOf(row.pnl)}>{signedMoney(row.pnl)}</span>) : money(row.value)}</span>
@@ -466,6 +518,11 @@ function Theses({ rows, images, onOpenCoin }: { rows: ProfileThesis[]; images: R
                 <Quote className="mt-1 size-3 shrink-0 text-faint" aria-hidden />
                 <span className="min-w-0 break-words">{row.text}</span>
               </p>
+              {row.entryCap != null ? (
+                <p className="mt-2 text-xs text-faint tabular-nums">
+                  Got in at {money(row.entryCap)} MC{row.cap != null ? `, ${money(row.cap)} now` : ""}
+                </p>
+              ) : null}
             </article>
           );
         })}
@@ -495,10 +552,11 @@ function Trades({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCoin?
           />
         )}
       </div>
+      <FlowSummary profile={profile} />
       {rows.length ? (
         <div className="mt-2 divide-y divide-line">
           {rows.map((row) => (
-            <TradeRow key={row.id} row={row} image={row.address ? profile.images[row.address] : undefined} onClick={opener(row, onOpenCoin)} />
+            <TradeRow key={row.id} row={row} now={row.address ? profile.coins[row.address] : undefined} image={row.address ? profile.images[row.address] : undefined} onClick={opener(row, onOpenCoin)} />
           ))}
         </div>
       ) : (
@@ -508,7 +566,9 @@ function Trades({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCoin?
   );
 }
 
-function TradeRow({ row, image, onClick }: { row: ProfileTrade; image?: string; onClick?: () => void }) {
+function TradeRow({ row, now, image, onClick }: { row: ProfileTrade; now?: CoinNow; image?: string; onClick?: () => void }) {
+  // Only when we know the market cap at the trade itself: what the coin did since.
+  const since = row.capAtTrade && row.marketCap && now ? now.marketCap / row.marketCap - 1 : null;
   const good = row.label ? (row.pnl ?? 0) >= 0 : row.side === "buy";
   return (
     <Row onClick={onClick} label={`Open ${row.symbol}`}>
@@ -519,6 +579,11 @@ function TradeRow({ row, image, onClick }: { row: ProfileTrade; image?: string; 
           {row.marketCap != null ? `${money(row.marketCap)} MC · ` : ""}
           {ago(row.time)} ago
         </span>
+        {since != null && now ? (
+          <span className="block truncate text-xs text-muted tabular-nums">
+            Now {money(now.marketCap)} <span className={toneOf(since)}>{signedPct(since * 100)}</span>
+          </span>
+        ) : null}
       </span>
       <span className={cn("rounded-md px-2 py-1 text-xs font-semibold", row.label ? "bg-chip text-fg" : good ? "bg-up/15 text-up" : "bg-down/15 text-down")}>{row.label ?? (row.side === "buy" ? "Buy" : "Sell")}</span>
       <span className="w-20 text-right tabular-nums">

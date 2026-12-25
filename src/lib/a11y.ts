@@ -6,17 +6,27 @@ import type { Theme } from "@/lib/themes";
  * They are applied as data attributes on <html> (see styles.css) so they work on every page,
  * and a tiny inline script in __root applies them before first paint.
  */
-export type TextSize = "default" | "large" | "larger";
+export type TextSize = "default" | "large" | "larger" | "largest";
 export type MotionPref = "system" | "reduce";
 
 export type A11yPrefs = {
   textSize: TextSize;
   contrast: boolean;
   motion: MotionPref;
+  /** Blue and orange instead of green and red, for red-green colour blindness. */
+  safeColors: boolean;
+  /** Looser letter, word and line spacing. */
+  spacing: boolean;
+  /** Small buttons grow to at least 40px. */
+  bigTargets: boolean;
+  /** Underline links inside text. */
+  underline: boolean;
+  /** Single-key shortcuts (P, L, B, /, ?, 1-9). Off for people who use speech input or bump keys. */
+  shortcuts: boolean;
 };
 
 export const A11Y_KEY = "mt-a11y";
-export const DEFAULT_A11Y: A11yPrefs = { textSize: "default", contrast: false, motion: "system" };
+export const DEFAULT_A11Y: A11yPrefs = { textSize: "default", contrast: false, motion: "system", safeColors: false, spacing: false, bigTargets: false, underline: false, shortcuts: true };
 
 export function readA11y(): A11yPrefs {
   if (typeof window === "undefined") return DEFAULT_A11Y;
@@ -24,9 +34,14 @@ export function readA11y(): A11yPrefs {
     const parsed = JSON.parse(localStorage.getItem(A11Y_KEY) || "null") as Partial<A11yPrefs> | null;
     if (!parsed || typeof parsed !== "object") return DEFAULT_A11Y;
     return {
-      textSize: parsed.textSize === "large" || parsed.textSize === "larger" ? parsed.textSize : "default",
+      textSize: parsed.textSize === "large" || parsed.textSize === "larger" || parsed.textSize === "largest" ? parsed.textSize : "default",
       contrast: parsed.contrast === true,
       motion: parsed.motion === "reduce" ? "reduce" : "system",
+      safeColors: parsed.safeColors === true,
+      spacing: parsed.spacing === true,
+      bigTargets: parsed.bigTargets === true,
+      underline: parsed.underline === true,
+      shortcuts: parsed.shortcuts !== false,
     };
   } catch {
     return DEFAULT_A11Y;
@@ -51,10 +66,18 @@ export function applyA11y(prefs: A11yPrefs) {
   else delete root.dataset.motion;
   if (prefs.contrast) root.dataset.contrast = "more";
   else delete root.dataset.contrast;
+  const flag = (name: string, on: boolean) => {
+    if (on) root.dataset[name] = "on";
+    else delete root.dataset[name];
+  };
+  flag("safecolors", prefs.safeColors);
+  flag("spacing", prefs.spacing);
+  flag("targets", prefs.bigTargets);
+  flag("underline", prefs.underline);
 }
 
 /** Runs before React hydrates, so large text and reduced motion never flash. Keep it tiny and dependency free. */
-export const A11Y_BOOT_SCRIPT = `try{var p=JSON.parse(localStorage.getItem("${A11Y_KEY}")||"null")||{},r=document.documentElement;if(p.textSize==="large"||p.textSize==="larger")r.dataset.text=p.textSize;if(p.motion==="reduce")r.dataset.motion="reduce";if(p.contrast===true)r.dataset.contrast="more"}catch(e){}`;
+export const A11Y_BOOT_SCRIPT = `try{var p=JSON.parse(localStorage.getItem("${A11Y_KEY}")||"null")||{},r=document.documentElement;if(p.textSize==="large"||p.textSize==="larger"||p.textSize==="largest")r.dataset.text=p.textSize;if(p.motion==="reduce")r.dataset.motion="reduce";if(p.contrast===true)r.dataset.contrast="more";if(p.safeColors===true)r.dataset.safecolors="on";if(p.spacing===true)r.dataset.spacing="on";if(p.bigTargets===true)r.dataset.targets="on";if(p.underline===true)r.dataset.underline="on"}catch(e){}`;
 
 export function prefersReducedMotion() {
   if (typeof window === "undefined") return false;
@@ -113,6 +136,12 @@ export function withContrast(theme: Theme): Theme {
     down: lift(theme.down, surfaces, toward, 4.5),
     hot: lift(theme.hot, surfaces, toward, 3),
   };
+}
+
+/** Blue for up and orange for down: apart for every common kind of colour blindness, on dark and light themes. */
+export function withSafeColors(theme: Theme): Theme {
+  const dark = luminance(theme.panel) < 0.2;
+  return { ...theme, up: dark ? "#5cb3ff" : "#0b5cad", down: dark ? "#ff9f40" : "#a34a00" };
 }
 
 /* ---------- dialogs ---------- */

@@ -3,7 +3,7 @@
  * device backup (export / import / reset of the settings kept in this browser).
  */
 
-export type SettingsTabId = "account" | "wallets" | "trading" | "alerts" | "layout" | "display" | "privacy";
+export type SettingsTabId = "account" | "wallets" | "trading" | "alerts" | "desk" | "layout" | "display" | "privacy";
 
 export type SettingsEntry = { tab: SettingsTabId; label: string; terms: string };
 
@@ -28,7 +28,20 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "alerts", label: "Daily digest", terms: "digest summary daily morning email telegram push watchlist portfolio rug flags season" },
   { tab: "alerts", label: "Narrative heat", terms: "narratives themes trends heating hot dogs ai politics alert" },
   { tab: "alerts", label: "Per-coin alerts", terms: "watchlist coin bell volume spike move mute starred" },
-  { tab: "layout", label: "Presets", terms: "layout classic focus scanner social" },
+  { tab: "trading", label: "Automatic exits", terms: "stop loss take profit auto default paper risk" },
+  { tab: "trading", label: "Ask before big buys", terms: "confirm limit guard safety large wallet swap warning" },
+  { tab: "desk", label: "Open MemeTrack on", terms: "start page home default section first landing" },
+  { tab: "desk", label: "Tabs", terms: "sections navigation bar hide show market callouts chain contest learn copy" },
+  { tab: "desk", label: "Coin list starts on", terms: "default filter trending new launches watchlist" },
+  { tab: "desk", label: "Change window", terms: "5m 1h 6h 24h default timeframe" },
+  { tab: "desk", label: "Coin list view", terms: "table cards grid list" },
+  { tab: "desk", label: "Row spacing", terms: "density compact comfortable tight rows" },
+  { tab: "desk", label: "Columns", terms: "volume liquidity buys age copy address hide show" },
+  { tab: "desk", label: "Page width", terms: "wide full screen ultrawide monitor" },
+  { tab: "desk", label: "Price ticker", terms: "perps scrolling footer bottom marquee" },
+  { tab: "desk", label: "Prices next to the tabs", terms: "status sol price paper cash fee" },
+  { tab: "layout", label: "Presets", terms: "layout classic focus scanner social heatmap whales traders results minimal" },
+  { tab: "layout", label: "Your layouts", terms: "save my own custom layout name" },
   { tab: "layout", label: "Left column", terms: "panels show hide resize width sidebar move narratives themes trends hot" },
   { tab: "layout", label: "Right column", terms: "panels show hide resize width sidebar tape callouts positions" },
   { tab: "layout", label: "Reset layout", terms: "default panels" },
@@ -36,6 +49,11 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "display", label: "Text size", terms: "font bigger zoom readability" },
   { tab: "display", label: "Higher contrast", terms: "accessibility wcag readability" },
   { tab: "display", label: "Reduce motion", terms: "animation ticker accessibility" },
+  { tab: "display", label: "Blue and orange instead of green and red", terms: "colour blind color blindness deuteranopia protanopia accessibility safe" },
+  { tab: "display", label: "Roomier text", terms: "spacing dyslexia letter line height accessibility readability" },
+  { tab: "display", label: "Bigger buttons", terms: "touch target size tap motor tremor accessibility" },
+  { tab: "display", label: "Underline links", terms: "accessibility readability" },
+  { tab: "display", label: "Single-key shortcuts", terms: "keyboard hotkeys speech input accessibility turn off" },
   { tab: "display", label: "Theme", terms: "colours colors dark ink lime grey preset" },
   { tab: "display", label: "Custom colours", terms: "colors theme accent" },
   { tab: "display", label: "Keyboard", terms: "shortcuts hotkeys keys" },
@@ -67,6 +85,9 @@ export function searchSettings(query: string, index: SettingsEntry[] = SETTINGS_
  * have their own reset), saved wallets (on the account), caches and one-time flags.
  */
 export const DEVICE_SETTING_KEYS = [
+  "mt-desk-prefs",
+  "mt-my-layouts",
+  "mt-callouts-page",
   "mt-theme",
   "mt-theme-v",
   "mt-a11y",

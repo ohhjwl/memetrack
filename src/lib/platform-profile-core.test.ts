@@ -51,7 +51,7 @@ const profile = {
     { at: "2026-12-22T04:01:13.033Z", chain: "solana", mcap: 1033, side: "sell", symbol: "HEDGEHOG", token: COIN, usd: 41 },
     { at: "not a date", chain: "solana", side: "buy", symbol: "X", token: COIN, usd: 1 },
   ],
-  theses: [{ id: "pumpfun:1", at: "2026-12-16T21:57:57.785Z", chain: "solana", symbol: "TOKEN", text: "good coin", sinceRet: -0.488, sinceUsd: -342, token: COIN }],
+  theses: [{ id: "pumpfun:1", at: "2026-12-16T21:57:57.785Z", chain: "solana", symbol: "TOKEN", text: "good coin", sinceRet: -0.488, sinceUsd: -342, entryMcap: 13930, mcap: 3348, token: COIN }],
 };
 const backtest = {
   size_usd: 100,
@@ -68,7 +68,9 @@ const backtest = {
     { day: "2026-12-19", pnl_usd: -3075.79 },
     { day: "2026-12-21", pnl_usd: -7341.02 },
   ],
+  delay_cost_usd: 20848.1,
   best: [{ chain: "solana", closed_at: "2026-12-20T20:38:45.538Z", pnl_usd: 1958.12, symbol: "PepeMemes", token: COIN }],
+  worst: [{ chain: "solana", closed_at: "2026-12-20T12:28:35.527Z", pnl_usd: -88.62, symbol: "MUSK1000", token: COIN }],
 };
 
 test("a pump.fun profile: headline is their realized P&L, the curve is the copy simulation", () => {
@@ -133,6 +135,9 @@ test("Axiom: daily P&L, open and closed positions from Solana Tracker", () => {
   const busy = parseTrackerProfile(WALLET, perf, { positions: Array.from({ length: 100 }, () => win) }, null, [], AT);
   assert.deepEqual([busy?.winRate, busy?.closed, busy?.holdMin, busy?.openCount], [null, null, null, null]);
   assert.equal(busy?.closedPositions.length, 100);
+  // A cut-off list of holdings still comes with the wallet-wide count.
+  const held = position({ current: { value: 5, costBasis: 4 }, pnl: { realized: 0, unrealized: 1 } });
+  assert.equal(parseTrackerProfile(WALLET, perf, null, { positions: Array.from({ length: 50 }, () => held), stats: { holding: 412 } }, [], AT)?.openCount, 412);
   assert.ok(p);
   assert.equal(p.avatar, null, "only https pictures");
   assert.equal(p.realized7, -15);
@@ -181,4 +186,25 @@ test("Hyperliquid board and platform copy rules", () => {
   assert.equal(sourceKindText(rule!), "pump.fun trader");
   assert.equal(sourceText(rule!), "pf_fe663babfebd");
   for (const sourceId of ["hyperliquid:0x1", "fomo:../x", "fomo:..", "x"]) assert.equal(cleanRule({ sourceKind: "platform", sourceId, amount: 25 }), null);
+});
+
+test("the extra detail: worst trades, delay cost, entry market caps, perps by market", () => {
+  const p = parseCopyTopProfile("pumpfun", profile, backtest, AT)!;
+  assert.equal(p.worst[0].symbol, "MUSK1000");
+  assert.equal(Math.round((p.worst[0].ret ?? 0) * 100), -89);
+  assert.equal(p.sim?.delayCost, 20848.1);
+  assert.equal(p.theses[0].entryCap, 13930);
+  assert.equal(p.trades[0].capAtTrade, true);
+  assert.equal(p.perps, null);
+  const hl = parseHyperliquid(
+    HL,
+    { profile: { metrics: { longShare: 0.08, leverageUsual: 1.1 } }, live: { positions: [] } },
+    { daily: [], totals: { trading_costs_usd: 37935, funding_usd: 126646, liquidations: 0 } },
+    { by_coin: [{ coin: "BTC", closes: 127, pnl_usd: 10403511, win_rate_pct: 100 }], worst: [{ coin: "BTC", dir: "Close Short", pnl_usd: 3.16, size_usd: 11, t: 1796721623626 }] },
+    AT,
+  )!;
+  assert.deepEqual(hl.perps?.coins, [{ coin: "BTC", closes: 127, pnl: 10403511, winRate: 1 }]);
+  assert.equal(hl.perps?.fees, 37935);
+  // Their "worst" was still a win, so there is no loser to show.
+  assert.equal(hl.worst.length, 0);
 });

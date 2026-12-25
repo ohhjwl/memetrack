@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Wallet } from "lucide-react";
+import { BoardStats, ResultBar } from "@/components/board-stats";
 import { RowButton } from "@/components/controls";
 import { PLATFORM_LABEL, PLATFORMS, type PlatformBoard, type PlatformId, type PlatformRow, type PlatformWindow } from "@/lib/platform-board-core";
 import { usePlatformBoard } from "@/lib/platform-board";
@@ -36,7 +37,7 @@ function Face({ name, platform }: { name: string; platform: PlatformId }) {
   );
 }
 
-function Row({ row, platform, onOpen, onWallet }: { row: PlatformRow; platform: PlatformId; onOpen: (id: string) => void; onWallet?: (address: string) => void }) {
+function Row({ row, rows, platform, onOpen, onWallet }: { row: PlatformRow; rows: { pnl: number }[]; platform: PlatformId; onOpen: (id: string) => void; onWallet?: (address: string) => void }) {
   const stats = [
     row.winRate != null ? `${Math.round(row.winRate * 100)}% win` : null,
     row.trades != null ? `${row.trades.toLocaleString()} ${platform === "axiom" ? "trades" : "closed"}` : null,
@@ -56,6 +57,7 @@ function Row({ row, platform, onOpen, onWallet }: { row: PlatformRow; platform: 
           {row.roi != null ? <span className="text-faint">{pct(row.roi)}</span> : null}
           {stats.length ? <span className="truncate text-faint">· {stats.join(" · ")}</span> : null}
         </span>
+        <ResultBar pnl={row.realized} rows={rows} />
       </span>
       {row.wallet && onWallet ? (
         <button
@@ -90,6 +92,7 @@ export function PlatformBoardList({
   onWallet?: (address: string) => void;
 }) {
   const label = PLATFORM_LABEL[platform];
+  const results = (board?.rows ?? []).map((row) => ({ pnl: row.realized, winRate: row.winRate, trades: row.trades }));
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -110,7 +113,12 @@ export function PlatformBoardList({
         ) : !board || board.rows.length === 0 ? (
           <p className="px-3 py-4 text-sm text-muted">No {label} traders for this window yet.</p>
         ) : (
-          board.rows.map((row) => <Row key={`${row.rank}:${row.url}`} row={row} platform={platform} onOpen={onOpen} onWallet={onWallet} />)
+          <>
+            <BoardStats rows={results} />
+            {board.rows.map((row) => (
+              <Row key={`${row.rank}:${row.url}`} row={row} rows={results} platform={platform} onOpen={onOpen} onWallet={onWallet} />
+            ))}
+          </>
         )}
       </div>
       {board && board.status === "ok" ? (

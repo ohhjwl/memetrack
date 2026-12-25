@@ -7,6 +7,8 @@ import { downloadPnlCard } from "@/lib/pnl-card";
 import { ShareCardButton, ShareResultsButton } from "@/components/share-card";
 import { PnlCalendar } from "@/components/pnl-calendar";
 import { PortfolioAnalytics } from "@/components/portfolio-analytics";
+import { BookBreakdown, EquityFacts, FillLog, PositionFacts } from "@/components/portfolio-detail";
+import { positionDetails, type StopAt } from "@/lib/position-detail-core";
 import { TaxReport } from "@/components/tax-report";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
@@ -63,6 +65,8 @@ export function PaperDesk({
     tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   const stats = summarize(book, mark);
   const curve = book.equity.map((point) => ({ t: point.t, v: point.v }));
+  const details = positionDetails(book.lots, book.fills, book.cash, mark);
+  const stops = stopLevels(book, orders?.list);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
@@ -119,7 +123,9 @@ export function PaperDesk({
               </ResponsiveContainer>
             </div>
           )}
+          <EquityFacts curve={curve} />
         </section>
+        <BookBreakdown rows={details} names={Object.fromEntries(book.lots.map((lot) => [lot.tokenId, lot.symbol]))} cash={book.cash} stops={stops} />
         <WalletHistoryCard history={walletHistory} wallets={walletNames} fills={liveFills ?? []} />
         <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <PortfolioAnalytics fills={book.fills} liveFills={liveFills} />
@@ -145,15 +151,14 @@ export function PaperDesk({
             const avg = lot.cost / lot.qty;
             const open = px > 0 ? lot.qty * px - lot.cost : 0;
             const change = px > 0 ? ((px - avg) / avg) * 100 : 0;
+            const detail = details.find((row) => row.tokenId === lot.tokenId);
             return (
               <div key={lot.tokenId} className="border-t border-line px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{lot.symbol}</span>
                     <span className="block text-xs text-faint">
-                      {price(px || avg)} · avg {price(avg)}
-                      {lot.tpPct ? ` · TP +${lot.tpPct}%` : ""}
-                      {lot.slPct ? ` · SL -${lot.slPct}%` : ""}
+                      {[lot.name, lot.tpPct ? `TP +${lot.tpPct}%` : "", lot.slPct ? `SL -${lot.slPct}%` : ""].filter(Boolean).join(" · ")}
                     </span>
                     {book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note ? (
                       <span className="mt-1 block text-xs text-muted">{book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note}</span>
@@ -181,8 +186,9 @@ export function PaperDesk({
                     Close
                   </button>
                 </div>
+                {detail ? <PositionFacts row={detail} chain={lot.chain} /> : null}
                 {orders ? (
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
                     {orders.list
                       .filter((order) => order.tokenId === lot.tokenId && order.status === "open")
                       .map((order) => (
@@ -227,7 +233,7 @@ export function PaperDesk({
                     ))}
                   </div>
                 ) : (
-                <div className="mt-1 flex flex-wrap gap-1">
+                <div className="mt-2.5 flex flex-wrap gap-1">
                   {[50, 100].map((tp) => (
                     <button
                       key={tp}
@@ -306,40 +312,7 @@ export function PaperDesk({
             ))}
           </section>
         ) : null}
-        <section className="rounded-2xl border border-line bg-panel">
-          <h3 className="px-3 py-2 text-sm font-semibold tracking-tight">Fills</h3>
-          {book.fills.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Buys and sells land here.</p> : null}
-          {book.fills.slice(0, 12).map((fill) => {
-            const entry = fill.qty > 0 ? (fill.side === "sell" ? (fill.usd - fill.pnl) / fill.qty : fill.price) : fill.price;
-            const change = entry > 0 && fill.side === "sell" ? ((fill.price - entry) / entry) * 100 : 0;
-            return (
-              <div key={fill.id} className="flex items-center gap-2 border-t border-line px-3 py-2 text-sm">
-                <span className={cn("w-10 text-xs font-semibold", fill.side === "buy" ? "text-up" : "text-down")}>{fill.side}</span>
-                <span className="min-w-0 flex-1 truncate">{fill.symbol}</span>
-                <span className="text-xs text-faint">{fill.source}</span>
-                <span className="tabular-nums">{money(fill.usd)}</span>
-                {fill.side === "sell" ? (
-                  <span className={cn("tabular-nums", fill.pnl >= 0 ? "text-up" : "text-down")}>{pnl(fill.pnl)}</span>
-                ) : null}
-                {fill.side === "sell" ? (
-                  <ShareCardButton
-                    target={{ kind: "trade", fillId: fill.id, symbol: fill.symbol }}
-                    fallback={() =>
-                      downloadPnlCard({
-                        symbol: fill.symbol,
-                        entry,
-                        mark: fill.price,
-                        pnlUsd: fill.pnl,
-                        pct: change,
-                        label: "Closed",
-                      })
-                    }
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-        </section>
+        <FillLog fills={book.fills} />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -378,6 +351,19 @@ export function PaperDesk({
       </div>
     </div>
   );
+}
+
+/** Where each position's stop loss sits: the server order when there is one, else the on-device percent. */
+function stopLevels(book: Book, orders: PaperOrder[] = []): Record<string, StopAt | undefined> {
+  const out: Record<string, StopAt | undefined> = {};
+  for (const lot of book.lots) {
+    if (lot.slPct && lot.qty > 0) out[lot.tokenId] = { price: (lot.cost / lot.qty) * (1 - Math.min(100, lot.slPct) / 100), fraction: 1 };
+    const own = orders.filter((order) => order.tokenId === lot.tokenId && order.status === "open" && order.side === "sell" && order.kind === "stop");
+    // With several, the highest one fires first.
+    const first = own.sort((a, b) => b.triggerPrice - a.triggerPrice)[0];
+    if (first) out[lot.tokenId] = { price: first.triggerPrice, fraction: first.fraction };
+  }
+  return out;
 }
 
 function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: number }) {

@@ -43,6 +43,8 @@ export const DESK_PANELS: PanelDef[] = [
   { id: "platforms", title: "Platform traders", blurb: "pump.fun, Axiom and Fomo top traders", column: "left", size: 1.2, pane: "traders", startHidden: true },
   { id: "calendar", title: "P&L calendar", blurb: "Paper and wallet P&L by day", column: "right", size: 1.4, pane: "feed", startHidden: true },
   { id: "chain", title: "Chain tracker", blurb: "Whale swaps, new pools, liquidity drains", column: "right", size: 1.3, pane: "feed", startHidden: true },
+  { id: "heatmap", title: "Heatmap", blurb: "Every coin as a tile, sized by volume", column: "center", size: 0.8, pane: "hot", startHidden: true },
+  { id: "movers", title: "Movers", blurb: "Gainers, losers, most traded and newest", column: "left", size: 1.2, pane: "hot", startHidden: true },
 ];
 
 export type DeskLayout = {
@@ -259,6 +261,16 @@ export function fluidColumn(layout: DeskLayout): ColumnId | null {
   return null;
 }
 
+/** A layout that shows exactly these panels, in these columns. Everything else is parked, hidden, in its home column. */
+function only(columns: Record<ColumnId, string[]>, widths: { left: number; right: number }, sizes: Record<string, number> = {}): DeskLayout {
+  const base = defaultLayout();
+  const shown = new Set(COLUMN_IDS.flatMap((column) => columns[column]));
+  const parked = DESK_PANELS.filter((panel) => !shown.has(panel.id));
+  const full = { left: [...columns.left], center: [...columns.center], right: [...columns.right] };
+  for (const panel of parked) full[panel.column].push(panel.id);
+  return { ...base, columns: full, hidden: parked.map((panel) => panel.id), widths, sizes: { ...base.sizes, ...sizes } };
+}
+
 export type LayoutPreset = { id: string; label: string; blurb: string; build: () => DeskLayout };
 
 export const LAYOUT_PRESETS: LayoutPreset[] = [
@@ -306,6 +318,36 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
       };
     },
   },
+  {
+    id: "heatmap",
+    label: "Heatmap",
+    blurb: "The market as tiles over the coin list, movers beside it",
+    build: () => only({ left: ["movers", "narratives"], center: ["heatmap", "tokens"], right: ["callouts", "positions"] }, { left: 300, right: 300 }, { heatmap: 1, tokens: 1.1, movers: 1.4, narratives: 1 }),
+  },
+  {
+    id: "whales",
+    label: "Whales",
+    blurb: "Big swaps, new pools and the live tape",
+    build: () => only({ left: ["chain"], center: ["tokens"], right: ["tape", "positions"] }, { left: 380, right: 320 }, { tape: 1.8, positions: 0.8 }),
+  },
+  {
+    id: "traders",
+    label: "Trader floor",
+    blurb: "MemeTrack and platform leaderboards side by side",
+    build: () => only({ left: ["traders"], center: ["tokens"], right: ["platforms", "tape"] }, { left: 360, right: 380 }, { platforms: 1.8, tape: 0.9 }),
+  },
+  {
+    id: "results",
+    label: "Results",
+    blurb: "Your P&L calendar and watchlist beside the coins",
+    build: () => only({ left: ["positions", "movers"], center: ["tokens"], right: ["calendar"] }, { left: 300, right: 420 }),
+  },
+  {
+    id: "minimal",
+    label: "Minimal",
+    blurb: "Just the coin list",
+    build: () => only({ left: [], center: ["tokens"], right: [] }, { ...DEFAULT_WIDTHS }),
+  },
 ];
 
 export function sameLayout(a: DeskLayout, b: DeskLayout): boolean {
@@ -318,4 +360,43 @@ export function matchPreset(layout: DeskLayout, catalog: PanelDef[] = DESK_PANEL
     if (sameLayout(normalizeLayout(preset.build(), catalog), normalizeLayout(layout, catalog))) return preset.id;
   }
   return null;
+}
+
+/* ---------- Your own saved layouts ---------- */
+
+export type MyLayout = { name: string; layout: DeskLayout };
+export const MY_LAYOUTS_KEY = "mt-my-layouts";
+export const MY_LAYOUTS_MAX = 8;
+
+export function cleanLayoutName(name: string): string {
+  return name.replace(/\s+/g, " ").trim().slice(0, 24);
+}
+
+/** Saved layouts from this device, junk dropped, names unique (first one wins). */
+export function parseMyLayouts(text: string | null): MyLayout[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text || "[]");
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const list: MyLayout[] = [];
+  for (const item of raw as Partial<MyLayout>[]) {
+    const name = typeof item?.name === "string" ? cleanLayoutName(item.name) : "";
+    if (!name || seen.has(name.toLowerCase()) || !item.layout || typeof item.layout !== "object") continue;
+    seen.add(name.toLowerCase());
+    list.push({ name, layout: normalizeLayout(item.layout) });
+  }
+  return list.slice(0, MY_LAYOUTS_MAX);
+}
+
+/** Save under a name, replacing the one already called that. Null when the list is full or the name is empty. */
+export function addMyLayout(list: MyLayout[], name: string, layout: DeskLayout): MyLayout[] | null {
+  const clean = cleanLayoutName(name);
+  if (!clean) return null;
+  const at = list.findIndex((item) => item.name.toLowerCase() === clean.toLowerCase());
+  if (at >= 0) return list.map((item, index) => (index === at ? { name: clean, layout } : item));
+  return list.length >= MY_LAYOUTS_MAX ? null : [...list, { name: clean, layout }];
 }

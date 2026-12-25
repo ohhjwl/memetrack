@@ -26,6 +26,8 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "coins", label: "Coins", group: "Go to", keywords: "desk home trending tokens" },
   { id: "launches", label: "Launches", group: "Go to", keywords: "new pools sniper" },
   { id: "traders", label: "Traders", group: "Go to", keywords: "leaderboard board" },
+  { id: "market", label: "Market", group: "Go to", keywords: "heatmap gainers losers movers breadth map" },
+  { id: "callouts", label: "Callouts", group: "Go to", keywords: "calls signals scoreboard hit rate" },
   { id: "portfolio", label: "Portfolio", group: "Go to", keywords: "paper pnl positions fills tax", shortcut: "P" },
   { id: "wallets", label: "Wallets", group: "Go to", keywords: "wallet tracker connect" },
   { id: "chain", label: "Chain tracker", group: "Go to", keywords: "whales on-chain solana" },
@@ -35,7 +37,9 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "learn", label: "Learn course", group: "Go to", keywords: "lessons tutorial quiz" },
   { id: "settings", label: "Settings", group: "Go to", keywords: "preferences account display alerts" },
   { id: "guides", label: "Guides and shortcuts", group: "Actions", keywords: "help tutorial keyboard", shortcut: "?" },
-  { id: "layout", label: "Customize desk layout", group: "Actions", keywords: "panels columns", shortcut: "L" },
+  { id: "layout", label: "Customize desk layout", group: "Actions", keywords: "panels columns presets", shortcut: "L" },
+  { id: "desk-settings", label: "Desk settings", group: "Actions", keywords: "start page tabs density cards columns wide" },
+  { id: "display-settings", label: "Accessibility and display", group: "Actions", keywords: "text size contrast colour blind motion spacing" },
   { id: "search", label: "Search coins and traders", group: "Actions", keywords: "find", shortcut: "/" },
 ];
 
