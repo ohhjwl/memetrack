@@ -24,6 +24,8 @@ export const resetPaperLedger = createServerFn({ method: "POST" })
     const sql = await getSql();
     const { resetLedger } = await import("@/lib/paper-ledger.server");
     await resetLedger(sql, context.userId);
+    const { resetMadeCoins } = await import("@/lib/paper-coins.server");
+    await resetMadeCoins(sql, context.userId);
     return { ok: true as const };
   });
 

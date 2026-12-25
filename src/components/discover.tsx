@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { toast } from "sonner";
 import { autoSlippageBps, compactAmount, DEFAULT_PRIORITY, DEFAULT_SLIPPAGE, explainSwapError, nextPriority, nextSlippage, priorityLabel, readPriority, slippageLabel, readSlippage, writePriority, type AutoSlippageInput, type PrioritySetting } from "@/lib/swap-core";
 import type { SwapRun } from "@/components/swap-status";
-import { Activity, Bell, CircleHelp, Command, Copy, GraduationCap, Medal, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
+import { Activity, Bell, CircleHelp, Command, Copy, GraduationCap, Medal, Plus, Search, Settings, ShieldCheck, Star, Wallet } from "lucide-react";
 import { ChainDesk, ChainPanel, type ChainActions } from "@/components/chain-tracker";
 import type { ChainToken } from "@/lib/chain-core";
 import { isShown, setShown } from "@/lib/desk-layout-core";
@@ -26,10 +26,12 @@ import { averageEntry, onLiveFills, readLiveFills, recordLiveFill, type LiveFill
 import { SafetyBadge } from "@/components/safety-badge";
 import { useWhatsNewToast } from "@/lib/use-whats-new";
 import { requestRug, safetyKey } from "@/lib/safety";
+import { isPaperToken, paperToken } from "@/lib/coin-maker-core";
+import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins";
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CoinChart, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CoinChart, CreateCoin, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -103,10 +105,10 @@ import { RowButton } from "@/components/controls";
 import { Link } from "@tanstack/react-router";
 import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/components/legal";
 
-type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse";
+type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse" | "made";
 type SortId = "mcap" | "liq" | "age";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "create";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: SortId; windowKey: WindowKey };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -125,6 +127,7 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: "bonding", label: "Bonding" },
   { id: "pulse", label: "Pulse" },
   { id: "watch", label: "Watchlist" },
+  { id: "made", label: "Created" },
   { id: "perps", label: "Perps" },
 ];
 
@@ -430,6 +433,7 @@ export function Discover() {
   const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
   const walletOrders = useWalletOrders(stored && me != null);
   const [orderBusy, setOrderBusy] = useState<string | null>(null);
+  const madeBusy = useRef(false);
   const signedInRef = useRef(false);
   signedInRef.current = me != null;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -494,6 +498,7 @@ export function Discover() {
     else if (tab === "wallets") setView("wallets");
     else if (tab === "contest") setView("contest");
     else if (tab === "chain") setView("chain");
+    else if (tab === "create") setView("create");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
     params.delete("tab");
     params.delete("source");
@@ -539,10 +544,17 @@ export function Discover() {
   useBackClose(Boolean(selected), () => setSelected(null));
   useBackClose(Boolean(trader), () => setTrader(null));
   useBackClose(quickBuyOpen, () => setQuickBuyOpen(false));
+  // Coins made on MemeTrack: polled while the Created list or Create page is up, held and open ones always.
+  const made = usePaperCoins(
+    (view === "discover" && filter === "made") || view === "create",
+    [...book.lots.map((lot) => lot.tokenId), selected?.id ?? ""],
+  );
+  const madeAll = made.all;
+  const priced = useMemo(() => (madeAll.length ? [...tokens, ...madeAll] : tokens), [tokens, madeAll]);
   const bookRef = useRef(book);
-  const tokensRef = useRef(tokens);
+  const tokensRef = useRef(priced);
   bookRef.current = book;
-  tokensRef.current = tokens;
+  tokensRef.current = priced;
   const revealRef = useRef<(note: DeskNote) => void>(() => {});
   revealRef.current = (note) => {
     setInboxOpen(true);
@@ -1186,9 +1198,9 @@ export function Discover() {
     }
     setSearching(true);
     const id = window.setTimeout(() => {
-      searchTokens(q)
-        .then(setHits)
-        .catch(() => setHits([]))
+      // The market search and MemeTrack's own paper coins, side by side; either can fail alone.
+      Promise.all([searchTokens(q).catch(() => []), listPaperCoins({ data: { q } }).then((rows) => rows.map(paperToken), () => [])])
+        .then(([found, ours]) => setHits([...ours.slice(0, 3), ...found]))
         .finally(() => setSearching(false));
     }, 280);
     return () => window.clearTimeout(id);
@@ -1240,6 +1252,7 @@ export function Discover() {
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
+    if (filter === "made") rows = made.list;
     if (filter === "watch") rows = watchedTokens.list.filter((token) => chain === "all" || token.chain === chain);
     if (filter === "bonding") rows = rows.filter((token) => token.dex === "pumpfun");
     if (filter === "graduated") rows = rows.filter((token) => token.dex !== "pumpfun" && token.marketCap > 15000);
@@ -1257,7 +1270,7 @@ export function Discover() {
     if (lo > 0) rows = rows.filter((token) => token.marketCap >= lo);
     if (hi > 0) rows = rows.filter((token) => token.marketCap <= hi);
     return rows;
-  }, [deskTokens, chain, filter, sort, mcMin, mcMax, watchedTokens.list]);
+  }, [deskTokens, chain, filter, sort, mcMin, mcMax, watchedTokens.list, made.list]);
 
   const movers = useMemo(
     () => [...tokens].sort((a, b) => Math.abs(b.change.h24) - Math.abs(a.change.h24)).slice(0, 6),
@@ -1269,11 +1282,11 @@ export function Discover() {
     // (same as the equity curve) instead of $0.
     () =>
       summarize(book, (tokenId) => {
-        const live = tokens.find((token) => token.id === tokenId)?.price ?? 0;
+        const live = priced.find((token) => token.id === tokenId)?.price ?? 0;
         if (live > 0) return live;
         return book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
       }),
-    [book, tokens],
+    [book, priced],
   );
 
   const traderHits = searchBoard(leaders.board?.rows ?? [], query);
@@ -1572,13 +1585,17 @@ export function Discover() {
   }
 
   function markPrice(tokenId: string) {
-    return tokens.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
+    return priced.find((token) => token.id === tokenId)?.price ?? book.fills.find((fill) => fill.tokenId === tokenId)?.price ?? 0;
   }
 
   function tradeBuy(token: Token, usd: number, source: "quick" | "copy" | "wallet"): boolean {
     if (!paperOn) {
       toast("Turn on paper trade in Settings");
       return false;
+    }
+    if (isPaperToken(token)) {
+      void tradeMade(token, "buy", usd);
+      return true;
     }
     const result = paperBuy(bookRef.current, token, usd, source);
     if (result.error) {
@@ -1590,7 +1607,48 @@ export function Discover() {
     return true;
   }
 
+  /** Coins made on MemeTrack trade on the server's curve; the fill is then mirrored into this device's paper book. */
+  async function tradeMade(token: Pick<Token, "id" | "address" | "symbol"> & Partial<Token>, side: "buy" | "sell", size: number) {
+    if (!me) {
+      toast("Sign in to trade coins made on MemeTrack");
+      return;
+    }
+    if (madeBusy.current) return;
+    const lot = bookRef.current.lots.find((item) => item.tokenId === token.id);
+    if (side === "buy" && size > bookRef.current.cash + 0.001) return void toast("Not enough paper cash");
+    if (side === "sell" && !(lot && lot.qty > 0)) return void toast("You don't hold that coin");
+    madeBusy.current = true;
+    try {
+      const clientId = crypto.randomUUID();
+      const qty = side === "sell" && lot ? lot.qty * Math.min(1, size) : 0;
+      const result = await tradePaperCoin({ data: { coinId: token.address, clientId, side, usd: side === "buy" ? size : 0, qty } });
+      if (!result.ok) return void toast(result.reason);
+      const { fill, coin } = result;
+      const at = { id: fill.clientId, time: fill.at };
+      const fresh = paperToken(coin);
+      const now = bookRef.current;
+      const held = now.lots.find((item) => item.tokenId === token.id)?.qty ?? 0;
+      const next =
+        side === "buy"
+          ? paperBuy(now, { ...fresh, price: fill.price }, fill.usd, "quick", at)
+          : paperSell(now, token.id, size >= 0.999 || held <= 0 ? 1 : Math.min(1, fill.qty / held), fill.price, "quick", at);
+      if (!next.error) persistBook(next.book);
+      made.put(coin);
+      setSelected((current) => (current?.id === fresh.id ? fresh : current));
+      pushNote(side === "buy" ? `Paper bought ${money(fill.usd)} of ${coin.symbol}` : `Paper sold ${money(fill.usd)} of ${coin.symbol}`, "Filled on the coin's own curve.", fresh.id);
+    } catch {
+      toast("Couldn't reach MemeTrack. Try again.");
+    } finally {
+      madeBusy.current = false;
+    }
+  }
+
   function tradeSell(tokenId: string, fraction: number) {
+    const own = bookRef.current.lots.find((item) => item.tokenId === tokenId);
+    if (own && isPaperToken(own)) {
+      void tradeMade({ id: own.tokenId, address: own.address, symbol: own.symbol }, "sell", fraction);
+      return;
+    }
     const result = paperSell(bookRef.current, tokenId, fraction, markPrice(tokenId));
     if (result.error) toast(result.error);
     else {
@@ -1838,6 +1896,7 @@ export function Discover() {
 
   async function placePaperOrder(token: Token, input: PaperOrderInput) {
     if (!me) return { ok: false as const, reason: "Sign in to place paper orders" };
+    if (isPaperToken(token)) return { ok: false as const, reason: "Coins made on MemeTrack only trade at market for now" };
     const result = await paperOrders.place({
       ...input,
       chain: token.chain,
@@ -2154,6 +2213,7 @@ export function Discover() {
   }
 
   function tradeStops(tokenId: string, tp: number | null, sl: number | null) {
+    if (tokenId.startsWith("paper:")) return void toast("Coins made on MemeTrack only trade at market for now");
     persistBook(setStops(bookRef.current, tokenId, tp, sl));
   }
 
@@ -2254,6 +2314,7 @@ export function Discover() {
       case "wallets":
       case "chain":
       case "learn":
+      case "create":
         setSelected(null);
         setView(kind);
         return;
@@ -2874,6 +2935,14 @@ export function Discover() {
                 </button>
               ))}
             </div>
+            {filter === "made" ? (
+              <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5 text-xs text-muted">
+                <span>Pretend coins people made here. Trade them with paper dollars.</span>
+                <button type="button" onClick={() => setView("create")} className="h-8 shrink-0 rounded-full bg-hot px-3 font-semibold text-bg">
+                  Create one
+                </button>
+              </div>
+            ) : null}
             {filter === "perps" || filter === "pulse" || filter === "launches" ? null : (
             <div className="eyebrow grid grid-cols-[minmax(0,1fr)_80px_64px] items-center border-b border-line/60 px-3 py-2 sm:grid-cols-[minmax(0,1.4fr)_64px_96px_76px]">
               <span>Token</span>
@@ -2918,9 +2987,13 @@ export function Discover() {
                 />
               ) : filter === "pulse" ? (
                 <PulseBoard tokens={tokens.filter((token) => chain === "all" || token.chain === chain)} onPick={setSelected} />
-              ) : loading && tokens.length === 0 ? (
+              ) : (loading && tokens.length === 0 && filter !== "made") || (filter === "made" && (made.state === "idle" || made.state === "loading")) ? (
                 <CoinRowsSkeleton />
-              ) : error && tokens.length === 0 ? (
+              ) : filter === "made" && visible.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-faint">
+                  {made.state === "error" ? "Couldn't load created coins. Trying again." : made.list.length ? "Nothing in this filter." : "No coins yet. Make the first one."}
+                </p>
+              ) : error && tokens.length === 0 && filter !== "made" ? (
                 <p className="px-4 py-10 text-center text-sm text-down">{error}</p>
               ) : visible.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-faint">Nothing in this filter.</p>
@@ -2958,7 +3031,7 @@ export function Discover() {
                                 <span className="sr-only sm:not-sr-only">Hot</span>
                               </span>
                             ) : null}
-                            <SafetyBadge token={token} compact="phone" className="relative z-10" />
+                            {isPaperToken(token) ? null : <SafetyBadge token={token} compact="phone" className="relative z-10" />}
                           </span>
                           <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
                             <ChainChip chain={token.chain} />
@@ -2968,18 +3041,20 @@ export function Discover() {
                         </span>
                       </span>
                       <span className="hidden text-right sm:block">
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            copyCa(token.address);
-                          }}
-                          aria-label={`Copy ${token.symbol} contract address`}
-                          className="relative z-10 inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
-                        >
-                          <Copy className="size-3" />
-                          CA
-                        </button>
+                        {isPaperToken(token) ? null : (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              copyCa(token.address);
+                            }}
+                            aria-label={`Copy ${token.symbol} contract address`}
+                            className="relative z-10 inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
+                          >
+                            <Copy className="size-3" />
+                            CA
+                          </button>
+                        )}
                       </span>
                       <span className="text-right text-[0.8125rem] font-semibold tabular-nums">
                         <LiveNumber value={token.marketCap} text={money(token.marketCap)} />
@@ -3004,7 +3079,7 @@ export function Discover() {
             mark={(token) => <Mark token={token} className="size-7" />}
             onPick={(token) => setSelected(token)}
             onUnstar={(token) => toggleWatch(token)}
-            onBell={(token) => setAlertFor(token)}
+            onBell={(token) => (isPaperToken(token) ? toast("Alerts don't cover coins made on MemeTrack yet") : setAlertFor(token))}
           />
         );
       case "tape":
@@ -3166,6 +3241,21 @@ export function Discover() {
           >
             <Activity className="size-4 lg:hidden" aria-hidden />
             <span className="hidden lg:inline">Chain</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setView(view === "create" ? "discover" : "create")}
+            aria-label="Create a coin"
+            title="Create a coin"
+            aria-pressed={view === "create"}
+            className={cn(
+              "size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold sm:flex min-[1400px]:w-auto min-[1400px]:px-3",
+              // Phones: Created in the coin list and the Guides sheet open it, so the icon only shows while it's open.
+              view === "create" ? "flex bg-hot text-bg" : "hidden text-muted hover:bg-raise hover:text-fg",
+            )}
+          >
+            <Plus className="size-4 min-[1400px]:hidden" aria-hidden />
+            <span className="hidden min-[1400px]:inline">Create</span>
           </button>
           <button
             type="button"
@@ -3447,7 +3537,7 @@ export function Discover() {
       ) : view === "paper" ? (
         <PaperDesk
           book={book}
-          tokens={tokens}
+          tokens={priced}
           mission={mission}
           wallet={{ address: walletAddr, sol: solBal, solUsd: solPx }}
           liveFills={liveFills}
@@ -3485,6 +3575,27 @@ export function Discover() {
             toast("Paper account reset");
           }}
           onCopySize={(usd) => setBook((current) => ({ ...current, copySize: Math.min(5000, Math.max(5, usd || 5)) }))}
+        />
+      ) : view === "create" ? (
+        <CreateCoin
+          signedIn={me != null}
+          wallet={walletAddr}
+          paperCash={book.cash}
+          fresh={made.list.slice(0, 9)}
+          onSignIn={signInForAlerts}
+          onOpen={setSelected}
+          onCreated={(coin, buyUsd) => {
+            made.put(coin, true);
+            const token = paperToken(coin);
+            setSelected(token);
+            toast(`${coin.symbol} is live on paper`, { description: "Anyone on MemeTrack can trade it now." });
+            if (buyUsd > 0) {
+              setPaperOn(true);
+              void tradeMade(token, "buy", buyUsd);
+            }
+          }}
+          onRemoved={made.drop}
+          onClose={() => setView("discover")}
         />
       ) : view === "wallets" ? (
         <WalletDesk
@@ -3692,7 +3803,7 @@ export function Discover() {
             window.setTimeout(() => searchRef.current?.focus(), 0);
             return;
           }
-          const views: Record<string, View> = { portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", settings: "settings" };
+          const views: Record<string, View> = { portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", settings: "settings" };
           if (views[id]) return setView(views[id]);
           setView("discover");
           if (id === "launches") {
@@ -3820,6 +3931,17 @@ export function Discover() {
             alertOn: ruleActive(watchAlerts.rules[selected.id]),
             onStar: () => toggleWatch(selected),
             onAlerts: () => setAlertFor(selected),
+          }}
+          madeCoin={{
+            onTrader: (id) => {
+              setSelected(null);
+              setTrader(id);
+            },
+            canRemove: me?.role === "admin",
+            onRemoved: (id) => {
+              made.drop(id);
+              setSelected(null);
+            },
           }}
           orderTicket={{
             signedIn: me != null,

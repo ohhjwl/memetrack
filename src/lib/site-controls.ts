@@ -8,7 +8,7 @@ import { CONTROLS_KEY, NO_CONTROLS, buildControls, parseControls, pauseMessage, 
 
 let cache: { at: number; value: SiteControls } | null = null;
 
-async function readControls(): Promise<SiteControls> {
+export async function readControls(): Promise<SiteControls> {
   if (cache && Date.now() - cache.at < 10_000) return cache.value;
   try {
     const sql = await getSql();
@@ -30,12 +30,13 @@ export const getSiteControls = createServerFn({ method: "GET" }).handler(async (
 
 export const saveSiteControls = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { text?: string; tone?: string; link?: string; walletPaused?: boolean; pauseReason?: string }) => ({
+  .validator((input: { text?: string; tone?: string; link?: string; walletPaused?: boolean; pauseReason?: string; realLaunch?: string }) => ({
     text: String(input?.text ?? ""),
     tone: String(input?.tone ?? "info"),
     link: String(input?.link ?? ""),
     walletPaused: input?.walletPaused === true,
     pauseReason: String(input?.pauseReason ?? ""),
+    realLaunch: String(input?.realLaunch ?? "admin"),
   }))
   .handler(async ({ data, context }): Promise<SiteControls> => {
     const sql = await getSql();

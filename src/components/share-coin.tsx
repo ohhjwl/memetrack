@@ -9,7 +9,9 @@ import { coinPagePath } from "@/lib/coin-page-core";
  */
 export function ShareCoinButton({ chain, address, symbol }: { chain: string; address: string; symbol: string }) {
   async function share() {
-    const url = `${window.location.origin}${coinPagePath(chain, address)}`;
+    // Coins made on MemeTrack have no public price page; their link opens the desk.
+    const made = chain === "paper";
+    const url = `${window.location.origin}${made ? `/app?coin=paper:${address}` : coinPagePath(chain, address)}`;
     const text = `$${symbol} on MemeTrack`;
     if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
       try {
@@ -21,7 +23,7 @@ export function ShareCoinButton({ chain, address, symbol }: { chain: string; add
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast("Coin link copied", { description: "It opens without sign-in and shows a price card when posted." });
+      toast("Coin link copied", { description: made ? "It opens this paper coin on the desk." : "It opens without sign-in and shows a price card when posted." });
     } catch {
       toast("Couldn't copy the link", { description: url });
     }

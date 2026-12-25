@@ -111,6 +111,9 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     for (const { table, column } of deletePlan(await userTables(sql))) {
       await sql.query(`delete from "${table}" where "${column}" = $1`, [userId]);
     }
+    // Coins other people hold, and real coins whose on-chain link points here, outlive the account.
+    await sql`update paper_coins set creator_id = '' where creator_id = ${userId}`;
+    await sql`update coin_launches set owner_id = '', wallet = '' where owner_id = ${userId}`;
     // People who followed this account: drop those rows too so counts stay true.
     await sql`delete from follows where following_id = ${userId}`.catch(() => undefined);
     // Sessions and the password login go with the user row (on delete cascade).
