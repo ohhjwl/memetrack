@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  parseFirstBuy,
   checkDraft, cleanSymbol, cleanUrl, curveAt, curvePrice, EMPTY_DRAFT, GRADUATE_AT, gradProgress, isLaunchId, isPaperAddress,
   metadataJson, newCurve, quoteBuy, quoteSell, raisedUsd, randomId, soldShare, START_V_USD, IMAGE_MAX,
 } from "./coin-maker-core.ts";
@@ -89,4 +90,13 @@ test("metadata has the fields wallets read and leaves empty links out", () => {
   assert.equal(json.image, "https://site/api/ci/abc");
   assert.equal((json as Record<string, unknown>).twitter, "https://x.com/a");
   assert.ok(!("website" in json));
+});
+
+test("first buy: a typed amount is read, or says what's wrong", () => {
+  for (const [text, sol] of [["0.25", 0.25], [" .3 ", 0.3], ["0,75", 0.75], ["2.", 2], ["0.001", 0.001], ["20", 20], ["0.1234567899", 0.12345679]] as const) assert.deepEqual(parseFirstBuy(text), { sol, problem: "" }, text);
+  for (const text of ["", "  ", "abc", "1e3", "-1", "1.2.3", "1,000.5", ".", "0", "0.0009", "20.01", "Infinity"]) {
+    const read = parseFirstBuy(text);
+    assert.equal(read.sol, null, text);
+    assert.ok(read.problem, text);
+  }
 });

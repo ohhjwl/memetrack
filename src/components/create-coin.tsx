@@ -17,6 +17,7 @@ import {
   curvePrice,
   newCurve,
   paperToken,
+  parseFirstBuy,
   quoteBuy,
   type CoinDraft,
   type DraftField,
@@ -30,6 +31,8 @@ import { cn, money, price, shortAddr } from "@/lib/utils";
 type Kind = "paper" | "real";
 const PAPER_BUYS = [0, 100, 500, 1000];
 const REAL_BUYS = [0, 0.1, 0.5, 1];
+/** The first-buy choice that opens the box for typing an amount. */
+const CUSTOM_BUY = -1;
 const SUPPLY_LABEL: Record<number, string> = { 1_000_000: "1M", 100_000_000: "100M", 1_000_000_000: "1B", 100_000_000_000: "100B" };
 const field = "h-11 w-full rounded-xl border bg-raise px-3.5 text-sm outline-none placeholder:text-faint hover:border-faint focus:border-faint";
 const compact = (n: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n);
@@ -126,7 +129,9 @@ export function CreateCoin({
   const [draft, setDraft] = useState<CoinDraft>(EMPTY_DRAFT);
   const [showProblems, setShowProblems] = useState(false);
   const [buyUsd, setBuyUsd] = useState(0);
-  const [buySol, setBuySol] = useState(0);
+  const [buyPick, setBuyPick] = useState(0);
+  const [buyText, setBuyText] = useState("");
+  const [showBuyProblem, setShowBuyProblem] = useState(false);
   const [links, setLinks] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -138,6 +143,15 @@ export function CreateCoin({
   const picker = useRef<HTMLInputElement>(null);
 
   const { problems } = checkDraft(draft, kind);
+  const typedBuy = parseFirstBuy(buyText);
+  const buySol = buyPick === CUSTOM_BUY ? typedBuy.sol : buyPick;
+  // Say what's wrong once something is typed, but don't scold an empty box.
+  const buyProblem = buyPick === CUSTOM_BUY && (showBuyProblem || buyText.trim()) ? typedBuy.problem : "";
+  const changeBuy = () => {
+    setError("");
+    setShowBuyProblem(false);
+    setReal((current) => (current.step === "review" ? { step: "form" } : current));
+  };
   const shown = (name: DraftField) => (showProblems ? problems[name] : undefined);
   const set = <K extends keyof CoinDraft>(key: K, value: CoinDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -193,6 +207,11 @@ export function CreateCoin({
 
   async function checkReal() {
     if (!ready() || locked) return;
+    if (buySol === null) {
+      setShowBuyProblem(true);
+      document.getElementById("coin-buy")?.focus();
+      return;
+    }
     if (!agreed) return setError("Tick the box first.");
     setReal({ step: "checking" });
     const stop = (reason: string) => {
@@ -458,13 +477,42 @@ export function CreateCoin({
                       <p className="mb-1.5 text-sm font-semibold">Your first buy, in SOL</p>
                       <Segmented
                         label="Your first buy, in SOL"
-                        value={buySol}
+                        value={buyPick}
                         onChange={(next) => {
-                          setBuySol(next);
-                          setReal((current) => (current.step === "review" ? { step: "form" } : current));
+                          setBuyPick(next);
+                          changeBuy();
                         }}
-                        options={REAL_BUYS.map((id) => ({ id, label: id ? `${id} SOL` : "None" }))}
+                        options={[...REAL_BUYS, CUSTOM_BUY].map((id) => ({ id, label: id === CUSTOM_BUY ? "Custom" : id ? `${id} SOL` : "None" }))}
                       />
+                      {buyPick === CUSTOM_BUY ? (
+                        <div className="mt-2">
+                          <div className="relative">
+                            <input
+                              id="coin-buy"
+                              value={buyText}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              maxLength={14}
+                              placeholder="0.25"
+                              aria-label="First buy amount in SOL"
+                              {...(buyProblem ? { "aria-invalid": true, "aria-describedby": "coin-buy-error" } : {})}
+                              onChange={(event) => {
+                                setBuyText(event.target.value);
+                                changeBuy();
+                              }}
+                              className={cn(field, "pr-14 tabular-nums", buyProblem ? "border-down/60" : "border-line")}
+                            />
+                            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-sm text-faint">
+                              SOL
+                            </span>
+                          </div>
+                          {buyProblem ? (
+                            <p id="coin-buy-error" className="mt-1 text-xs text-down">
+                              {buyProblem}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <p className="mt-1.5 text-xs text-muted">It goes out in the same transaction as the launch, so nobody can buy before you.</p>
                     </div>
                     <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-raise/50 p-3 text-xs leading-relaxed text-muted">
@@ -496,6 +544,7 @@ export function CreateCoin({
                     <Line label="Coin">
                       {draft.name} ({draft.symbol})
                     </Line>
+                    <Line label="First buy">{real.ready.buySol ? `${real.ready.buySol} SOL` : "None"}</Line>
                     <Line label="Leaves your wallet, about">{real.ready.costSol.toFixed(4)} SOL</Line>
                     {real.ready.tokens > 0 ? <Line label="Your first buy gets">{`${compact(real.ready.tokens)} ${draft.symbol} (${(real.ready.tokens / 1e7).toFixed(2)}%)`}</Line> : null}
                     <Line label="From wallet">{shortAddr(real.ready.wallet)}</Line>
