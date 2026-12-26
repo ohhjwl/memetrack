@@ -1,8 +1,8 @@
 name: Alerts
 
 # Asks the live site to run its scheduled jobs: alerts, paper orders, copy trades, the sniper,
-# watched wallet orders and contest results. Every 5 minutes is the most often GitHub allows,
-# and it can start late when GitHub is busy. The site skips a run if another scheduler (or an
+# watched wallet orders and contest results. This is only a backup for
+# the schedule in vercel.json: GitHub starts it every few hours in practice, not every 5 minutes. The site skips a run if another scheduler (or an
 # open desk) just did one. No secret: the site checks the identity token GitHub signs for this
 # run (src/lib/github-run-core.ts). GitHub switches schedules off after 60 days without
 # activity in a public repo; turn it back on from the Actions tab.

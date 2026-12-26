@@ -1,5 +1,11 @@
 {
   "buildCommand": "npm run build",
   "installCommand": "npm install --omit=dev --no-audit --no-fund",
-  "framework": null
+  "framework": null,
+  "schedules": {
+    "alerts-run": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/alerts/run"
+    }
+  }
 }
