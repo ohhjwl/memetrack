@@ -318,18 +318,18 @@ function CopyOff({ label, admin }: { label: string; admin: boolean }) {
   return (
     <>
       <p>
-        <span className="font-semibold text-fg">One key to add.</span> Following a {label} trader&apos;s live trades needs a free copy.top key. Only you, the admin, see these steps.
+        <span className="font-semibold text-fg">Needs a paid copy.top plan.</span> copy.top&apos;s free key is only for personal use and testing, not for a site other people use. Only you, the admin, see this.
       </p>
       <ol className="mt-3 list-decimal space-y-1.5 pl-5">
         <li>
-          Get the key at{" "}
-          <a href="https://copy.top/account#api" target="_blank" rel="noopener noreferrer" className="font-medium text-fg underline">
-            copy.top/account
+          Pick a plan at{" "}
+          <a href="https://copy.top/api" target="_blank" rel="noopener noreferrer" className="font-medium text-fg underline">
+            copy.top/api
           </a>
           .
         </li>
         <li>
-          In Vercel, add it as <code className="rounded bg-chip px-1 py-0.5 text-xs text-fg">COPYTOP_API_KEY</code> (Production, Secret).
+          In Vercel, add its key as <code className="rounded bg-chip px-1 py-0.5 text-xs text-fg">COPYTOP_API_KEY</code> (Production, Secret).
         </li>
         <li>Redeploy. The copy controls show up here.</li>
       </ol>
