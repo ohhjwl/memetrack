@@ -202,9 +202,9 @@ export function runnerCheck(lastRunIso: string | null, now: number): Check {
     id: "runner",
     group: "Alerts",
     label: "Alerts scheduler",
-    level: mins <= 30 ? "warn" : "fail",
-    detail: Number.isFinite(mins) ? `Last run ${agoText(mins)} ago. It should run at least every 5 minutes.` : "Last run time is unreadable.",
-    fix: "Check the Alerts workflow in the GitHub Actions tab, and the cron-job.org job if you have one (status, key, schedule).",
+    level: mins <= 35 ? "warn" : "fail",
+    detail: Number.isFinite(mins) ? `Last run ${agoText(mins)} ago. Vercel runs it about every 15 minutes; cron-job.org can run it every minute.` : "Last run time is unreadable.",
+    fix: "Check Vercel > Observability > Schedules (alerts-run), and the cron-job.org job if you have one (status, key, schedule).",
   };
 }
 

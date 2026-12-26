@@ -14,8 +14,8 @@ import { currentPushEndpoint, disablePush, enablePush, needsHomeScreen, pushSupp
 
 const MOVE_PCTS = [10, 15, 25, 50];
 const GRAD_PCTS = [80, 90, 95];
-/** The scheduler should call /api/alerts/run every minute or two. Older than this reads as stopped. */
-const STALE_MS = 10 * 60_000;
+/** Vercel calls /api/alerts/run every 15 minutes, up to 15 minutes late. Older than this reads as stopped. */
+const STALE_MS = 35 * 60_000;
 
 function agoText(iso: string | null, now = Date.now()) {
   if (!iso) return null;

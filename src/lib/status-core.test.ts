@@ -27,7 +27,8 @@ test("runnerHealth by age of the last run", () => {
   assert.equal(runnerHealth(null, now, true).health, "down");
   assert.equal(runnerHealth("2026-12-03T11:58:00Z", now, true).health, "up");
   assert.equal(runnerHealth("2026-12-03T11:51:00Z", now, true).health, "up");
-  assert.equal(runnerHealth("2026-12-03T11:45:00Z", now, true).health, "slow");
+  assert.equal(runnerHealth("2026-12-03T11:30:00Z", now, true).health, "slow");
+  assert.equal(runnerHealth("2026-12-03T11:20:00Z", now, true).health, "down");
   assert.equal(runnerHealth("2026-12-03T11:00:00Z", now, true).health, "down");
   assert.equal(runnerHealth("2026-12-03T11:58:00Z", now, true).note, "Last run 2 min ago");
 });
