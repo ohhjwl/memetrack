@@ -302,3 +302,20 @@ export function metadataJson(row: { id: string; name: string; symbol: string; de
     ...(row.website ? { website: row.website } : {}),
   };
 }
+
+/* ---------- real coins: the maker's first buy ---------- */
+
+export const MIN_FIRST_BUY_SOL = 0.001;
+/** Kept low on purpose: this is a first buy on your own coin. */
+export const MAX_FIRST_BUY_SOL = 20;
+
+/** A typed SOL amount ("0.25", ".25" or "0,25"), or what's wrong with it. */
+export function parseFirstBuy(text: string): { sol: number; problem: "" } | { sol: null; problem: string } {
+  const typed = text.trim().replace(",", ".");
+  if (!typed) return { sol: null, problem: "Type an amount in SOL, or pick None." };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(typed)) return { sol: null, problem: "Use numbers only, like 0.25." };
+  const sol = Math.round(Number(typed) * 1e9) / 1e9;
+  if (sol < MIN_FIRST_BUY_SOL) return { sol: null, problem: `The smallest first buy is ${MIN_FIRST_BUY_SOL} SOL.` };
+  if (sol > MAX_FIRST_BUY_SOL) return { sol: null, problem: `The biggest first buy is ${MAX_FIRST_BUY_SOL} SOL.` };
+  return { sol, problem: "" };
+}

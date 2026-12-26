@@ -19,8 +19,6 @@ const GLOBAL_ACCOUNT = [167, 232, 232, 177, 200, 108, 114, 127];
 /** Solana refuses anything bigger. */
 export const MAX_TX_BYTES = 1232;
 export const LAMPORTS = 1_000_000_000;
-/** Kept low on purpose: this is a first buy on your own coin. */
-export const MAX_FIRST_BUY_SOL = 20;
 const COMPUTE_UNITS = 500_000;
 
 const enc = new TextEncoder();
