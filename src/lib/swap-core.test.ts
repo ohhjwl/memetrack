@@ -19,6 +19,7 @@ import {
   readSlippage,
   slippageLabel,
   stepStates,
+  walletProblem,
   writePriority,
 } from "./swap-core.ts";
 
@@ -207,4 +208,11 @@ test("a swap refused before signing says so and offers no retry", () => {
   assert.equal(err.fix, "none");
   assert.match(err.detail, /sends SOL somewhere other/);
   assert.match(err.detail, /Nothing was swapped/);
+});
+
+test("a launch the wallet didn't sign keeps the wallet's own error", () => {
+  assert.equal(walletProblem(Object.assign(new Error("User rejected the request."), { code: 4001 })), "You cancelled in your wallet. Nothing was spent.");
+  assert.match(walletProblem(Object.assign(new Error("Unexpected error"), { code: -32603 })), /It said: "Unexpected error \(-32603\)"/);
+  assert.match(walletProblem({ code: -32603, message: "Unexpected error" }), /Unexpected error \(-32603\)/);
+  assert.match(walletProblem(undefined), /gave no reason/);
 });

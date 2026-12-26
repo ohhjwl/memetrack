@@ -187,11 +187,11 @@ const NOTHING_MOVED = "Nothing was swapped and no SOL left your wallet.";
 export function errorText(err: unknown): string {
   if (err == null) return "";
   if (typeof err === "string") return err;
-  if (err instanceof Error) return err.message || err.name;
   const anyErr = err as { message?: unknown; code?: unknown };
   if (typeof anyErr.message === "string" && anyErr.message) {
     return typeof anyErr.code === "number" ? `${anyErr.message} (${anyErr.code})` : anyErr.message;
   }
+  if (err instanceof Error) return err.name;
   try {
     return JSON.stringify(err);
   } catch {
@@ -276,6 +276,14 @@ export function explainSwapError(stage: SwapErrorStage, err: unknown, ctx: { sli
   if (stage === "build") return make("Couldn't build the swap", `Jupiter couldn't put the transaction together. ${NOTHING_MOVED}`, "retry");
   if (stage === "sign") return make("The wallet didn't sign", NOTHING_MOVED, "retry");
   return make("The swap didn't go through", `${NOTHING_MOVED}${raw ? ` (${raw.slice(0, 120)})` : ""}`, "retry");
+}
+
+/** Why a wallet didn't sign a coin launch, in the wallet's own words when we don't know the error. */
+export function walletProblem(err: unknown): string {
+  const known = explainSwapError("sign", err);
+  if (known.title === "You cancelled in your wallet") return "You cancelled in your wallet. Nothing was spent.";
+  const raw = known.raw && known.raw !== "{}" ? known.raw.slice(0, 160) : "";
+  return raw ? `Your wallet didn't sign. It said: "${raw}". Nothing was spent.` : "Your wallet didn't sign and gave no reason. Nothing was spent.";
 }
 
 // ------------------------------------------------------------------------------- status

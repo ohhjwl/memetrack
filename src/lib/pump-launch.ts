@@ -1,8 +1,8 @@
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { connectedSigner, currentPriority, toBase64, watchSignature } from "@/lib/jupiter";
-import { LAMPORTS, launchTransaction, parsePumpGlobal, planLaunch, pumpGlobalAddress, type LaunchPlan, type PumpGlobal } from "@/lib/pump-create-core";
+import { LAMPORTS, launchTransaction, MAX_TX_BYTES, parsePumpGlobal, planLaunch, pumpGlobalAddress, type LaunchPlan, type PumpGlobal } from "@/lib/pump-create-core";
 import { rpc, sendSigned } from "@/lib/solana-rpc";
-import { explainSwapError } from "@/lib/swap-core";
+import { errorText, walletProblem } from "@/lib/swap-core";
 
 /**
  * Launching a real coin from the browser. The user's wallet pays and approves; nothing here or on
@@ -91,20 +91,33 @@ export async function prepareLaunch(input: { wallet: string; name: string; symbo
 export async function sendLaunch(ready: PreparedLaunch, onSent: (signature: string) => void): Promise<LaunchOutcome> {
   const signer = await connectedSigner(ready.wallet);
   if ("error" in signer) return { ok: false, reason: signer.error };
-  let bytes: Uint8Array;
+  let tx: VersionedTransaction | null;
   let height: number | null;
   try {
     const latest = await latestBlockhash();
     height = latest.height;
-    const tx = launchTransaction(ready.plan, ready.wallet, latest.blockhash);
-    if (!tx) return { ok: false, reason: "The launch didn't fit in one transaction." };
-    // The wallet signs first (what Phantom asks for with more than one signer), then the coin's key.
-    const signed = await signer.injected.signTransaction(tx);
-    const full = VersionedTransaction.deserialize(signed.serialize());
+    tx = launchTransaction(ready.plan, ready.wallet, latest.blockhash);
+  } catch (err) {
+    return { ok: false, reason: `${say(err)} Your wallet wasn't asked, and nothing was spent.` };
+  }
+  if (!tx) return { ok: false, reason: "The launch didn't fit in one transaction." };
+  // The wallet signs first (what Phantom asks for with more than one signer), then the coin's key.
+  let signed: Uint8Array;
+  try {
+    signed = (await signer.injected.signTransaction(tx)).serialize();
+  } catch (err) {
+    console.warn("[memetrack] launch: the wallet didn't sign:", errorText(err));
+    return { ok: false, reason: walletProblem(err) };
+  }
+  let bytes: Uint8Array;
+  try {
+    const full = VersionedTransaction.deserialize(signed);
     await full.sign([ready.mintKey]);
     bytes = full.serialize();
+    if (bytes.length > MAX_TX_BYTES) throw new Error(`${bytes.length} bytes after the wallet signed`);
   } catch (err) {
-    return { ok: false, reason: explainSwapError("sign", err).title };
+    console.warn("[memetrack] launch: couldn't finish the signed launch:", errorText(err));
+    return { ok: false, reason: `Your wallet approved, but MemeTrack couldn't finish the transaction. Nothing was sent or spent. (${errorText(err).slice(0, 120)}, wallet sent back ${signed.length} bytes)` };
   }
   let signature: string;
   try {
