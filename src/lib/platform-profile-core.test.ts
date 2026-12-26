@@ -137,7 +137,7 @@ test("Axiom: daily P&L, open and closed positions from Solana Tracker", () => {
   assert.equal(busy?.closedPositions.length, 100);
   // A cut-off list of holdings still comes with the wallet-wide count.
   const held = position({ current: { value: 5, costBasis: 4 }, pnl: { realized: 0, unrealized: 1 } });
-  assert.equal(parseTrackerProfile(WALLET, perf, null, { positions: Array.from({ length: 50 }, () => held), stats: { holding: 412 } }, [], AT)?.openCount, 412);
+  assert.equal(parseTrackerProfile(WALLET, perf, null, { positions: Array.from({ length: 50 }, () => held), stats: { holding: 704, filtered: 412 } }, [], AT)?.openCount, 412);
   assert.ok(p);
   assert.equal(p.avatar, null, "only https pictures");
   assert.equal(p.realized7, -15);

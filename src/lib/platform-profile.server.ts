@@ -83,7 +83,7 @@ async function fromTracker(wallet: string, key: string): Promise<PlatformProfile
   const [performance, positions, holding, trades] = await Promise.all([
     json(`${TRACKER}/${wallet}/performance?days=90`, headers),
     after(TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?period=30d&sort=realized&direction=desc&limit=${TRACKER_CLOSED_MAX}`, headers)),
-    after(2 * TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?filter=holding&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers)),
+    after(2 * TRACKER_GAP_MS).then(() => soft(`${TRACKER}/${wallet}/positions?filter=holding&minValue=1&sort=value&direction=desc&limit=${TRACKER_OPEN_MAX}`, headers)),
     walletTrades(wallet).catch(() => []),
   ]);
   const parsed = parseTrackerProfile(wallet, performance, positions, holding, trades);

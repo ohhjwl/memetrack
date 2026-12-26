@@ -546,7 +546,7 @@ export const TRACKER_CLOSED_MAX = 100;
 export const TRACKER_OPEN_MAX = 50;
 
 /**
- * `positions` is the wallet's best closed results of the last 30 days, `holding` what it holds now.
+ * `positions` is the wallet's best closed results of the last 30 days, `holding` what it holds now worth $1 or more.
  * A busy wallet fills the first list with winners only, so a full list says nothing about win rate,
  * number of trades or hold time: those stay empty (the caller may know them from the board).
  */
@@ -556,8 +556,8 @@ export function parseTrackerProfile(wallet: string, performance: unknown, positi
   const rows = list(held.positions);
   const openRows = list(obj(holding).positions);
   const openKnown = Array.isArray(obj(holding).positions);
-  // A wallet-wide count, there even when the list itself is cut off.
-  const heldCount = num(obj(obj(holding).stats).holding);
+  // How many matched, even when the list is cut off. `stats.holding` would count every worthless leftover too.
+  const heldCount = num(obj(obj(holding).stats).filtered);
   const capped = rows.length >= TRACKER_CLOSED_MAX;
   const days = fillDays(
     list(perf.days).map((row) => ({ day: String(row.date ?? ""), pnl: num(row.realizedPnl) ?? 0 })),
