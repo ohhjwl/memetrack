@@ -134,18 +134,18 @@ Watch the build log for "[migrate] applied".
 orders (limit, stop loss, take profit fill with the desk closed),
 followed-wallet buy alerts, and settling the weekly contest. It only runs when
 something calls it. Settings > Alerts shows "Last check N min ago" (red when
-it hasn't run for 10 minutes), and each run logs one "[alerts] run" line in
+it hasn't run for 35 minutes), and each run logs one "[alerts] run" line in
 Vercel > Logs, so you can see whether the scheduler is working.
 
-  Already on: the Alerts workflow (.github/workflows/alerts.yml) calls it from
-  GitHub every 5 minutes at best, with no key to set. GitHub can start it late.
+  Already on: "schedules" in vercel.json calls it every 15 minutes, which is the most
+  often the Hobby plan allows (a run can start up to 15 minutes late). Vercel sends
+  CRON_SECRET itself. The Alerts workflow on GitHub is a backup every few hours.
 
   Faster, free: make a job at cron-job.org that calls, every 1 minute:
     https://www.memetrack.lol/api/alerts/run?key=YOUR_CRON_SECRET
 
-  Vercel Pro instead: add this to vercel.json and redeploy:
-    "crons": [{ "path": "/api/alerts/run", "schedule": "* * * * *" }]
-  Vercel sends CRON_SECRET for you. Do NOT add this on Hobby: the deploy fails.
+  Vercel Pro instead: change the schedule in vercel.json to "* * * * *" and redeploy.
+  Do NOT do this on Hobby: it only allows every 15 minutes.
 
 ------------------------------------------------------------------------------
 4. AFTER IT IS READY (about 10 minutes of checks)
