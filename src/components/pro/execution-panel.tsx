@@ -84,9 +84,9 @@ export function ExecutionPanel(props: ExecProps) {
   return (
     <section aria-label="Trade" data-tour-target="ticket" className="flex min-h-0 flex-1 flex-col bg-panel">
       <div className="flex shrink-0 items-center gap-2 border-b border-line p-2">
-        <div role="group" aria-label="Trade with" className="grid h-8 flex-1 grid-cols-2 rounded-lg bg-raise p-0.5">
+        <div role="group" aria-label="Trade with" className="grid h-8 flex-1 grid-cols-2 rounded bg-raise p-0.5">
           {(["paper", "wallet"] as const).map((id) => (
-            <button key={id} type="button" aria-pressed={fill === id} disabled={id === "wallet" && !walletOk && tab !== "sniper"} onClick={() => props.onFill(id)} className={cn("rounded-md text-xs font-semibold disabled:opacity-40", fill === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
+            <button key={id} type="button" aria-pressed={fill === id} disabled={id === "wallet" && !walletOk && tab !== "sniper"} onClick={() => props.onFill(id)} className={cn("rounded text-xs font-semibold disabled:opacity-40", fill === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
               {id === "paper" ? "Paper" : "Wallet"}
             </button>
           ))}
@@ -124,7 +124,7 @@ function Notice({ text, action, onClick }: { text: string; action: string; onCli
   return (
     <div className="space-y-2 text-sm text-muted">
       <p>{text}</p>
-      <button type="button" onClick={onClick} className="h-9 rounded-lg bg-fg px-3 text-xs font-semibold text-bg">
+      <button type="button" onClick={onClick} className="h-9 rounded bg-fg px-3 text-xs font-semibold text-bg">
         {action}
       </button>
     </div>
@@ -135,7 +135,7 @@ function SignIn({ text }: { text: string }) {
   return (
     <div className="space-y-2 text-sm leading-relaxed text-muted">
       <p>{text}</p>
-      <a href={SIGN_IN_PATH} className="inline-grid h-9 place-items-center rounded-lg bg-fg px-3 text-xs font-semibold text-bg">
+      <a href={SIGN_IN_PATH} className="inline-grid h-9 place-items-center rounded bg-fg px-3 text-xs font-semibold text-bg">
         Sign in
       </a>
     </div>
@@ -144,11 +144,11 @@ function SignIn({ text }: { text: string }) {
 
 function SideSwitch({ side, onSide }: { side: "buy" | "sell"; onSide: (side: "buy" | "sell") => void }) {
   return (
-    <div role="group" aria-label="Side" className="grid h-10 grid-cols-2 gap-1 rounded-lg bg-raise p-1">
-      <button type="button" aria-pressed={side === "buy"} onClick={() => onSide("buy")} className={cn("rounded-md text-sm font-bold", side === "buy" ? "bg-up text-bg" : "text-muted hover:text-fg")}>
+    <div role="group" aria-label="Side" className="grid h-9 grid-cols-2 rounded bg-raise">
+      <button type="button" aria-pressed={side === "buy"} onClick={() => onSide("buy")} className={cn("rounded text-sm font-semibold", side === "buy" ? "bg-up/15 text-up shadow-[inset_0_0_0_1px_var(--color-up)]" : "text-muted hover:text-fg")}>
         Buy
       </button>
-      <button type="button" aria-pressed={side === "sell"} onClick={() => onSide("sell")} className={cn("rounded-md text-sm font-bold", side === "sell" ? "bg-down text-bg" : "text-muted hover:text-fg")}>
+      <button type="button" aria-pressed={side === "sell"} onClick={() => onSide("sell")} className={cn("rounded text-sm font-semibold", side === "sell" ? "bg-down/15 text-down shadow-[inset_0_0_0_1px_var(--color-down)]" : "text-muted hover:text-fg")}>
         Sell
       </button>
     </div>
@@ -216,18 +216,18 @@ function MarketTab({ token, fill, live, paper, quick, onQuick, quickSizes, jito 
         }}
       />
       <div className="flex items-center gap-2">
-        <label className="flex h-12 min-w-0 flex-1 items-center rounded-lg border border-line bg-raise px-3 focus-within:border-faint">
+        <label className="flex h-11 min-w-0 flex-1 items-center rounded border border-line bg-raise px-3 focus-within:border-faint">
           <input
             value={amount}
             inputMode="decimal"
             placeholder="0"
             aria-label={side === "sell" ? "Percent of the bag to sell" : `Amount in ${wallet ? "SOL" : "dollars"}`}
             onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, "").slice(0, 12))}
-            className="w-full min-w-0 bg-transparent text-xl font-semibold tabular-nums outline-none placeholder:text-faint focus-visible:shadow-none"
+            className="w-full min-w-0 bg-transparent text-lg font-semibold tabular-nums outline-none placeholder:text-faint focus-visible:shadow-none"
           />
           <span className="text-sm text-faint">{unit}</span>
         </label>
-        <button type="button" aria-pressed={quick} title="Presets trade straight away" onClick={() => onQuick(!quick)} className={cn("h-12 shrink-0 rounded-lg px-3 text-xs font-semibold", quick ? "bg-up/15 text-up ring-1 ring-inset ring-up/40" : "bg-raise text-muted hover:text-fg")}>
+        <button type="button" aria-pressed={quick} title="Presets trade straight away" onClick={() => onQuick(!quick)} className={cn("h-11 shrink-0 rounded px-3 text-xs font-semibold", quick ? "bg-up/15 text-up ring-1 ring-inset ring-up/40" : "bg-raise text-muted hover:text-fg")}>
           1-click
         </button>
       </div>
@@ -241,7 +241,7 @@ function MarketTab({ token, fill, live, paper, quick, onQuick, quickSizes, jito 
               setAmount(String(n));
               if (quick) send(side, n);
             }}
-            className={cn("h-9 rounded-lg border text-sm font-semibold tabular-nums disabled:opacity-40", side === "buy" ? "border-up/30 text-up hover:bg-up/10" : "border-down/40 text-down hover:bg-down/10")}
+            className={cn("h-8 rounded border text-xs font-semibold tabular-nums disabled:opacity-40", side === "buy" ? "border-line hover:border-up hover:text-up" : "border-line hover:border-down hover:text-down")}
           >
             {side === "sell" ? `${n}%` : wallet ? n : `$${n.toLocaleString()}`}
           </button>
@@ -304,7 +304,7 @@ function SwapRules({ prefs, jito, autoBps }: { prefs: SwapPrefs; jito: ExecProps
   const [slip, setSlip] = useState(presets.includes(prefs.slippage) ? "" : String(prefs.slippage / 100));
   const [fee, setFee] = useState(typeof prefs.priority === "number" ? String(prefs.priority / 1e9) : "");
   const [tip, setTip] = useState(JITO_TIPS.some((row) => row.lamports === jito.tip) ? "" : String(jito.tip / 1e9));
-  const box = "h-7 w-full min-w-0 rounded-md border border-line bg-raise px-2 text-xs tabular-nums outline-none placeholder:text-faint";
+  const box = "h-7 w-full min-w-0 rounded border border-line bg-raise px-2 text-xs tabular-nums outline-none placeholder:text-faint";
   return (
     <div className="space-y-3 border-t border-line pt-3">
       <fieldset>
@@ -492,9 +492,9 @@ function ExitsTab({ token, fill, live, paper, walletAvg, orders, onFill }: ExecP
 
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Put these exits on" className="grid h-9 grid-cols-2 gap-1 rounded-lg bg-raise p-1">
+      <div role="group" aria-label="Put these exits on" className="grid h-9 grid-cols-2 gap-1 rounded bg-raise p-1">
         {(["buy", "hold"] as const).map((id) => (
-          <button key={id} type="button" aria-pressed={on === id} onClick={() => setOn(id)} className={cn("rounded-md text-xs font-semibold", on === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
+          <button key={id} type="button" aria-pressed={on === id} onClick={() => setOn(id)} className={cn("rounded text-xs font-semibold", on === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
             {id === "buy" ? "With a new buy" : "On what I hold"}
           </button>
         ))}
@@ -510,7 +510,7 @@ function ExitsTab({ token, fill, live, paper, walletAvg, orders, onFill }: ExecP
               <TierInput label={`Take profit ${index + 1}: percent of the bag to sell`} value={tier.share} onChange={(share) => setTier(index, { share })} />
               <span className="shrink-0">at</span>
               <TierInput label={`Take profit ${index + 1}: gain in percent`} value={tier.gain} plus onChange={(gain) => setTier(index, { gain })} />
-              <button type="button" aria-label={`Remove take profit ${index + 1}`} onClick={() => setBracket((cur) => ({ ...cur, tiers: cur.tiers.filter((_, i) => i !== index) }))} className="tap grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
+              <button type="button" aria-label={`Remove take profit ${index + 1}`} onClick={() => setBracket((cur) => ({ ...cur, tiers: cur.tiers.filter((_, i) => i !== index) }))} className="tap grid size-7 shrink-0 place-items-center rounded text-faint hover:bg-raise hover:text-fg">
                 <Trash2 aria-hidden className="size-3.5" />
               </button>
             </div>
@@ -519,7 +519,7 @@ function ExitsTab({ token, fill, live, paper, walletAvg, orders, onFill }: ExecP
             <button
               type="button"
               onClick={() => setBracket((cur) => ({ ...cur, tiers: [...cur.tiers, { gain: TIER_GAINS.find((gain) => gain > Math.max(0, ...cur.tiers.map((tier) => tier.gain))) ?? 2_000, share: Math.min(25, leftover(cur)) || 25 }] }))}
-              className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
+              className="flex h-7 items-center gap-1 rounded px-1.5 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
             >
               <Plus aria-hidden className="size-3.5" /> Add a take profit
             </button>
@@ -579,7 +579,7 @@ function TierInput({ label, value, onChange, plus }: { label: string; value: num
   const [text, setText] = useState(String(value));
   useEffect(() => setText((cur) => (Number(cur) === value ? cur : value > 0 ? String(value) : cur)), [value]);
   return (
-    <span className="flex h-7 min-w-0 flex-1 items-center rounded-md border border-line bg-raise px-2 text-fg focus-within:border-faint">
+    <span className="flex h-7 min-w-0 flex-1 items-center rounded border border-line bg-raise px-2 text-fg focus-within:border-faint">
       {plus ? <span className="text-faint">+</span> : null}
       <input
         value={text}
@@ -623,9 +623,9 @@ function DcaTab({ token, fill, live, paper, signedIn, orders, dca }: ExecProps) 
 
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="DCA speed" className="grid h-9 grid-cols-2 gap-1 rounded-lg bg-raise p-1">
+      <div role="group" aria-label="DCA speed" className="grid h-9 grid-cols-2 gap-1 rounded bg-raise p-1">
         {(["fast", "slow"] as const).map((id) => (
-          <button key={id} type="button" aria-pressed={speed === id} onClick={() => setSpeed(id)} className={cn("rounded-md text-xs font-semibold", speed === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
+          <button key={id} type="button" aria-pressed={speed === id} onClick={() => setSpeed(id)} className={cn("rounded text-xs font-semibold", speed === id ? "bg-chip text-fg" : "text-muted hover:text-fg")}>
             {id === "fast" ? "Seconds to minutes" : "Hours to months"}
           </button>
         ))}
@@ -691,9 +691,9 @@ function RunCard({ dca }: { dca: FastDca }) {
   }, [running]);
   if (!run) return null;
   const wait = Math.max(0, Math.ceil((run.nextAt - Date.now()) / 1000));
-  const button = "h-8 flex-1 rounded-lg bg-chip text-xs font-semibold hover:brightness-125";
+  const button = "h-8 flex-1 rounded bg-chip text-xs font-semibold hover:brightness-125";
   return (
-    <div className="space-y-2 rounded-lg border border-line p-3" aria-live="polite">
+    <div className="space-y-2 rounded border border-line p-3" aria-live="polite">
       <p className="flex justify-between text-sm font-semibold">
         <span>
           {run.plan.side === "buy" ? "Buying" : "Selling"} {run.symbol} <span className="font-normal text-faint">({run.plan.fill})</span>

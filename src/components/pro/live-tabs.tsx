@@ -54,6 +54,7 @@ export function LiveTabs({
     <section aria-label="Live data" className="flex min-h-0 flex-1 flex-col bg-panel">
       <Tabs
         label="Live data"
+        fit
         value={tab}
         onChange={onTab}
         tabs={[
@@ -90,6 +91,8 @@ function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: T
   const supply = token.price > 0 ? token.marketCap / token.price : 0;
   const solana = token.chain === "solana";
   const day = shown.length > 0 && Date.now() - shown[shown.length - 1].row.at > 20 * 3_600_000;
+  // Bars are on a square-root scale, so one whale doesn't hide every other size.
+  const biggest = Math.sqrt(Math.max(1, ...shown.slice(0, 150).map(({ row }) => row.usd)));
   return (
     <>
       <div className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5">
@@ -137,7 +140,7 @@ function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: T
             {shown.slice(0, 150).map(({ row, tags }) => {
               const href = explorerTx(token.chain, row.tx);
               return (
-                <tr key={row.id} className={cn("border-t border-line/50", tags.includes("dev") && row.side === "sell" && "bg-down/10")}>
+                <tr key={row.id} className={cn("border-t border-line/50 hover:bg-raise", tags.includes("dev") && row.side === "sell" && "bg-down/10")}>
                   <td className="py-1 pl-3 text-faint">
                     {href ? (
                       <a href={href} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
@@ -147,8 +150,11 @@ function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: T
                       age(row.at)
                     )}
                   </td>
-                  <td className={cn("font-semibold", row.side === "buy" ? "text-up" : "text-down")}>{row.side === "buy" ? "Buy" : "Sell"}</td>
-                  <td className={cn("text-right font-semibold", row.side === "buy" ? "text-up" : "text-down")}>{inSol && solana && solUsd > 0 ? `${(row.usd / solUsd).toFixed(2)} SOL` : money(row.usd)}</td>
+                  <td className={cn("font-medium", row.side === "buy" ? "text-up" : "text-down")}>{row.side === "buy" ? "Buy" : "Sell"}</td>
+                  <td className={cn("relative text-right font-medium", row.side === "buy" ? "text-up" : "text-down")}>
+                    <span aria-hidden className={cn("absolute inset-y-0.5 right-0 -mr-1.5 rounded-sm opacity-15", row.side === "buy" ? "bg-up" : "bg-down")} style={{ width: `${(Math.sqrt(row.usd) / biggest) * 100}%` }} />
+                    {inSol && solana && solUsd > 0 ? `${(row.usd / solUsd).toFixed(2)} SOL` : money(row.usd)}
+                  </td>
                   <td className="hidden text-right text-muted sm:table-cell">{compact(row.amount)}</td>
                   <td className="text-right text-muted">{supply > 0 ? money(row.price * supply) : price(row.price)}</td>
                   <td className="py-1 pr-3 pl-3">
@@ -198,7 +204,7 @@ function BubbleMap({ board, clusters, onWallet }: { board: HolderBoard | null; c
   const colour = (row: (typeof rows)[number]) => (row.tags.includes("dev") || row.tags.includes("dev-funded") ? "var(--color-down)" : groupOf(row.address) != null ? GROUPS[groupOf(row.address)! % GROUPS.length] : row.tags.includes("bundle") || row.tags.includes("sniper") ? "#f0b429" : "var(--color-up)");
   const linked = rows.filter((row) => groupOf(row.address) != null || row.tags.includes("dev-funded"));
   return (
-    <section aria-label="Bubble map" className="rounded-xl border border-line p-3">
+    <section aria-label="Bubble map" className="rounded border border-line p-3">
       <h3 className="text-sm font-semibold">Bubble map</h3>
       {bubbles.length ? (
         <>

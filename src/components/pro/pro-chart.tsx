@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import type { IChartApi, ISeriesApi, ISeriesMarkersPluginApi, IPriceLine, SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
-import type { ChartOrderLine, ChartPosition, ChartTrade } from "@/components/coin-chart";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LogicalRange, SeriesDataItemTypeMap, SeriesMarker, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
+import { ChevronDown } from "lucide-react";
+import type { ChartPosition, ChartTrade } from "@/components/coin-chart";
+import { ChartTypeIcon } from "@/components/pro/chart-type-icon";
+import { CanvasSeries, ProfileLayer, type CanvasBar, type Paint } from "@/components/pro/pro-chart-series";
+import { Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { fetchCandles, frameQuery, peekCandles } from "@/lib/candle-client";
-import { bucketStart, frameSpec, mergeLive, mergeRefresh, onlyTailChanged, retryDelay, rsi, type Candle, type FrameId } from "@/lib/chart-core";
-import type { LowerPane } from "@/lib/desk-mode-core";
+import { bollinger, candleIndexAt, ema, frameSpec, macd, mergeLive, mergeRefresh, retryDelay, rsi, vwap, type Candle, type FrameId, type Series } from "@/lib/chart-core";
+import { autoBox, BOX_CHOICES, CHART_TYPES, footprint, isPriceOnly, ontoBars, sameButLast, shapeBars, usesBoxes, type ChartType, type ChartTypeGroup, type ShapedBar } from "@/lib/chart-types-core";
+import type { LowerPane, Overlay } from "@/lib/desk-mode-core";
 import type { Token } from "@/lib/market";
-import type { DeltaBar } from "@/lib/pro-tape-core";
-import { cn, money, price } from "@/lib/utils";
+import type { DeltaBar, TapeRow } from "@/lib/pro-tape-core";
+import { cn, money, pct, price } from "@/lib/utils";
 
 const PRO_FRAMES: FrameId[] = ["1s", "15s", "1m", "5m", "15m", "1H", "4H", "1D"];
 
@@ -14,12 +19,39 @@ const PRO_FRAMES: FrameId[] = ["1s", "15s", "1m", "5m", "15m", "1H", "4H", "1D"]
 export type ProMark = { id: string; at: number; kind: "dev-sell" | "sniper"; text: string };
 
 type Lib = typeof import("lightweight-charts");
-type Drawn = { chart: IChartApi; candles: ISeriesApi<"Candlestick">; volume: ISeriesApi<"Histogram">; delta: ISeriesApi<"Histogram"> | null; rsi: ISeriesApi<"Line"> | null; marks: ISeriesMarkersPluginApi<Time>; lines: IPriceLine[] };
+type AnySeries = ISeriesApi<SeriesType>;
+type LineRow = SeriesDataItemTypeMap["Line"];
+type Drawn = {
+  chart: IChartApi;
+  main: AnySeries;
+  volume: ISeriesApi<"Histogram">;
+  profile: ProfileLayer | null;
+  marks: ISeriesMarkersPluginApi<Time>;
+  now: IPriceLine;
+  lines: IPriceLine[];
+  /** Overlays and lower panes by name. */
+  extra: Partial<Record<"emaFast" | "emaSlow" | "bbTop" | "bbMid" | "bbLow" | "vwap" | "rsi" | "macdLine" | "macdSignal" | "cvd", ISeriesApi<"Line">>> & Partial<Record<"delta" | "macdHist", ISeriesApi<"Histogram">>>;
+};
+export type FeedStatus = "loading" | "ok" | "none" | "down";
+
+/** Types drawn on our own canvas layer because the library has no series for them. */
+const OWN: ChartType[] = ["volcandles", "hilo", "hlc", "kagi", "pnf", "footprint"];
+const GROUPS: ChartTypeGroup[] = ["Candles", "Lines", "Price only", "Order flow"];
+const EMA_FAST = "#5aa9ff";
+const EMA_SLOW = "#b58cff";
+const VWAP = "#f0b429";
+
+function paintOf(node: Element): Paint {
+  // Pro's colours are set on the terminal, not on the page, so read them here.
+  const css = getComputedStyle(node);
+  const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  return { up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
+}
 
 /** Candles for one coin and interval, refreshed on the interval's own clock and ticked by the live price. */
 function useCandles(token: Token, frame: FrameId) {
   const key = `${token.id}:${token.pair}:${frame}`;
-  const [state, setState] = useState<{ key: string; candles: Candle[]; status: "loading" | "ok" | "none" | "down" }>({ key: "", candles: [], status: "loading" });
+  const [state, setState] = useState<{ key: string; candles: Candle[]; status: FeedStatus }>({ key: "", candles: [], status: "loading" });
   const { chain, pair, address } = token;
   useEffect(() => {
     const query = frameQuery({ chain, pair, address }, frame);
@@ -53,44 +85,129 @@ function useCandles(token: Token, frame: FrameId) {
   return state.key === key ? state : { key, candles: [] as Candle[], status: "loading" as const };
 }
 
-export function ProChart({
-  token,
+export type ChartLook = {
+  type: ChartType;
+  onType: (type: ChartType) => void;
+  /** Box size in percent for price-only types, 0 for automatic. */
+  box: number;
+  onBox: (box: number) => void;
+  overlays?: Overlay[];
+  lower?: LowerPane[];
+};
+
+/** A level drawn across the chart. Without a tone, stops read red and the rest green. */
+export type ProLine = { id: string; price: number; label?: string; tone?: "up" | "down" | "entry" };
+
+type Shared = ChartLook & {
+  frame: FrameId;
+  onFrame: (frame: FrameId) => void;
+  main: boolean;
+  trades?: ChartTrade[];
+  positions?: ChartPosition[];
+  orders?: ProLine[];
+  marks?: ProMark[];
+  delta?: DeltaBar[];
+  /** The coin's latest swaps. Without them the footprint type isn't offered. */
+  tape?: TapeRow[];
+};
+
+/** A coin's chart: reads its candles and draws them. */
+export function ProChart({ token, onOpen, ...rest }: Shared & { token: Token; /** Side charts: make this the open coin. */ onOpen?: () => void }) {
+  const { candles, status } = useCandles(token, rest.frame);
+  const change = token.change.h1;
+  return (
+    <ProChartView
+      {...rest}
+      name={token.symbol}
+      chartKey={token.id}
+      candles={candles}
+      status={status}
+      price={token.price}
+      supply={token.price > 0 && token.marketCap > 0 ? token.marketCap / token.price : 0}
+      header={
+        <>
+          {onOpen ? (
+            <button type="button" onClick={onOpen} title={`Trade ${token.symbol}`} className="max-w-24 shrink-0 truncate font-semibold hover:underline">
+              {token.symbol}
+            </button>
+          ) : (
+            <span className="max-w-24 shrink-0 truncate font-semibold">{token.symbol}</span>
+          )}
+          <span className={cn("tabular-nums text-muted", rest.main && "hidden @2xl:inline")}>{money(token.marketCap)}</span>
+          <span className={cn("hidden whitespace-nowrap tabular-nums @2xl:inline", change >= 0 ? "text-up" : "text-down")}>
+            {change >= 0 ? "+" : ""}
+            {change.toFixed(1)}% 1h
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+/** The chart itself, for any candles: spot coins read theirs above, perps can pass their own. */
+export function ProChartView({
+  name,
+  chartKey,
+  candles,
+  status,
+  price: live,
+  supply = 0,
+  header,
+  frames = PRO_FRAMES,
+  format,
   frame,
   onFrame,
   main,
-  onOpen,
+  type,
+  onType,
+  box,
+  onBox,
+  overlays = [],
+  lower = [],
   trades = [],
   positions = [],
   orders = [],
   marks = [],
   delta = [],
-  lower = [],
-}: {
-  token: Token;
-  frame: FrameId;
-  onFrame: (frame: FrameId) => void;
-  main: boolean;
-  /** Side charts: make this the open coin. */
-  onOpen?: () => void;
-  trades?: ChartTrade[];
-  positions?: ChartPosition[];
-  orders?: ChartOrderLine[];
-  marks?: ProMark[];
-  delta?: DeltaBar[];
-  lower?: LowerPane[];
+  tape,
+}: Shared & {
+  name: string;
+  /** Changes when the chart shows something else, so the view starts fresh. */
+  chartKey: string;
+  candles: Candle[];
+  status: FeedStatus;
+  /** Live price, drawn as the dotted line whatever the bars do. */
+  price: number;
+  /** Above 0, the scale reads as market cap. */
+  supply?: number;
+  header?: ReactNode;
+  /** Intervals to offer. */
+  frames?: FrameId[];
+  /** How prices read on the scale. Defaults to market cap or price. */
+  format?: (price: number) => string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const drawn = useRef<Drawn | null>(null);
-  const shown = useRef<Candle[]>([]);
+  const shown = useRef<ShapedBar[]>([]);
+  const view = useRef<{ key: string; range: LogicalRange | null }>({ key: "", range: null });
   const [lib, setLib] = useState<Lib | null>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(0);
-  const { candles, status } = useCandles(token, frame);
-  const supply = token.price > 0 && token.marketCap > 0 ? token.marketCap / token.price : 0;
-  const supplyRef = useRef(supply);
-  supplyRef.current = supply;
-  const wantDelta = main && lower.includes("delta");
-  const wantRsi = main && lower.includes("rsi");
+  const [hover, setHover] = useState<number | null>(null);
+  const cap = format ?? ((n: number) => (supply > 0 ? money(n * supply) : price(n)));
+  const capRef = useRef(cap);
+  capRef.current = cap;
+  const priceOnly = isPriceOnly(type);
+  const foot = type === "footprint" && tape ? tape : null;
+  const panes = main ? lower.filter((id) => id !== "depth") : [];
+  const paneKey = panes.join();
+  const overlayKey = overlays.join();
+  const viewKey = `${chartKey}:${frame}:${priceOnly ? `${type}:${box}` : type === "footprint" ? type : "time"}`;
+
+  const bars = useMemo(() => shapeBars(type, candles, box), [type, candles, box]);
+  const barsRef = useRef(bars);
+  barsRef.current = bars;
+  const cells = useMemo(() => (foot ? footprint(candles, foot, frameSpec(frame).bucket) : null), [foot, candles, frame]);
 
   useEffect(() => {
     let dead = false;
@@ -106,134 +223,299 @@ export function ProChart({
   useEffect(() => {
     const node = host.current;
     if (!lib || !node) return;
-    // Pro's colours are set on the terminal, not on the page, so read them here.
-    const css = getComputedStyle(node);
-    const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-    const up = colour("--color-up", "#00E676");
-    const down = colour("--color-down", "#FF3B30");
-    const line = colour("--color-line", "#1f242c");
-    const value = { type: "custom" as const, minMove: 0.000000000001, formatter: (n: number) => (supplyRef.current > 0 ? money(n * supplyRef.current) : price(n)) };
+    const paint = paintOf(node);
+    const wantPanes = paneKey ? (paneKey.split(",") as LowerPane[]) : [];
+    const wantOver = overlayKey ? (overlayKey.split(",") as Overlay[]) : [];
+    const priceFormat = { type: "custom" as const, minMove: 0.000000000001, formatter: (n: number) => capRef.current(n) };
+    const dollars = { type: "custom" as const, minMove: 1, formatter: (n: number) => money(n) };
+    const cross = { color: `${paint.faint}99`, width: 1 as const, style: lib.LineStyle.Dashed, labelBackgroundColor: "#2b323c" };
     const chart = lib.createChart(node, {
       autoSize: true,
-      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: colour("--color-faint", "#858d9b"), fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", fontSize: 10, attributionLogo: false, panes: { separatorColor: line, enableResize: true } },
-      grid: { vertLines: { color: line }, horzLines: { color: line } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.18 } },
-      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: frameSpec(frame).bucket < 60, rightOffset: 4 },
-      crosshair: { mode: lib.CrosshairMode.Normal },
+      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: paint.faint, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", fontSize: 10, attributionLogo: false, panes: { separatorColor: paint.line, separatorHoverColor: `${paint.faint}33`, enableResize: true } },
+      grid: { vertLines: { color: paint.line }, horzLines: { color: paint.line } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.13, bottom: 0.16 } },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: frameSpec(frame).bucket < 60, rightOffset: 4, minBarSpacing: 1 },
+      crosshair: { mode: lib.CrosshairMode.Normal, vertLine: cross, horzLine: cross },
     });
-    const series = chart.addSeries(lib.CandlestickSeries, { upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false, priceFormat: value });
+    const quiet = { priceFormat, priceLineVisible: false, lastValueVisible: false };
+    const candle = { ...quiet, upColor: paint.up, downColor: paint.down, wickUpColor: paint.up, wickDownColor: paint.down, borderVisible: false };
+    const series = (
+      OWN.includes(type)
+        ? chart.addCustomSeries(new CanvasSeries(type, paint, { ...lib.customSeriesDefaultOptions, ...quiet, color: paint.fg }))
+        : type === "bars"
+          ? chart.addSeries(lib.BarSeries, { ...quiet, upColor: paint.up, downColor: paint.down, thinBars: false })
+          : type === "line" || type === "markers" || type === "step"
+            ? chart.addSeries(lib.LineSeries, { ...quiet, color: paint.fg, lineWidth: 2, lineType: type === "step" ? lib.LineType.WithSteps : lib.LineType.Simple, pointMarkersVisible: type === "markers", pointMarkersRadius: 2.5 })
+            : type === "area"
+              ? chart.addSeries(lib.AreaSeries, { ...quiet, lineColor: paint.fg, lineWidth: 2, topColor: `${paint.fg}2e`, bottomColor: `${paint.fg}00` })
+              : type === "baseline"
+                ? chart.addSeries(lib.BaselineSeries, { ...quiet, lineWidth: 2, topLineColor: paint.up, topFillColor1: `${paint.up}38`, topFillColor2: `${paint.up}08`, bottomLineColor: paint.down, bottomFillColor1: `${paint.down}08`, bottomFillColor2: `${paint.down}38` })
+                : type === "columns"
+                  ? chart.addSeries(lib.HistogramSeries, quiet)
+                  : chart.addSeries(lib.CandlestickSeries, type === "hollow" ? { ...candle, borderVisible: true } : candle)
+    ) as AnySeries;
     const volume = chart.addSeries(lib.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "volume", lastValueVisible: false, priceLineVisible: false });
-    chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.86, bottom: 0 } });
-    let pane = 1;
-    const deltaSeries = wantDelta ? chart.addSeries(lib.HistogramSeries, { priceFormat: { type: "custom", minMove: 1, formatter: (n: number) => money(n) }, priceLineVisible: false, title: "Delta" }, pane++) : null;
-    const rsiSeries = wantRsi ? chart.addSeries(lib.LineSeries, { color: colour("--color-hot", "#c8f169"), lineWidth: 1, priceLineVisible: false, title: "RSI 14", priceFormat: { type: "custom", minMove: 0.1, formatter: (n: number) => n.toFixed(0) } }, pane++) : null;
-    for (const level of rsiSeries ? [70, 30] : []) rsiSeries?.createPriceLine({ price: level, color: line, lineWidth: 1, lineStyle: lib.LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.87, bottom: 0 } });
+
+    const extra: Drawn["extra"] = {};
+    // Overlays never set the scale, or a far-off average would squash the price.
+    const over = (color: string, dashed = false) => chart.addSeries(lib.LineSeries, { ...quiet, autoscaleInfoProvider: () => null, color, lineWidth: 1, lineStyle: dashed ? lib.LineStyle.Dashed : lib.LineStyle.Solid, crosshairMarkerVisible: false });
+    if (wantOver.includes("ema")) Object.assign(extra, { emaFast: over(EMA_FAST), emaSlow: over(EMA_SLOW) });
+    if (wantOver.includes("bb")) Object.assign(extra, { bbTop: over(`${paint.faint}cc`), bbMid: over(`${paint.faint}80`, true), bbLow: over(`${paint.faint}cc`) });
+    if (wantOver.includes("vwap")) extra.vwap = over(VWAP);
+    const profile = wantOver.includes("profile") ? new ProfileLayer(paint) : null;
+    if (profile) series.attachPrimitive(profile);
+    wantPanes.forEach((id, i) => {
+      const pane = i + 1;
+      const base = { priceLineVisible: false, crosshairMarkerVisible: false, lineWidth: 1 as const };
+      if (id === "delta") extra.delta = chart.addSeries(lib.HistogramSeries, { priceFormat: dollars, priceLineVisible: false, lastValueVisible: false }, pane);
+      if (id === "cvd") extra.cvd = chart.addSeries(lib.LineSeries, { ...base, color: paint.fg, priceFormat: dollars }, pane);
+      if (id === "rsi") {
+        extra.rsi = chart.addSeries(lib.LineSeries, { ...base, color: EMA_SLOW, priceFormat: { type: "custom", minMove: 0.1, formatter: (n: number) => n.toFixed(0) } }, pane);
+        for (const level of [70, 30]) extra.rsi.createPriceLine({ price: level, color: `${paint.faint}66`, lineWidth: 1, lineStyle: lib.LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      }
+      if (id === "macd") {
+        extra.macdHist = chart.addSeries(lib.HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false }, pane);
+        extra.macdLine = chart.addSeries(lib.LineSeries, { ...base, lastValueVisible: false, color: EMA_FAST, priceFormat }, pane);
+        extra.macdSignal = chart.addSeries(lib.LineSeries, { ...base, lastValueVisible: false, color: VWAP, priceFormat }, pane);
+      }
+    });
     chart.panes().forEach((item, i) => item.setStretchFactor(i === 0 ? 4 : 1));
-    drawn.current = { chart, candles: series, volume, delta: deltaSeries, rsi: rsiSeries, marks: lib.createSeriesMarkers(series, []), lines: [] };
+    const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: "#0b0e11", title: "" });
+    drawn.current = { chart, main: series, volume, profile, extra, now, marks: lib.createSeriesMarkers(series, []), lines: [] };
     shown.current = [];
+    chart.subscribeCrosshairMove((param) => setHover(param.point && param.logical != null ? Math.round(param.logical) : null));
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      if (shown.current.length) view.current = { key: viewKey, range };
+      const first = range && barsRef.current[Math.max(0, Math.ceil(range.from))];
+      // Baseline: above or below where the screen starts.
+      if (type === "columns" && range && first) {
+        // Columns from zero would all look the same height, so they stand a little under the lowest on screen.
+        const seen = barsRef.current.slice(Math.max(0, Math.ceil(range.from)), Math.ceil(range.to) + 1).map((row) => row.close);
+        const low = Math.min(...seen);
+        (series as unknown as ISeriesApi<"Histogram">).applyOptions({ base: low - (Math.max(...seen) - low) * 0.25 });
+      }
+      if (type === "baseline" && first) (series as unknown as ISeriesApi<"Baseline">).applyOptions({ baseValue: { type: "price", price: first.close } });
+    });
     setReady((n) => n + 1);
     return () => {
       drawn.current = null;
+      setHover(null);
       chart.remove();
     };
-  }, [lib, wantDelta, wantRsi, frame]);
+  }, [lib, paneKey, overlayKey, frame, type, viewKey]);
 
-  const tone = (up: boolean, alpha = "") => {
-    const css = host.current ? getComputedStyle(host.current) : null;
-    return `${css?.getPropertyValue(up ? "--color-up" : "--color-down").trim() || (up ? "#00E676" : "#FF3B30")}${alpha}`;
-  };
+  const tone = (up: boolean, alpha = "") => (host.current ? `${paintOf(host.current)[up ? "up" : "down"]}${alpha}` : "#888888");
 
   // `ready` counts rebuilt charts: a new one starts empty and needs everything again.
   useEffect(() => {
     const d = drawn.current;
-    if (!d) return;
-    const bar = (row: Candle) => ({ time: row.time as UTCTimestamp, open: row.open, high: row.high, low: row.low, close: row.close });
-    const vol = (row: Candle) => ({ time: row.time as UTCTimestamp, value: row.volume, color: tone(row.close >= row.open, "55") });
-    if (onlyTailChanged(shown.current, candles)) {
-      const last = candles[candles.length - 1];
-      d.candles.update(bar(last));
+    if (!d || !host.current) return;
+    const { up, down } = paintOf(host.current);
+    const shade = (on: boolean, alpha = "") => `${on ? up : down}${alpha}`;
+    const at = (row: Candle) => row.time as UTCTimestamp;
+    const point = (row: ShapedBar): SeriesDataItemTypeMap[SeriesType] => {
+      if (OWN.includes(type)) return { time: at(row), bar: row, cells: cells?.get(row.time) } as CanvasBar;
+      if (type === "columns") return { time: at(row), value: row.close, color: shade(row.up, "b3") };
+      if (type === "line" || type === "markers" || type === "step" || type === "area" || type === "baseline") return { time: at(row), value: row.close };
+      const ohlc = { time: at(row), open: row.open, high: row.high, low: row.low, close: row.close };
+      if (type !== "hollow") return ohlc;
+      const colour = shade(row.up);
+      return { ...ohlc, color: row.close >= row.open ? "transparent" : colour, borderColor: colour, wickColor: colour };
+    };
+    const vol = (row: ShapedBar) => ({ time: at(row), value: row.volume, color: shade(row.up, "38") });
+    if (!cells && !priceOnly && type !== "volcandles" && sameButLast(shown.current, bars)) {
+      const last = bars[bars.length - 1];
+      d.main.update(point(last));
       d.volume.update(vol(last));
     } else {
       const first = shown.current.length === 0;
-      d.candles.setData(candles.map(bar));
-      d.volume.setData(candles.map(vol));
-      if (first && candles.length) d.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - (main ? 120 : 60)), to: candles.length + 4 });
+      d.main.setData(bars.map(point));
+      d.volume.setData(bars.map(vol));
+      if (first && bars.length) {
+        const width = host.current.clientWidth;
+        // Footprints need room for their numbers; few, fat Kagi and P&F columns stay a sensible width.
+        const fit = type === "footprint" ? Math.max(3, Math.floor((width - 60) / 92)) : type === "kagi" || type === "pnf" ? Math.floor(width / 26) : Math.min(main ? 120 : 60, Math.max(20, Math.floor(width / 7)));
+        const saved = view.current.key === viewKey ? view.current.range : null;
+        d.chart.timeScale().setVisibleLogicalRange(saved ?? { from: type === "kagi" || type === "pnf" ? bars.length - fit : Math.max(type === "footprint" ? -1 : 0, bars.length - fit), to: bars.length + (type === "footprint" ? 0 : 4) });
+      }
     }
-    shown.current = candles;
-    if (d.rsi) {
-      const values = rsi(candles.map((row) => row.close), 14);
-      d.rsi.setData(candles.map((row, i) => (values[i] == null ? { time: row.time as UTCTimestamp } : { time: row.time as UTCTimestamp, value: values[i] as number })));
-    }
-  }, [candles, ready, main]);
+    shown.current = bars;
+    d.profile?.show(bars);
 
-  // Each delta bar sits on a candle that exists, or the panes' time axes would drift apart.
+    // Averages read the real candles, except on price-only charts, where the bricks are the bars.
+    const base: Candle[] = priceOnly ? bars : candles;
+    const closes = base.map((row) => row.close);
+    const line = (series: ISeriesApi<"Line"> | undefined, values: Series) => series?.setData(base.map((row, i): LineRow => (values[i] == null ? { time: at(row) } : { time: at(row), value: values[i] as number })));
+    const x = d.extra;
+    if (x.emaFast) line(x.emaFast, ema(closes, 9));
+    if (x.emaSlow) line(x.emaSlow, ema(closes, 21));
+    if (x.bbTop) {
+      const band = bollinger(closes, 20, 2);
+      line(x.bbTop, band.upper);
+      line(x.bbMid, band.mid);
+      line(x.bbLow, band.lower);
+    }
+    if (x.vwap) line(x.vwap, vwap(base, frameSpec(frame).bucket < 86_400));
+    if (x.rsi) line(x.rsi, rsi(closes, 14));
+    if (x.macdLine) {
+      const got = macd(closes, 12, 26, 9);
+      line(x.macdLine, got.line);
+      line(x.macdSignal, got.signal);
+      x.macdHist?.setData(base.map((row, i) => (got.hist[i] == null ? { time: at(row) } : { time: at(row), value: got.hist[i] as number, color: shade((got.hist[i] as number) >= 0, "99") })));
+    }
+  }, [bars, candles, cells, ready, main, type, priceOnly, frame, viewKey]);
+
+  // Swap flow sits on bars that exist, or the panes' time axes would drift apart.
   useEffect(() => {
     const d = drawn.current;
-    if (!d?.delta) return;
-    const by = new Map(delta.map((row) => [row.time, row.delta]));
-    d.delta.setData(candles.map((row) => (by.has(row.time) ? { time: row.time as UTCTimestamp, value: by.get(row.time)!, color: tone(by.get(row.time)! >= 0) } : { time: row.time as UTCTimestamp })));
-  }, [delta, candles, ready]);
+    if (!d || (!d.extra.delta && !d.extra.cvd)) return;
+    const by = ontoBars(bars, delta);
+    d.extra.delta?.setData(bars.map((row, i) => (by.has(i) ? { time: row.time as UTCTimestamp, value: by.get(i)!, color: tone(by.get(i)! >= 0, "cc") } : { time: row.time as UTCTimestamp })));
+    const start = by.size ? Math.min(...by.keys()) : Infinity;
+    let sum = 0;
+    d.extra.cvd?.setData(bars.map((row, i): LineRow => (i < start ? { time: row.time as UTCTimestamp } : { time: row.time as UTCTimestamp, value: (sum += by.get(i) ?? 0) })));
+  }, [delta, bars, ready]);
 
-  const firstTime = candles[0]?.time ?? 0;
-  const lastTime = candles[candles.length - 1]?.time ?? 0;
+  const lastUp = candles.length ? candles[candles.length - 1].close >= candles[candles.length - 1].open : true;
+  useEffect(() => {
+    if (live > 0) drawn.current?.now.applyOptions({ price: live, color: tone(lastUp), axisLabelColor: tone(lastUp) });
+  }, [live, lastUp, ready]);
+
+  const firstTime = bars[0]?.time ?? 0;
+  const lastTime = bars[bars.length - 1]?.time ?? 0;
   useEffect(() => {
     const d = drawn.current;
     if (!d) return;
-    const spec = frameSpec(frame);
+    const rows = barsRef.current;
     const all: SeriesMarker<Time>[] = [];
     const place = (ms: number, mark: Omit<SeriesMarker<Time>, "time">) => {
-      const time = bucketStart(Math.floor(ms / 1000), spec);
-      if (firstTime && time >= firstTime && time <= lastTime) all.push({ ...mark, time: time as UTCTimestamp } as SeriesMarker<Time>);
+      const i = candleIndexAt(rows, ms / 1000);
+      if (i >= 0) all.push({ ...mark, time: rows[i].time as UTCTimestamp } as SeriesMarker<Time>);
     };
     for (const row of trades) place(row.time, { position: row.side === "buy" ? "belowBar" : "aboveBar", shape: row.side === "buy" ? "arrowUp" : "arrowDown", color: tone(row.side === "buy"), text: row.side === "buy" ? "You bought" : "You sold" });
     for (const row of marks) place(row.at, { position: "aboveBar", shape: row.kind === "sniper" ? "circle" : "square", color: row.kind === "sniper" ? "#f0b429" : tone(false), text: row.text });
     all.sort((a, b) => Number(a.time) - Number(b.time));
     d.marks.setMarkers(all);
-  }, [trades, marks, firstTime, lastTime, frame, ready]);
+  }, [trades, marks, firstTime, lastTime, ready]);
 
-  const lineKey = JSON.stringify([orders.map((row) => [row.id, row.price, row.label]), positions.map((row) => [row.source, row.entry])]);
+  const lineKey = JSON.stringify([orders.map((row) => [row.id, row.price, row.label ?? "", row.tone ?? (/SL|stop/i.test(row.label ?? "") ? "down" : "up")]), positions.map((row) => [row.source, row.entry])]);
   useEffect(() => {
     const d = drawn.current;
     if (!d || !lib) return;
-    const [orderRows, entryRows] = JSON.parse(lineKey) as [[string, number, string][], [string, number][]];
-    d.lines.forEach((row) => d.candles.removePriceLine(row));
+    const [orderRows, entryRows] = JSON.parse(lineKey) as [[string, number, string, "up" | "down" | "entry"][], [string, number][]];
+    d.lines.forEach((row) => d.main.removePriceLine(row));
     d.lines = [
-      ...entryRows.map(([source, entry]) => d.candles.createPriceLine({ price: entry, color: "#c8f169", lineWidth: 1, lineStyle: lib.LineStyle.Solid, axisLabelVisible: true, title: `${source === "paper" ? "Paper" : "Wallet"} entry` })),
-      ...orderRows.map(([, at, label]) => d.candles.createPriceLine({ price: at, color: tone(!/SL|stop/i.test(label)), lineWidth: 1, lineStyle: lib.LineStyle.Dashed, axisLabelVisible: true, title: label })),
+      ...entryRows.map(([source, entry]) => d.main.createPriceLine({ price: entry, color: "#c8f169", lineWidth: 1, lineStyle: lib.LineStyle.Solid, axisLabelVisible: true, title: `${source === "paper" ? "Paper" : "Wallet"} entry` })),
+      ...orderRows.map(([, at, label, kind]) => d.main.createPriceLine({ price: at, color: kind === "entry" ? "#c8f169" : tone(kind === "up"), lineWidth: 1, lineStyle: kind === "entry" ? lib.LineStyle.Solid : lib.LineStyle.Dashed, axisLabelVisible: true, title: label })),
     ];
   }, [lineKey, lib, ready]);
 
-  const change = token.change.h1;
+  const picked = hover != null && bars[hover] ? bars[hover] : bars[bars.length - 1];
+  const names = CHART_TYPES.filter((row) => row.id !== "footprint" || tape);
+  const kind = CHART_TYPES.find((row) => row.id === type)!;
   return (
-    <section aria-label={`${token.symbol} chart`} className={cn("relative flex min-h-0 min-w-0 flex-col bg-panel", !main && "border-line")}>
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-2 text-xs">
-        {onOpen ? (
-          <button type="button" onClick={onOpen} title={`Trade ${token.symbol}`} className="truncate font-semibold hover:text-up">
-            {token.symbol}
-          </button>
-        ) : (
-          <span className="truncate font-semibold">{token.symbol}</span>
-        )}
-        <span className="tabular-nums text-muted">{money(token.marketCap)}</span>
-        <span className={cn("hidden tabular-nums sm:inline", change >= 0 ? "text-up" : "text-down")}>
-          {change >= 0 ? "+" : ""}
-          {change.toFixed(1)}% 1h
-        </span>
-        <div role="group" aria-label={`${token.symbol} interval`} className="no-scrollbar ml-auto flex min-w-0 overflow-x-auto">
-          {(main ? PRO_FRAMES : PRO_FRAMES.filter((id) => ["1m", "5m", "1H"].includes(id) || id === frame)).map((id) => (
-            <button key={id} type="button" aria-pressed={frame === id} onClick={() => onFrame(id)} className={cn("h-6 shrink-0 rounded px-1.5 tabular-nums", frame === id ? "bg-chip font-semibold text-fg" : "text-faint hover:text-fg")}>
-              {id}
-            </button>
-          ))}
+    <section aria-label={`${name} chart`} className="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-panel">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line pl-3 pr-1 text-xs">
+        {header}
+        <div className="ml-auto flex min-w-0 items-center">
+          <div role="group" aria-label={`${name} interval`} className="no-scrollbar flex min-w-0 overflow-x-auto">
+            {(main ? frames : frames.filter((id) => ["1m", "5m", "1H"].includes(id) || id === frame)).map((id) => (
+              <button key={id} type="button" aria-pressed={frame === id} onClick={() => onFrame(id)} className={cn("h-7 shrink-0 rounded px-1.5 font-medium tabular-nums", frame === id ? "bg-chip text-fg" : "text-faint hover:text-fg")}>
+                {id}
+              </button>
+            ))}
+          </div>
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+          <Menu
+            label={`${name} chart type`}
+            align="right"
+            className="px-1.5"
+            button={
+              <>
+                <ChartTypeIcon type={type} className="size-4 text-fg" />
+                {main ? <span className="hidden @lg:inline">{kind.label}</span> : null}
+                <ChevronDown aria-hidden className="size-3 text-faint" />
+              </>
+            }
+          >
+            {(close) =>
+              GROUPS.map((group) => {
+                const rows = names.filter((row) => row.group === group);
+                return rows.length ? (
+                  <div key={group} role="group" aria-label={group}>
+                    <MenuTitle>{group}</MenuTitle>
+                    {rows.map((row) => (
+                      <MenuItem
+                        key={row.id}
+                        on={row.id === type}
+                        icon={<ChartTypeIcon type={row.id} className="size-4 shrink-0" />}
+                        label={row.label}
+                        note={row.note}
+                        onClick={() => {
+                          onType(row.id);
+                          close();
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : null;
+              })
+            }
+          </Menu>
+          {usesBoxes(type) ? (
+            <Menu label={`${name} box size`} align="right" className="px-1.5 tabular-nums" button={`Box ${box || `${autoBox(candles)}`}%`}>
+              {(close) =>
+                BOX_CHOICES.map((size) => (
+                  <MenuItem
+                    key={size}
+                    on={size === box}
+                    label={size ? `${size}%` : "Automatic"}
+                    note={size ? undefined : `${autoBox(candles)}% now, from how much this coin moves`}
+                    onClick={() => {
+                      onBox(size);
+                      close();
+                    }}
+                  />
+                ))
+              }
+            </Menu>
+          ) : null}
         </div>
       </div>
       <div className="relative min-h-0 flex-1">
         <div ref={host} className="absolute inset-0" />
-        {failed || !candles.length ? (
+        {picked && !failed ? (
+          <dl className="pointer-events-none absolute left-3 top-1.5 z-10 flex max-w-[calc(100%-5rem)] flex-wrap gap-x-2.5 text-[0.6875rem] tabular-nums">
+            {(main ? (["open", "high", "low", "close"] as const) : (["close"] as const)).map((key) => (
+              <div key={key} className="flex gap-1">
+                <dt className="text-faint">{key[0].toUpperCase()}</dt>
+                <dd className={picked.up ? "text-up" : "text-down"}>{cap(picked[key])}</dd>
+              </div>
+            ))}
+            <div className="flex gap-1">
+              <dt className="sr-only">Change</dt>
+              <dd className={picked.close >= picked.open ? "text-up" : "text-down"}>{pct((picked.close / picked.open - 1) * 100)}</dd>
+            </div>
+            <div className="flex gap-1">
+              <dt className="text-faint">Vol</dt>
+              <dd className="text-muted">{money(picked.volume)}</dd>
+            </div>
+            {overlays.includes("ema") ? (
+              <div className="flex gap-1.5">
+                <dt style={{ color: EMA_FAST }}>EMA 9</dt>
+                <dd style={{ color: EMA_SLOW }}>EMA 21</dd>
+              </div>
+            ) : null}
+            {overlays.includes("vwap") ? <div style={{ color: VWAP }}>VWAP</div> : null}
+          </dl>
+        ) : null}
+        {failed || !bars.length ? (
           <p role="status" className="absolute inset-0 grid place-items-center px-4 text-center text-xs text-muted">
-            {failed ? "The chart couldn't load. Reload the page to try again." : status === "none" ? "No trades to draw on this interval yet." : status === "down" ? "Price history isn't answering. Trying again…" : "Loading chart…"}
+            {failed ? "The chart couldn't load. Reload the page to try again." : candles.length ? "Price hasn't moved far enough for one box. Pick a smaller box or a longer interval." : status === "none" ? "No trades to draw on this interval yet." : status === "down" ? "Price history isn't answering. Trying again…" : "Loading chart…"}
           </p>
         ) : null}
+        {foot && candles.length && !cells?.size ? <p className="absolute inset-x-0 bottom-8 text-center text-xs text-muted">No recent swaps in these candles. Try a longer interval.</p> : null}
       </div>
     </section>
   );

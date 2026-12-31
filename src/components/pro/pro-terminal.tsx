@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Briefcase, CandlestickChart, PanelLeftOpen, PanelRightOpen, Radio, Rss, Zap } from "lucide-react";
+import { Briefcase, CandlestickChart, ChartSpline, ChevronDown, Columns2, Grid2x2, Layers, PanelLeftOpen, PanelRightOpen, Radio, Rss, Square, Zap } from "lucide-react";
 import type { ChartOrderLine, ChartPosition, ChartTrade } from "@/components/coin-chart";
 import { AlphaRail, type RailCoin } from "@/components/pro/alpha-rail";
 import { ExecutionPanel, type ExecProps, type ExecTab } from "@/components/pro/execution-panel";
 import { LiveTabs, type LiveTab } from "@/components/pro/live-tabs";
 import { ProChart, type ProMark } from "@/components/pro/pro-chart";
-import { chip } from "@/components/pro/pro-parts";
+import { chip, Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { TokenBar } from "@/components/pro/token-bar";
 import { bucketStart, frameSpec, type FrameId } from "@/lib/chart-core";
+import type { ChartType } from "@/lib/chart-types-core";
 import { sizeWithin, tradeDepth } from "@/lib/coin-detail-core";
-import { gridCells, LOWER_PANES, swapCell, type ChartGrid, type ProPrefs } from "@/lib/desk-mode-core";
+import { gridCells, LOWER_PANES, OVERLAYS, swapCell, type ChartGrid, type ProPrefs } from "@/lib/desk-mode-core";
 import { HOLDERS_MS, useHolders } from "@/lib/holders";
 import { readBoard } from "@/lib/holders-core";
 import { useLaunchCheck } from "@/lib/launch-check";
@@ -53,11 +54,12 @@ export type ProTerminalProps = {
   onPortfolio: () => void;
 };
 
-const GRIDS: { id: ChartGrid; label: string }[] = [
-  { id: 1, label: "1x1" },
-  { id: 2, label: "1x2" },
-  { id: 4, label: "2x2" },
+const GRIDS: { id: ChartGrid; label: string; icon: typeof Square }[] = [
+  { id: 1, label: "One chart", icon: Square },
+  { id: 2, label: "Two charts", icon: Columns2 },
+  { id: 4, label: "Four charts", icon: Grid2x2 },
 ];
+const toggled = <T,>(list: T[], id: T) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
 
 /** Fresh prices for the open coin and the coins in the other chart cells. */
 function usePrices(token: Token | null, sideIds: string, tokens: Token[], onLive: (token: Token) => void) {
@@ -145,6 +147,15 @@ export function ProTerminal(props: ProTerminalProps) {
     return volumeDelta(tape.rows, (seconds) => bucketStart(seconds, spec));
   }, [tape.rows, prefs.frame]);
 
+  /** Each chart keeps its own type; the box size and indicators are shared. */
+  const look = (cell: number) => ({
+    type: prefs.chartTypes[cell],
+    onType: (type: ChartType) => onPrefs({ chartTypes: prefs.chartTypes.map((cur, i) => (i === cell ? type : cur)) }),
+    box: prefs.box,
+    onBox: (box: number) => onPrefs({ box }),
+    overlays: prefs.overlays,
+  });
+
   const railButton = (
     <button
       type="button"
@@ -152,7 +163,7 @@ export function ProTerminal(props: ProTerminalProps) {
         if (window.matchMedia("(min-width: 1280px)").matches) onPrefs({ rail: true });
         else setNarrowRail(true);
       }}
-      className={cn("tap hidden h-7 shrink-0 items-center gap-1 rounded-md bg-raise px-2 text-xs font-semibold text-muted hover:text-fg", !narrowRail && "lg:max-xl:flex", !prefs.rail && "xl:flex")}
+      className={cn("tap hidden h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium text-muted hover:bg-raise hover:text-fg", !narrowRail && "lg:max-xl:flex", !prefs.rail && "xl:flex")}
     >
       {prefs.railSide === "left" ? <PanelLeftOpen aria-hidden className="size-3.5" /> : <PanelRightOpen aria-hidden className="size-3.5" />} Feed
     </button>
@@ -207,39 +218,42 @@ export function ProTerminal(props: ProTerminalProps) {
           {token ? (
             <>
               <div className={cn("min-h-0 min-w-0 flex-col", prefs.grid === 4 ? "flex-[5]" : "flex-[3]", pane === "chart" ? "flex" : "hidden", "lg:flex")}>
-                <div className="no-scrollbar flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-panel px-2">
+                <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line bg-panel px-2">
                   {prefs.railSide === "left" ? railButton : null}
-                  <div role="group" aria-label="Chart grid" className="hidden shrink-0 gap-1 sm:flex">
-                    {GRIDS.map((item) => (
-                      <button key={item.id} type="button" aria-pressed={prefs.grid === item.id} onClick={() => onPrefs({ grid: item.id })} className={chip(prefs.grid === item.id)}>
-                        {item.label}
+                  <div role="group" aria-label="Chart grid" className="hidden shrink-0 gap-0.5 sm:flex">
+                    {GRIDS.map(({ id, label, icon: Icon }) => (
+                      <button key={id} type="button" aria-label={label} title={label} aria-pressed={prefs.grid === id} onClick={() => onPrefs({ grid: id })} className={chip(prefs.grid === id, "grid w-8 place-items-center px-0")}>
+                        <Icon aria-hidden className="size-3.5" />
                       </button>
                     ))}
                   </div>
                   <span aria-hidden className="mx-1 hidden h-4 w-px shrink-0 bg-line sm:block" />
-                  <div role="group" aria-label="Under the chart" className="flex shrink-0 gap-1">
-                    {LOWER_PANES.map((item) => {
-                      const on = prefs.lower.includes(item.id);
-                      return (
-                        <button key={item.id} type="button" aria-pressed={on} onClick={() => onPrefs({ lower: on ? prefs.lower.filter((id) => id !== item.id) : [...prefs.lower, item.id] })} className={cn("h-7 shrink-0 rounded-md px-2 text-xs font-semibold", on ? "bg-up/15 text-up" : "text-muted hover:bg-raise hover:text-fg")}>
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <Menu label="Indicators" button={<><ChartSpline aria-hidden className="size-3.5" /> Indicators{prefs.overlays.length ? <span className="tabular-nums text-fg">{prefs.overlays.length}</span> : null} <ChevronDown aria-hidden className="size-3 text-faint" /></>}>
+                    <MenuTitle>On every chart</MenuTitle>
+                    {OVERLAYS.map((item) => (
+                      <MenuItem key={item.id} many on={prefs.overlays.includes(item.id)} label={item.label} note={item.note} onClick={() => onPrefs({ overlays: toggled(prefs.overlays, item.id) })} />
+                    ))}
+                  </Menu>
+                  <Menu label="Lower panes" button={<><Layers aria-hidden className="size-3.5" /> Panes{prefs.lower.length ? <span className="tabular-nums text-fg">{prefs.lower.length}</span> : null} <ChevronDown aria-hidden className="size-3 text-faint" /></>}>
+                    <MenuTitle>Under the main chart</MenuTitle>
+                    {LOWER_PANES.map((item) => (
+                      <MenuItem key={item.id} many on={prefs.lower.includes(item.id)} label={item.label} note={item.note} onClick={() => onPrefs({ lower: toggled(prefs.lower, item.id) })} />
+                    ))}
+                  </Menu>
                   {prefs.railSide === "right" ? <div className="ml-auto">{railButton}</div> : null}
                 </div>
                 <div className={cn("grid min-h-0 flex-1 gap-px bg-line", prefs.grid === 2 ? "sm:grid-cols-2" : prefs.grid === 4 ? "sm:grid-cols-2 sm:grid-rows-2" : "")}>
-                  <ProChart token={token} frame={prefs.frame} onFrame={(frame) => onPrefs({ frame })} main trades={props.trades} positions={props.positions} orders={props.orders} marks={marks} delta={delta} lower={prefs.lower} />
-                  {cells.slice(1).map((id) => {
+                  <ProChart token={token} frame={prefs.frame} onFrame={(frame) => onPrefs({ frame })} main trades={props.trades} positions={props.positions} orders={props.orders} marks={marks} delta={delta} tape={tape.rows} lower={prefs.lower} {...look(0)} />
+                  {cells.slice(1).map((id, i) => {
                     const row = sideOf(id);
                     return row ? (
-                      <div key={id} className="hidden min-h-0 min-w-0 sm:flex sm:flex-col [&>section]:flex-1">
+                      <div key={id} className="hidden min-h-0 min-w-0 sm:flex sm:flex-col">
                         <ProChart
                           token={row}
                           frame={sideFrame}
                           onFrame={setSideFrame}
                           main={false}
+                          {...look(i + 1)}
                           onOpen={() => {
                             onPrefs({ cells: swapCell(cells, token.id, id) });
                             props.onOpenToken(row);

@@ -16,6 +16,7 @@ test("a device starts in Lite, and junk storage never breaks it", () => {
   for (const raw of [null, "", "{", "[]", '"x"', '{"mode":"x","grid":9,"cells":[1],"lower":"no","jitoTip":-1}']) assert.equal(readPro(raw).mode, "lite");
   assert.deepEqual(readPro(null), DEFAULT_PRO);
   assert.deepEqual(readPro(JSON.stringify({ ...DEFAULT_PRO, mode: "pro", grid: 4, cells: ["solana:a"] })), { ...DEFAULT_PRO, mode: "pro", grid: 4, cells: ["solana:a"] });
+  assert.deepEqual(readPro('{"chartTypes":["renko","footprint","nope"],"overlays":["vwap","x"],"box":3}'), { ...DEFAULT_PRO, chartTypes: ["renko", "candles", "candles", "candles"], overlays: ["vwap"] });
   assert.equal(readPro('{"jitoTip":999999999}').jitoTip, DEFAULT_PRO.jitoTip);
 });
 
