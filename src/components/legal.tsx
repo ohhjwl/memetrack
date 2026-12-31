@@ -301,6 +301,10 @@ export function PrivacyBody() {
               server's price) is saved to your account to build the trader board.
             </>,
             <>
+              <strong className="font-medium text-fg">Trade journal:</strong> the notes and tags you write on your
+              trades, with the coin, time and result of each one. Only you can see them.
+            </>,
+            <>
               <strong className="font-medium text-fg">Plans and payments:</strong> your plan, term, dates and payment
               records. For card plans, Stripe gives us a customer and subscription id; Stripe keeps your card details.
               For SOL or USDC plans, we store the paying transaction and wallet address, which are public on-chain.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import type { Book } from "@/lib/paper";
 import { START_CASH, summarize } from "@/lib/paper";
@@ -10,6 +10,11 @@ import { PortfolioAnalytics } from "@/components/portfolio-analytics";
 import { BookBreakdown, EquityFacts, FillLog, PositionFacts } from "@/components/portfolio-detail";
 import { positionDetails, type StopAt } from "@/lib/position-detail-core";
 import { TaxReport } from "@/components/tax-report";
+import { TradeJournal } from "@/components/trade-journal";
+import { fillKey, paperTrades } from "@/lib/portfolio-analytics-core";
+import { csvCell } from "@/lib/tax-export-core";
+import { fillTargets, type JournalTarget } from "@/lib/trade-journal-core";
+import type { JournalApi } from "@/lib/use-trade-journal";
 import type { LiveFill } from "@/lib/live-fills";
 import { WalletHistoryCard } from "@/components/wallet-history-card";
 import { CombinedWallets, type CombinedCoinPick } from "@/components/combined-wallets";
@@ -37,6 +42,8 @@ export function PaperDesk({
   walletNames = [],
   onOpenCoin,
   onOpenWallet,
+  journal,
+  onJournal,
 }: {
   book: Book;
   tokens: Token[];
@@ -69,6 +76,9 @@ export function PaperDesk({
   onOpenCoin?: (coin: CombinedCoinPick) => void;
   /** Open a wallet in the wallet tracker. */
   onOpenWallet?: (address: string) => void;
+  journal: JournalApi;
+  /** Open the journal editor on a fill. */
+  onJournal: (target: JournalTarget) => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const mark = (tokenId: string) =>
@@ -77,6 +87,14 @@ export function PaperDesk({
   const curve = book.equity.map((point) => ({ t: point.t, v: point.v }));
   const details = positionDetails(book.lots, book.fills, book.cash, mark);
   const stops = stopLevels(book, orders?.list);
+  const targets = useMemo(() => {
+    const list = fillTargets("paper", book.fills, paperTrades(book.fills));
+    return new Map(book.fills.map((fill, index) => [fill.id, list[index]]));
+  }, [book.fills]);
+  const noteOn = (tokenId: string) => {
+    const fill = book.fills.find((item) => item.tokenId === tokenId && journal.entries[fillKey("paper", item)]?.note);
+    return fill ? journal.entries[fillKey("paper", fill)].note : "";
+  };
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
@@ -140,6 +158,7 @@ export function PaperDesk({
         <WalletHistoryCard history={walletHistory} wallets={walletNames} fills={liveFills ?? []} />
         <PnlCalendar fills={book.fills} liveFills={liveFills} />
         <PortfolioAnalytics fills={book.fills} liveFills={liveFills} />
+        <TradeJournal fills={book.fills} liveFills={liveFills} journal={journal} onOpen={onJournal} />
         <TaxReport fills={book.fills} liveFills={liveFills} wallets={walletNames} />
         <section className="rounded-2xl border border-line bg-panel">
           <div className="flex items-center justify-between px-3 py-2">
@@ -171,9 +190,7 @@ export function PaperDesk({
                     <span className="block text-xs text-faint">
                       {[lot.name, lot.tpPct ? `TP +${lot.tpPct}%` : "", lot.slPct ? `SL -${lot.slPct}%` : ""].filter(Boolean).join(" · ")}
                     </span>
-                    {book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note ? (
-                      <span className="mt-1 block text-xs text-muted">{book.fills.find((fill) => fill.tokenId === lot.tokenId && fill.note)?.note}</span>
-                    ) : null}
+                    {noteOn(lot.tokenId) ? <span className="mt-1 line-clamp-2 break-words text-xs text-muted">{noteOn(lot.tokenId)}</span> : null}
                   </span>
                   <span className={cn("text-sm font-semibold tabular-nums", open >= 0 ? "text-up" : "text-down")}>{pnl(open)}</span>
                   <ShareCardButton
@@ -323,15 +340,17 @@ export function PaperDesk({
             ))}
           </section>
         ) : null}
-        <FillLog fills={book.fills} />
+        <FillLog fills={book.fills} journal={{ entries: journal.entries, targets, onOpen: onJournal }} />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
-              const header = "time,side,symbol,usd,price,pnl,note";
-              const rows = book.fills.map((fill) =>
-                [new Date(fill.time).toISOString(), fill.side, fill.symbol, fill.usd, fill.price, fill.pnl, (fill.note || "").replaceAll(",", " ")].join(","),
-              );
+              const header = "time,side,symbol,usd,price,pnl,tags,note";
+              const rows = book.fills.map((fill) => {
+                const entry = journal.entries[fillKey("paper", fill)];
+                // Prices of tiny coins need every digit, which csvCell would round away.
+                return [new Date(fill.time).toISOString(), fill.side, csvCell(fill.symbol), fill.usd, fill.price, fill.pnl, csvCell(entry?.tags.join("; ")), csvCell(entry?.note)].join(",");
+              });
               const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv" });
               const url = URL.createObjectURL(blob);
               const link = document.createElement("a");

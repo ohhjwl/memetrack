@@ -29,6 +29,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "market", label: "Market", group: "Go to", keywords: "heatmap gainers losers movers breadth map" },
   { id: "callouts", label: "Callouts", group: "Go to", keywords: "calls signals scoreboard hit rate" },
   { id: "portfolio", label: "Portfolio", group: "Go to", keywords: "paper pnl positions fills tax", shortcut: "P" },
+  { id: "journal", label: "Trade journal", group: "Go to", keywords: "notes tags habits mistakes diary log" },
   { id: "wallets", label: "Wallets", group: "Go to", keywords: "wallet tracker connect" },
   { id: "chain", label: "Chain tracker", group: "Go to", keywords: "whales on-chain solana" },
   { id: "copy", label: "Copy trading", group: "Go to", keywords: "copy follow" },
