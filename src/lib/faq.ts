@@ -113,6 +113,15 @@ export const FAQ: FaqSection[] = [
         ],
       },
       {
+        id: "recurring",
+        q: "How do recurring buys work?",
+        a: [
+          "Pick a coin, an amount and how often, from every 4 hours to every month. Paper buys fill by themselves at the live price. They need you to be signed in.",
+          "Wallet buys never happen by themselves. When one is due you get an alert and an Approve card, open until the next buy or for a day, and your wallet signs a normal swap. If three in a row are missed the plan pauses.",
+          "While MemeTrack is closed a buy can come up to 15 minutes after its time. Missed buys are not made up later.",
+        ],
+      },
+      {
         id: "alerts",
         q: "How do alerts reach my phone?",
         a: [

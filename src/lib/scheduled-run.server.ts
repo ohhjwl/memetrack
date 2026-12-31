@@ -56,6 +56,18 @@ export async function runScheduledJobs() {
   } catch (err) {
     console.error("[wallet-orders] run failed", err);
   }
+  // Recurring buys: fill due paper buys, ask wallet owners to approve theirs.
+  let recurring: unknown = null;
+  try {
+    const { getSql } = await import("@/lib/db");
+    const { runRecurring } = await import("@/lib/recurring.server");
+    const { notifyCopies } = await import("@/lib/copy-trade.server");
+    const sql = await getSql();
+    const { notes, ...counts } = await runRecurring(sql);
+    recurring = { ...counts, sent: await notifyCopies(sql, notes) };
+  } catch (err) {
+    console.error("[recurring] run failed", err);
+  }
   // Track record: grade rug-watch flags that are a day old.
   let trackRecord: unknown = null;
   try {
@@ -75,7 +87,7 @@ export async function runScheduledJobs() {
   }
   // One line per run, so Vercel logs show the scheduler is calling us.
   console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-  return { ok: true, ...report, contests, copy, sniper, walletOrders, trackRecord, status };
+  return { ok: true, ...report, contests, copy, sniper, walletOrders, recurring, trackRecord, status };
 }
 
 /** Runs the jobs if nobody else took the lease in the last LEASE_MS. One winner across instances. */

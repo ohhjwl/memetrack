@@ -8,6 +8,7 @@ import type { Safety } from "@/lib/paper";
 import { cn, money, price } from "@/lib/utils";
 import { feeAccountStatus, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL } from "@/lib/jupiter";
 import { OrderForm, type OrderMode, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
+import { RecurringForm, type RecurringInput } from "@/components/recurring-buys";
 import { SwapPrefsControls, SwapStatusCard, swapFinished, type SwapPrefs, type SwapRun } from "@/components/swap-status";
 import type { SwapPreview } from "@/lib/jupiter";
 import { EvmSwapPanel } from "@/components/evm-swap-panel";
@@ -86,10 +87,15 @@ export function TradeTicket({
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
     onWallet: (input: WalletOrderInput) => Promise<boolean>;
+    /** Buys on a schedule (Buy side only). */
+    onRecurring?: (input: RecurringInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
   };
 }) {
-  const [mode, setMode] = useState<OrderMode>("market");
+  const [picked, setMode] = useState<OrderMode | "recurring">("market");
   const [side, setSide] = useState<"buy" | "sell">("buy");
+  // Only buys repeat: on Sell the ticket falls back to Market.
+  const modes = (["market", "limit", "stop", "recurring"] as const).filter((item) => item !== "recurring" || (side === "buy" && orders?.onRecurring));
+  const mode = modes.includes(picked) ? picked : "market";
   const [amount, setAmount] = useState("");
   const [localQuick, setLocalQuick] = useState(false);
   const [gear, setGear] = useState(false);
@@ -344,7 +350,7 @@ export function TradeTicket({
 
       {orders && !evmWallet ? (
         <div role="tablist" aria-label="Order type" className="mt-2 flex gap-1">
-          {(["market", "limit", "stop"] as const).map((item) => (
+          {modes.map((item) => (
             <button
               key={item}
               type="button"
@@ -356,7 +362,7 @@ export function TradeTicket({
                 mode === item ? "bg-chip text-fg ring-1 ring-inset ring-faint/40" : "text-muted hover:bg-raise hover:text-fg",
               )}
             >
-              {item === "market" ? "Market" : item === "limit" ? (side === "sell" ? "Take profit" : "Limit") : side === "sell" ? "Stop loss" : "Breakout"}
+              {item === "market" ? "Market" : item === "recurring" ? "Recurring" : item === "limit" ? (side === "sell" ? "Take profit" : "Limit") : side === "sell" ? "Stop loss" : "Breakout"}
             </button>
           ))}
         </div>
@@ -364,7 +370,16 @@ export function TradeTicket({
 
       {evmWallet ? (
         <EvmSwapPanel token={token} side={side} quick={quickOn} />
-      ) : orders && mode !== "market" ? (
+      ) : orders?.onRecurring && mode === "recurring" ? (
+        <RecurringForm
+          token={token}
+          fill={walletFill ? "wallet" : "paper"}
+          signedIn={orders.signedIn}
+          paperOn={paper?.on ?? false}
+          wallet={live ? { connected: live.connected, onConnect: live.onConnect } : undefined}
+          onCreate={orders.onRecurring}
+        />
+      ) : orders && mode !== "market" && mode !== "recurring" ? (
         <OrderForm
           token={token}
           side={side}

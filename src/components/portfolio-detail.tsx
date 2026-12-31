@@ -120,7 +120,7 @@ export function PositionFacts({ row, chain }: { row: PositionDetail; chain: stri
   );
 }
 
-const SOURCE_TEXT: Record<Fill["source"], string> = { quick: "", copy: "Copy trade", wallet: "Wallet copy", tp: "Take profit", sl: "Stop loss", limit: "Limit order", snipe: "Sniper" };
+const SOURCE_TEXT: Record<Fill["source"], string> = { quick: "", copy: "Copy trade", wallet: "Wallet copy", tp: "Take profit", sl: "Stop loss", limit: "Limit order", snipe: "Sniper", recurring: "Recurring buy" };
 const PAGE = 12;
 
 /** Every saved paper fill, newest first, with price, time and how it was placed. */

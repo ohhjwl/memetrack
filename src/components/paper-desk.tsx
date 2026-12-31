@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import type { Book } from "@/lib/paper";
 import { START_CASH, summarize } from "@/lib/paper";
@@ -32,6 +32,7 @@ export function PaperDesk({
   mission,
   wallet,
   orders,
+  recurring,
   liveFills,
   walletHistory,
   walletNames = [],
@@ -60,6 +61,8 @@ export function PaperDesk({
     onCancelAll: () => void;
     onQuick: (tokenId: string, kind: "tp" | "sl", pct: number) => void;
   };
+  /** The Recurring buys card (signed in). */
+  recurring?: ReactNode;
   /** Real wallet swaps: the saved wallets' on-chain history plus swaps logged on this device. */
   liveFills?: LiveFill[];
   /** On-chain history read of the saved wallets. */
@@ -310,6 +313,7 @@ export function PaperDesk({
               })}
           </section>
         ) : null}
+        {recurring}
         {book.alerts.length > 0 ? (
           <section className="rounded-2xl border border-line bg-panel">
             <h3 className="px-3 py-2 text-sm font-semibold tracking-tight">Price alerts</h3>
