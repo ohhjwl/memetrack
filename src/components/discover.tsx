@@ -3768,7 +3768,7 @@ export function Discover() {
   const proLot = selected ? book.lots.find((lot) => lot.tokenId === selected.id) : undefined;
 
   return (
-    <div className={cn("has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg", proOn && "pro-mode")}>
+    <div className={cn("has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg", proOn && "pro-mode pro-raw")}>
       <a href="#main" className="skip-link" onClick={() => window.setTimeout(() => document.getElementById("main")?.focus(), 0)}>
         Skip to content
       </a>

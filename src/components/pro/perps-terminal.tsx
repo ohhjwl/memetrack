@@ -50,7 +50,7 @@ export function PerpsTerminal({ prefs, onPrefs, signedIn }: { prefs: ProPrefs; o
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="pro-dense flex min-h-0 min-w-0 flex-1 flex-col">
       <h2 className="sr-only">Perps terminal</h2>
       {market ? <MarketBar market={market} now={now} /> : null}
       <div className="flex min-h-0 flex-1">

@@ -7,7 +7,7 @@ import { LiveTabs, type LiveTab } from "@/components/pro/live-tabs";
 import { ProChart, type ProMark } from "@/components/pro/pro-chart";
 import { chip, Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { TokenBar } from "@/components/pro/token-bar";
-import { bucketStart, frameSpec, type FrameId } from "@/lib/chart-core";
+import { bucketStart, frameSpec, type AnyFrame } from "@/lib/chart-core";
 import type { ChartType } from "@/lib/chart-types-core";
 import { sizeWithin, tradeDepth } from "@/lib/coin-detail-core";
 import { gridCells, LOWER_PANES, OVERLAYS, swapCell, type ChartGrid, type ProPrefs } from "@/lib/desk-mode-core";
@@ -111,7 +111,7 @@ export function ProTerminal(props: ProTerminalProps) {
   const [pane, setPane] = useState<Pane>("chart");
   const [liveTab, setLiveTab] = useState<LiveTab>("tape");
   const [execTab, setExecTab] = useState<ExecTab>("market");
-  const [sideFrame, setSideFrame] = useState<FrameId>("5m");
+  const [sideFrame, setSideFrame] = useState<AnyFrame>("5m");
   // Between tablet and wide desktop there isn't room for three columns, so the feed starts closed there.
   const [narrowRail, setNarrowRail] = useState(false);
 
@@ -170,7 +170,7 @@ export function ProTerminal(props: ProTerminalProps) {
     </button>
   );
   const rail = (
-    <div className={cn("min-h-0 w-full flex-col lg:w-72 lg:shrink-0 lg:border-line", prefs.railSide === "left" ? "lg:border-r" : "lg:border-l", pane === "feed" ? "flex" : "hidden", narrowRail ? "lg:max-xl:flex" : "lg:max-xl:hidden", prefs.rail ? "xl:flex" : "xl:hidden")}>
+    <div className={cn("min-h-0 w-full flex-col lg:w-[17.5rem] lg:shrink-0 lg:border-line", prefs.railSide === "left" ? "lg:border-r" : "lg:border-l", pane === "feed" ? "flex" : "hidden", narrowRail ? "lg:max-xl:flex" : "lg:max-xl:hidden", prefs.rail ? "xl:flex" : "xl:hidden")}>
       <AlphaRail
         tokens={tokens}
         openToken={token}
@@ -196,7 +196,7 @@ export function ProTerminal(props: ProTerminalProps) {
   );
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="pro-dense flex min-h-0 min-w-0 flex-1 flex-col">
       <h2 className="sr-only">Pro Mode terminal</h2>
       {token ? (
         <TokenBar

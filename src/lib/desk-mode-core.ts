@@ -4,7 +4,7 @@
  * switching never touches any Lite setting.
  */
 
-import { isFrameId, type FrameId } from "./chart-core.ts";
+import { isAnyFrame, type AnyFrame } from "./chart-core.ts";
 import { BOX_CHOICES, isChartType, type ChartType } from "./chart-types-core.ts";
 
 export type DeskMode = "lite" | "pro";
@@ -25,7 +25,7 @@ export type ProPrefs = {
   rail: boolean;
   railSide: "left" | "right";
   /** Main chart interval. */
-  frame: FrameId;
+  frame: AnyFrame;
   /** Panes under the main chart. */
   lower: LowerPane[];
   /** Drawn over the price on every chart. */
@@ -102,7 +102,7 @@ export function readPro(raw: string | null): ProPrefs {
     grid: row.grid === 2 || row.grid === 4 ? row.grid : 1,
     rail: row.rail !== false,
     railSide: row.railSide === "right" ? "right" : "left",
-    frame: isFrameId(row.frame) ? row.frame : DEFAULT_PRO.frame,
+    frame: isAnyFrame(row.frame) ? row.frame : DEFAULT_PRO.frame,
     lower,
     overlays: Array.isArray(row.overlays) ? OVERLAYS.map((item) => item.id).filter((id) => (row.overlays as unknown[]).includes(id)) : [],
     chartTypes: DEFAULT_PRO.chartTypes.map((fallback, i) => {

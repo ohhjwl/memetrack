@@ -33,6 +33,17 @@ Discover (discover.tsx)            state, trades, orders, wallet, sync
 
 Each chart keeps its own type. Indicators (EMA 9 / 21, Bollinger, VWAP, volume profile) apply to every chart; the panes (delta, cumulative delta, RSI, MACD, depth) sit under the main one. The volume profile spreads each candle's volume over its range, so it's an estimate. The dotted line is always the live price, whatever the bars show.
 
+### Intervals, zoom and drawing
+
+- **Intervals:** one dropdown (`frame-menu.tsx`), 1 second to 10 years, plus a custom box. An interval is a string such as `4s`, `7m` or `2Y` (`AnyFrame` in `chart-core.ts`; `m` is minutes, `M` months). Lite's fixed list (`FrameId`) is unchanged. Anything else is built from the biggest GeckoTerminal candles that fit into it. Seconds come from the pool's latest 300 swaps, so they only cover recent trading. A coin with fewer than four candles on an interval gets a line saying so.
+- **Zoom:** buttons for taller, shorter, wider and narrower candles, and one to fit. The wheel zooms sideways, Shift + wheel stretches the price, and both scales can be dragged. Scrolling or zooming past the oldest candle loads older ones, up to 6,000.
+- **Refresh:** reads the candles again now. The server shares one read for up to 20 seconds (a minute for hours and up), so several presses in a row can return the same candles.
+- **Drawing:** `pro-draw.tsx` (toolbar and layer), `use-drawings.ts` (state) and `draw-core.ts` (pure, tested). Saved on the device under the same key as Lite's, `mt-draw:<coin>`, by time and price, so a drawing shows in both modes and on every interval. Side charts show drawings but don't edit them.
+
+## The bare look
+
+Black, square corners, IBM Plex Mono, hairlines, tighter rows with a mouse. It is only the `.pro-raw` block in `styles.css` plus that class in `discover.tsx`. Take the class off and the earlier look is back.
+
 ## What can't work as the spec asked, and what it does instead
 
 | Asked for | Why not | What Pro does |

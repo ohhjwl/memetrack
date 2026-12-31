@@ -1,19 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LogicalRange, SeriesDataItemTypeMap, SeriesMarker, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
-import { ChevronDown } from "lucide-react";
+import type { IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, Logical, LogicalRange, SeriesDataItemTypeMap, SeriesMarker, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
+import { ChevronDown, FoldHorizontal, FoldVertical, Pencil, RefreshCw, Scan, UnfoldHorizontal, UnfoldVertical, type LucideIcon } from "lucide-react";
+import type { PlotApi } from "@/components/chart-draw";
 import type { ChartPosition, ChartTrade } from "@/components/coin-chart";
 import { ChartTypeIcon } from "@/components/pro/chart-type-icon";
 import { CanvasSeries, ProfileLayer, type CanvasBar, type Paint } from "@/components/pro/pro-chart-series";
+import { FrameMenu } from "@/components/pro/frame-menu";
+import { DrawBar, DrawLayer } from "@/components/pro/pro-draw";
 import { Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { fetchCandles, frameQuery, peekCandles } from "@/lib/candle-client";
-import { bollinger, candleIndexAt, ema, frameSpec, macd, mergeLive, mergeRefresh, retryDelay, rsi, vwap, type Candle, type FrameId, type Series } from "@/lib/chart-core";
+import { bollinger, candleIndexAt, ema, frameSpec, macd, mergeLive, mergeOlder, mergeRefresh, retryDelay, rsi, vwap, type AnyFrame, type Candle, type Series } from "@/lib/chart-core";
 import { autoBox, BOX_CHOICES, CHART_TYPES, footprint, isPriceOnly, ontoBars, sameButLast, shapeBars, usesBoxes, type ChartType, type ChartTypeGroup, type ShapedBar } from "@/lib/chart-types-core";
 import { LOWER_PANES, type LowerPane, type Overlay } from "@/lib/desk-mode-core";
+import { indexToTime, timeToIndex, zoomRange } from "@/lib/draw-core";
+import { useDrawings } from "@/lib/use-drawings";
 import type { Token } from "@/lib/market";
 import type { DeltaBar, TapeRow } from "@/lib/pro-tape-core";
 import { cn, money, pct, price } from "@/lib/utils";
 
-const PRO_FRAMES: FrameId[] = ["1s", "15s", "1m", "5m", "15m", "1H", "4H", "1D"];
+/** Bars kept when scrolling back through history. */
+const MAX_BARS = 6_000;
+/** How much one press of a zoom button changes the view. */
+const ZOOM = 0.75;
 
 /** Things that happened to the coin, drawn on its candles. Times in ms. */
 export type ProMark = { id: string; at: number; kind: "dev-sell" | "sniper"; text: string };
@@ -26,6 +34,8 @@ type Drawn = {
   main: AnySeries;
   volume: ISeriesApi<"Histogram">;
   profile: ProfileLayer | null;
+  /** Back to the opening view, with the price scale fitting itself again. */
+  fit: () => void;
   marks: ISeriesMarkersPluginApi<Time>;
   now: IPriceLine;
   lines: IPriceLine[];
@@ -45,25 +55,32 @@ function paintOf(node: Element): Paint {
   // Pro's colours are set on the terminal, not on the page, so read them here.
   const css = getComputedStyle(node);
   const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  return { up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
+  return { font: css.fontFamily, up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
 }
 
 /** Candles for one coin and interval, refreshed on the interval's own clock and ticked by the live price. */
-function useCandles(token: Token, frame: FrameId) {
+function useCandles(token: Token, frame: AnyFrame) {
   const key = `${token.id}:${token.pair}:${frame}`;
   const [state, setState] = useState<{ key: string; candles: Candle[]; status: FeedStatus }>({ key: "", candles: [], status: "loading" });
   const { chain, pair, address } = token;
+  const [asked, setAsked] = useState(0);
+  const [reading, setReading] = useState(false);
+  const back = useRef({ key: "", busy: false, done: false });
   useEffect(() => {
     const query = frameQuery({ chain, pair, address }, frame);
     const seed = peekCandles(query);
-    setState({ key, candles: seed ?? [], status: seed ? "ok" : "loading" });
+    // A refresh keeps what's on screen until the new read is in.
+    setState((cur) => (cur.key === key && cur.candles.length ? cur : { key, candles: seed ?? [], status: seed ? "ok" : "loading" }));
     let stop = false;
     let timer = 0;
     let misses = 0;
+    let again = asked > 0;
     const load = async () => {
       if (document.visibilityState !== "hidden") {
-        const result = await fetchCandles(query);
+        const result = await fetchCandles(query, again);
         if (stop) return;
+        again = false;
+        setReading(false);
         misses = result.status === "down" ? misses + 1 : 0;
         setState((cur) => (cur.key !== key ? cur : result.status === "ok" ? { key, candles: mergeRefresh(cur.candles, result.candles), status: "ok" } : cur.candles.length ? cur : { ...cur, status: result.status }));
       }
@@ -74,7 +91,7 @@ function useCandles(token: Token, frame: FrameId) {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [key, chain, pair, address, frame]);
+  }, [key, chain, pair, address, frame, asked]);
   useEffect(() => {
     setState((cur) => {
       if (cur.key !== key || !cur.candles.length) return cur;
@@ -82,7 +99,28 @@ function useCandles(token: Token, frame: FrameId) {
       return candles === cur.candles ? cur : { ...cur, candles };
     });
   }, [token.price, key, frame]);
-  return state.key === key ? state : { key, candles: [] as Candle[], status: "loading" as const };
+  const refresh = () => {
+    setReading(true);
+    setAsked((n) => n + 1);
+  };
+  /** One more page of history, for a chart that was scrolled or zoomed out past its oldest candle. */
+  const older = () => {
+    const first = state.key === key ? state.candles[0] : undefined;
+    const spec = frameSpec(frame);
+    if (back.current.key !== key) back.current = { key, busy: false, done: false };
+    const job = back.current;
+    if (!first || job.busy || job.done || spec.source !== "ohlcv" || state.candles.length >= MAX_BARS) return;
+    job.busy = true;
+    void fetchCandles(frameQuery({ chain, pair, address }, frame, first.time)).then((result) => {
+      job.busy = false;
+      if (result.status === "down") return;
+      const rows = result.candles.filter((row) => row.time < first.time);
+      if (!rows.length) job.done = true;
+      else setState((cur) => (cur.key === key && cur.candles[0]?.time === first.time ? { ...cur, candles: mergeOlder(rows, cur.candles) } : cur));
+    });
+  };
+  const own = state.key === key ? state : { key, candles: [] as Candle[], status: "loading" as const };
+  return { ...own, refresh, older, reading };
 }
 
 export type ChartLook = {
@@ -99,8 +137,8 @@ export type ChartLook = {
 export type ProLine = { id: string; price: number; label?: string; tone?: "up" | "down" | "entry" };
 
 type Shared = ChartLook & {
-  frame: FrameId;
-  onFrame: (frame: FrameId) => void;
+  frame: AnyFrame;
+  onFrame: (frame: AnyFrame) => void;
   main: boolean;
   trades?: ChartTrade[];
   positions?: ChartPosition[];
@@ -113,7 +151,7 @@ type Shared = ChartLook & {
 
 /** A coin's chart: reads its candles and draws them. */
 export function ProChart({ token, onOpen, ...rest }: Shared & { token: Token; /** Side charts: make this the open coin. */ onOpen?: () => void }) {
-  const { candles, status } = useCandles(token, rest.frame);
+  const { candles, status, refresh, older, reading } = useCandles(token, rest.frame);
   const change = token.change.h1;
   return (
     <ProChartView
@@ -122,6 +160,9 @@ export function ProChart({ token, onOpen, ...rest }: Shared & { token: Token; /*
       chartKey={token.id}
       candles={candles}
       status={status}
+      onRefresh={refresh}
+      refreshing={reading}
+      onOlder={older}
       price={token.price}
       supply={token.price > 0 && token.marketCap > 0 ? token.marketCap / token.price : 0}
       header={
@@ -150,10 +191,13 @@ export function ProChartView({
   chartKey,
   candles,
   status,
+  onRefresh,
+  refreshing = false,
+  onOlder,
   price: live,
   supply = 0,
   header,
-  frames = PRO_FRAMES,
+  frames,
   format,
   frame,
   onFrame,
@@ -176,13 +220,18 @@ export function ProChartView({
   chartKey: string;
   candles: Candle[];
   status: FeedStatus;
+  /** Read the candles again now. Without it there's no refresh button. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** The view went past the oldest candle. */
+  onOlder?: () => void;
   /** Live price, drawn as the dotted line whatever the bars do. */
   price: number;
   /** Above 0, the scale reads as market cap. */
   supply?: number;
   header?: ReactNode;
-  /** Intervals to offer. */
-  frames?: FrameId[];
+  /** Only these intervals, for a market that has no others. Left out, every interval and a custom one. */
+  frames?: AnyFrame[];
   /** How prices read on the scale. Defaults to market cap or price. */
   format?: (price: number) => string;
 }) {
@@ -194,7 +243,9 @@ export function ProChartView({
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
-  const cap = format ?? ((n: number) => (supply > 0 ? money(n * supply) : price(n)));
+  const plain = format ?? ((n: number) => (supply > 0 ? money(n * supply) : price(n)));
+  // Zoomed far out, the scale runs below zero, where there's no price to name.
+  const cap = (n: number) => (n < 0 ? "" : plain(n));
   const capRef = useRef(cap);
   capRef.current = cap;
   const priceOnly = isPriceOnly(type);
@@ -207,6 +258,13 @@ export function ProChartView({
   const bars = useMemo(() => shapeBars(type, candles, box), [type, candles, box]);
   const barsRef = useRef(bars);
   barsRef.current = bars;
+  const draw = useDrawings(chartKey);
+  const plot = useRef<PlotApi | null>(null);
+  const [area, setArea] = useState({ w: 0, h: 0, view: "" });
+  const olderRef = useRef(onOlder);
+  olderRef.current = onOlder;
+  /** The person moved the view, so running out of candles means they want more. */
+  const touched = useRef(false);
   const cells = useMemo(() => (foot ? footprint(candles, foot, frameSpec(frame).bucket) : null), [foot, candles, frame]);
 
   useEffect(() => {
@@ -231,10 +289,10 @@ export function ProChartView({
     const cross = { color: `${paint.faint}99`, width: 1 as const, style: lib.LineStyle.Dashed, labelBackgroundColor: "#2b323c" };
     const chart = lib.createChart(node, {
       autoSize: true,
-      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: paint.faint, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", fontSize: 10, attributionLogo: false, panes: { separatorColor: paint.line, separatorHoverColor: `${paint.faint}33`, enableResize: true } },
+      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: paint.faint, fontFamily: paint.font, fontSize: 10, attributionLogo: false, panes: { separatorColor: paint.line, separatorHoverColor: `${paint.faint}33`, enableResize: true } },
       grid: { vertLines: { color: paint.line }, horzLines: { color: paint.line } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.13, bottom: 0.16 } },
-      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: frameSpec(frame).bucket < 60, rightOffset: 4, minBarSpacing: 1 },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: frameSpec(frame).bucket < 60, rightOffset: 4, minBarSpacing: 0.5 },
       crosshair: { mode: lib.CrosshairMode.Normal, vertLine: cross, horzLine: cross },
     });
     const quiet = { priceFormat, priceLineVisible: false, lastValueVisible: false };
@@ -283,14 +341,66 @@ export function ProChartView({
     chart.panes().forEach((item, i) => {
       item.setStretchFactor(i === 0 ? 4 : 1);
       const label = i ? LOWER_PANES.find((row) => row.id === wantPanes[i - 1])?.label : null;
-      if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }] });
+      if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: paint.font }] });
     });
     const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: "#0b0e11", title: "" });
-    drawn.current = { chart, main: series, volume, profile, extra, now, marks: lib.createSeriesMarkers(series, []), lines: [] };
+    // Footprints need room for their numbers; few, fat Kagi and P&F columns stay a sensible width.
+    const fit = () => {
+      const bars = barsRef.current.length;
+      const width = node.clientWidth;
+      const wide = type === "kagi" || type === "pnf";
+      const many = type === "footprint" ? Math.max(3, Math.floor((width - 60) / 92)) : wide ? Math.floor(width / 26) : Math.min(main ? 120 : 60, Math.max(20, Math.floor(width / 7)));
+      // A handful of candles keeps a normal width instead of filling the screen.
+      const from = wide || bars < 8 ? bars - Math.min(many, 40) : Math.max(type === "footprint" ? -1 : 0, bars - many);
+      chart.priceScale("right").setAutoScale(true);
+      chart.timeScale().setVisibleLogicalRange({ from, to: bars + (type === "footprint" ? 0 : 4) });
+    };
+    // Positions are worked out from the bar spacing, so a drawing can sit between bars or past the last one.
+    const step = frameSpec(frame).bucket;
+    const times = () => barsRef.current.map((row) => row.time);
+    const scale = () => {
+      const a = chart.timeScale().logicalToCoordinate(0 as Logical);
+      const b = chart.timeScale().logicalToCoordinate(1 as Logical);
+      return a == null || b == null || a === b || !barsRef.current.length ? null : { a: a as number, gap: b - a };
+    };
+    plot.current = {
+      timeToX: (time) => {
+        const s = scale();
+        return s ? s.a + timeToIndex(times(), time, step) * s.gap : null;
+      },
+      xToTime: (x) => {
+        const s = scale();
+        return s ? indexToTime(times(), (x - s.a) / s.gap, step) : null;
+      },
+      priceToY: (at) => series.priceToCoordinate(at),
+      yToPrice: (y) => series.coordinateToPrice(y),
+    };
+    // Every repaint of the price pane passes here, so drawings follow scrolling, zooming and the price scale.
+    let queued = 0;
+    const follow = () => {
+      queued = 0;
+      const s = scale();
+      const next = { w: chart.timeScale().width(), h: chart.panes()[0]?.getHeight() ?? 0, view: `${s?.a.toFixed(1)}:${s?.gap.toFixed(3)}:${series.coordinateToPrice(0)}:${series.coordinateToPrice(100)}` };
+      setArea((cur) => (cur.w === next.w && cur.h === next.h && cur.view === next.view ? cur : next));
+    };
+    series.attachPrimitive({
+      paneViews: () => [
+        {
+          zOrder: () => "bottom",
+          renderer: () => ({
+            draw: () => {
+              if (!queued) queued = requestAnimationFrame(follow);
+            },
+          }),
+        },
+      ],
+    });
+    drawn.current = { chart, main: series, volume, profile, extra, now, fit, marks: lib.createSeriesMarkers(series, []), lines: [] };
     shown.current = [];
     chart.subscribeCrosshairMove((param) => setHover(param.point && param.logical != null ? Math.round(param.logical) : null));
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (shown.current.length) view.current = { key: viewKey, range };
+      if (touched.current && range && range.from < 5) olderRef.current?.();
       const first = range && barsRef.current[Math.max(0, Math.ceil(range.from))];
       // Baseline: above or below where the screen starts.
       if (type === "columns" && range && first) {
@@ -304,10 +414,12 @@ export function ProChartView({
     setReady((n) => n + 1);
     return () => {
       drawn.current = null;
+      plot.current = null;
+      cancelAnimationFrame(queued);
       setHover(null);
       chart.remove();
     };
-  }, [lib, paneKey, overlayKey, frame, type, viewKey]);
+  }, [lib, paneKey, overlayKey, frame, type, viewKey, main]);
 
   const tone = (up: boolean, alpha = "") => (host.current ? `${paintOf(host.current)[up ? "up" : "down"]}${alpha}` : "#888888");
 
@@ -337,11 +449,12 @@ export function ProChartView({
       d.main.setData(bars.map(point));
       d.volume.setData(bars.map(vol));
       if (first && bars.length) {
-        const width = host.current.clientWidth;
-        // Footprints need room for their numbers; few, fat Kagi and P&F columns stay a sensible width.
-        const fit = type === "footprint" ? Math.max(3, Math.floor((width - 60) / 92)) : type === "kagi" || type === "pnf" ? Math.floor(width / 26) : Math.min(main ? 120 : 60, Math.max(20, Math.floor(width / 7)));
         const saved = view.current.key === viewKey ? view.current.range : null;
-        d.chart.timeScale().setVisibleLogicalRange(saved ?? { from: type === "kagi" || type === "pnf" ? bars.length - fit : Math.max(type === "footprint" ? -1 : 0, bars.length - fit), to: bars.length + (type === "footprint" ? 0 : 4) });
+        if (saved) d.chart.timeScale().setVisibleLogicalRange(saved);
+        else {
+          touched.current = false;
+          d.fit();
+        }
       }
     }
     shown.current = bars;
@@ -415,6 +528,57 @@ export function ProChartView({
     ];
   }, [lineKey, lib, ready]);
 
+  /** Under 1 zooms in. Sideways keeps the newest candle in place while it's on screen. */
+  function zoomTime(factor: number) {
+    const time = drawn.current?.chart.timeScale();
+    const range = time?.getVisibleLogicalRange();
+    if (!time || !range) return;
+    touched.current = true;
+    const end = bars.length - 1;
+    const anchor = range.to >= end && range.from < end ? (end - range.from) / (range.to - range.from) : 0.5;
+    time.setVisibleLogicalRange(zoomRange(range, factor, anchor, 5, MAX_BARS * 1.5));
+  }
+  function zoomPrice(factor: number) {
+    const scale = drawn.current?.chart.priceScale("right");
+    const range = scale?.getVisibleRange();
+    if (!scale || !range || !bars.length) return;
+    const all = bars.reduce((sum, row) => ({ low: Math.min(sum.low, row.low), high: Math.max(sum.high, row.high) }), { low: Infinity, high: 0 });
+    const next = zoomRange(range, factor, 0.5, all.high / 2_000, all.high * 20);
+    scale.setAutoScale(false);
+    scale.setVisibleRange(next);
+  }
+  const zoomPriceRef = useRef(zoomPrice);
+  zoomPriceRef.current = zoomPrice;
+  // The wheel zooms sideways by itself; with Shift, Ctrl or Command it stretches the price instead.
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const touch = () => {
+      touched.current = true;
+    };
+    const wheel = (event: WheelEvent) => {
+      touch();
+      if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const by = event.deltaY || event.deltaX;
+      if (by) zoomPriceRef.current(Math.exp(Math.max(-60, Math.min(60, by)) / 300));
+    };
+    node.addEventListener("wheel", wheel, { capture: true, passive: false });
+    node.addEventListener("pointerdown", touch, true);
+    return () => {
+      node.removeEventListener("wheel", wheel, true);
+      node.removeEventListener("pointerdown", touch, true);
+    };
+  }, []);
+  const zooms: { label: string; icon: LucideIcon; run: () => void }[] = [
+    { label: "Zoom in, up and down: taller candles", icon: UnfoldVertical, run: () => zoomPrice(ZOOM) },
+    { label: "Zoom out, up and down: shorter candles", icon: FoldVertical, run: () => zoomPrice(1 / ZOOM) },
+    { label: "Zoom in sideways: fewer, wider candles", icon: UnfoldHorizontal, run: () => zoomTime(ZOOM) },
+    { label: "Zoom out sideways: more candles", icon: FoldHorizontal, run: () => zoomTime(1 / ZOOM) },
+  ];
+  const tool = "grid size-7 shrink-0 place-items-center rounded text-muted hover:bg-raise hover:text-fg";
+
   const picked = hover != null && bars[hover] ? bars[hover] : bars[bars.length - 1];
   const names = CHART_TYPES.filter((row) => row.id !== "footprint" || tape);
   const kind = CHART_TYPES.find((row) => row.id === type)!;
@@ -423,14 +587,12 @@ export function ProChartView({
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line pl-3 pr-1 text-xs">
         {header}
         <div className="ml-auto flex min-w-0 items-center">
-          <div role="group" aria-label={`${name} interval`} className="no-scrollbar flex min-w-0 overflow-x-auto">
-            {(main ? frames : frames.filter((id) => ["1m", "5m", "1H"].includes(id) || id === frame)).map((id) => (
-              <button key={id} type="button" aria-pressed={frame === id} onClick={() => onFrame(id)} className={cn("h-7 shrink-0 rounded px-1.5 font-medium tabular-nums", frame === id ? "bg-chip text-fg" : "text-faint hover:text-fg")}>
-                {id}
-              </button>
-            ))}
-          </div>
-          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+          {main ? (
+            <button type="button" aria-label="Drawing tools" title="Drawing tools" aria-pressed={draw.open} onClick={() => draw.setOpen(!draw.open)} className={cn(tool, "lg:hidden", draw.open && "bg-chip text-fg")}>
+              <Pencil aria-hidden className="size-3.5" />
+            </button>
+          ) : null}
+          <FrameMenu name={name} frame={frame} frames={frames} onFrame={onFrame} />
           <Menu
             label={`${name} chart type`}
             align="right"
@@ -485,41 +647,66 @@ export function ProChartView({
               }
             </Menu>
           ) : null}
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+          <div role="group" aria-label={`${name} zoom`} className={cn("shrink-0", main ? "flex" : "hidden @md:flex")}>
+            {zooms.map(({ label, icon: Icon, run }) => (
+              <button key={label} type="button" aria-label={label} title={label} onClick={run} className={tool}>
+                <Icon aria-hidden className="size-3.5" />
+              </button>
+            ))}
+          </div>
+          <button type="button" aria-label="Fit the chart" title="Back to the latest candles, with the price fitting itself" onClick={() => drawn.current?.fit()} className={tool}>
+            <Scan aria-hidden className="size-3.5" />
+          </button>
+          {onRefresh ? (
+            <button type="button" aria-label="Refresh the chart" title="Read this chart again now" aria-busy={refreshing} onClick={onRefresh} className={tool}>
+              <RefreshCw aria-hidden className={cn("size-3.5", refreshing && "animate-spin")} />
+            </button>
+          ) : null}
         </div>
       </div>
-      <div className="relative min-h-0 flex-1">
-        <div ref={host} className="absolute inset-0" />
-        {picked && !failed ? (
-          <dl className="pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-5rem)] rounded bg-panel/75 px-1 flex-wrap gap-x-2.5 text-[0.6875rem] tabular-nums">
-            {(main ? (["open", "high", "low", "close"] as const) : (["close"] as const)).map((key) => (
-              <div key={key} className="flex gap-1">
-                <dt className="text-faint">{key[0].toUpperCase()}</dt>
-                <dd className={picked.up ? "text-up" : "text-down"}>{cap(picked[key])}</dd>
+      <div className="flex min-h-0 flex-1">
+        {main ? <DrawBar d={draw} /> : null}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <div ref={host} className="absolute inset-0" />
+          <DrawLayer d={draw} plot={plot.current} size={area} edit={main} barAt={(time) => bars[candleIndexAt(bars, time)] ?? null} />
+          {picked && !failed ? (
+            <dl className="pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-5rem)] rounded bg-panel/75 px-1 flex-wrap gap-x-2.5 text-[0.6875rem] tabular-nums">
+              {(main ? (["open", "high", "low", "close"] as const) : (["close"] as const)).map((key) => (
+                <div key={key} className="flex gap-1">
+                  <dt className="text-faint">{key[0].toUpperCase()}</dt>
+                  <dd className={picked.up ? "text-up" : "text-down"}>{cap(picked[key])}</dd>
+                </div>
+              ))}
+              <div className="flex gap-1">
+                <dt className="sr-only">Change</dt>
+                <dd className={picked.close >= picked.open ? "text-up" : "text-down"}>{pct((picked.close / picked.open - 1) * 100)}</dd>
               </div>
-            ))}
-            <div className="flex gap-1">
-              <dt className="sr-only">Change</dt>
-              <dd className={picked.close >= picked.open ? "text-up" : "text-down"}>{pct((picked.close / picked.open - 1) * 100)}</dd>
-            </div>
-            <div className="flex gap-1">
-              <dt className="text-faint">Vol</dt>
-              <dd className="text-muted">{money(picked.volume)}</dd>
-            </div>
-            {overlays.includes("ema") ? (
-              <div className="flex gap-1.5">
-                <dt style={{ color: EMA_FAST }}>EMA 9</dt>
-                <dd style={{ color: EMA_SLOW }}>EMA 21</dd>
+              <div className="flex gap-1">
+                <dt className="text-faint">Vol</dt>
+                <dd className="text-muted">{money(picked.volume)}</dd>
               </div>
-            ) : null}
-            {overlays.includes("vwap") ? <div style={{ color: VWAP }}>VWAP</div> : null}
-          </dl>
-        ) : null}
-        {failed || !bars.length ? (
-          <p role="status" className="absolute inset-0 grid place-items-center px-4 text-center text-xs text-muted">
-            {failed ? "The chart couldn't load. Reload the page to try again." : candles.length ? "Price hasn't moved far enough for one box. Pick a smaller box or a longer interval." : status === "none" ? "No trades to draw on this interval yet." : status === "down" ? "Price history isn't answering. Trying again…" : "Loading chart…"}
-          </p>
-        ) : null}
-        {foot && candles.length && !cells?.size ? <p className="absolute inset-x-0 bottom-8 text-center text-xs text-muted">No recent swaps in these candles. Try a longer interval.</p> : null}
+              {overlays.includes("ema") ? (
+                <div className="flex gap-1.5">
+                  <dt style={{ color: EMA_FAST }}>EMA 9</dt>
+                  <dd style={{ color: EMA_SLOW }}>EMA 21</dd>
+                </div>
+              ) : null}
+              {overlays.includes("vwap") ? <div style={{ color: VWAP }}>VWAP</div> : null}
+            </dl>
+          ) : null}
+          {failed || !bars.length ? (
+            <p role="status" className="absolute inset-0 grid place-items-center px-4 text-center text-xs text-muted">
+              {failed ? "The chart couldn't load. Reload the page to try again." : candles.length ? "Price hasn't moved far enough for one box. Pick a smaller box or a longer interval." : status === "none" ? "No trades to draw on this interval yet." : status === "down" ? "Price history isn't answering. Trying again…" : "Loading chart…"}
+            </p>
+          ) : null}
+          {foot && candles.length && !cells?.size ? <p className="absolute inset-x-0 bottom-8 text-center text-xs text-muted">No recent swaps in these candles. Try a longer interval.</p> : null}
+          {status === "ok" && bars.length > 0 && bars.length < 4 && !priceOnly ? (
+            <p role="status" className="pointer-events-none absolute inset-x-0 top-8 text-center text-xs text-muted">
+              {name} only has {bars.length === 1 ? "one candle" : `${bars.length} candles`} of history on {frame}. Pick a shorter interval to see more.
+            </p>
+          ) : null}
+        </div>
       </div>
     </section>
   );
