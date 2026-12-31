@@ -35,6 +35,7 @@ export const PALETTE_COMMANDS: PaletteCommand[] = [
   { id: "copy", label: "Copy trading", group: "Go to", keywords: "copy follow" },
   { id: "contest", label: "Weekly contest", group: "Go to", keywords: "season prize" },
   { id: "create", label: "Create a coin", group: "Go to", keywords: "make launch mint pump paper real token" },
+  { id: "compare", label: "Compare coins", group: "Go to", keywords: "versus vs side by side difference" },
   { id: "learn", label: "Learn course", group: "Go to", keywords: "lessons tutorial quiz" },
   { id: "settings", label: "Settings", group: "Go to", keywords: "preferences account display alerts" },
   { id: "quickbuy", label: "Quick buy", group: "Actions", keywords: "buy trade paper wallet", shortcut: "B" },

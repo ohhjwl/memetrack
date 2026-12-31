@@ -4,7 +4,7 @@
  * defensively so a hand-edited or older value never breaks the desk. Pure, tested.
  */
 
-export type DeskTabId = "discover" | "market" | "callouts" | "paper" | "wallets" | "chain" | "copy" | "contest" | "learn" | "create";
+export type DeskTabId = "discover" | "market" | "callouts" | "paper" | "wallets" | "chain" | "copy" | "contest" | "learn" | "create" | "compare";
 
 export type DeskTab = { id: DeskTabId; label: string; blurb: string; /** Needs an account. */ account?: boolean };
 
@@ -20,6 +20,7 @@ export const DESK_TABS: DeskTab[] = [
   { id: "contest", label: "Contest", blurb: "Weekly paper contest", account: true },
   { id: "learn", label: "Learn", blurb: "The trading course" },
   { id: "create", label: "Create", blurb: "Make your own coin, on paper or for real" },
+  { id: "compare", label: "Compare", blurb: "Two or three coins side by side" },
 ];
 
 export type CoinColumn = "volume" | "liquidity" | "buys" | "age" | "copy";

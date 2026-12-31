@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Activity, BookOpen, Briefcase, ShieldCheck, Copy, LayoutDashboard, TrendingUp, Medal, Megaphone, Plus, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, Briefcase, ShieldCheck, Copy, GitCompareArrows, LayoutDashboard, TrendingUp, Medal, Megaphone, Plus, Wallet, type LucideIcon } from "lucide-react";
 import type { DeskTabId } from "@/lib/desk-prefs-core";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ const ICONS: Record<ViewTab["id"], LucideIcon> = {
   contest: Medal,
   learn: BookOpen,
   create: Plus,
+  compare: GitCompareArrows,
 };
 
 /** Every section of the site in one strip under the header. Phones scroll it sideways. */
@@ -40,7 +41,8 @@ export function ViewTabs({
     const box = strip.current;
     const node = box?.querySelector<HTMLElement>("[aria-current]");
     if (box && node) box.scrollLeft = node.offsetLeft - (box.clientWidth - node.offsetWidth) / 2;
-  }, [active]);
+    // The tab count changes once the account loads, which moves the open tab along.
+  }, [active, tabs.length]);
 
   return (
     <nav aria-label="Sections" className="flex shrink-0 items-center gap-4 border-b border-line bg-bg">

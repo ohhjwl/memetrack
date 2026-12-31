@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useModal } from "@/lib/a11y";
-import { Bell, BellRing, ChevronDown, Pin, Star } from "lucide-react";
+import { Bell, BellRing, ChevronDown, Pin, Star, GitCompareArrows } from "lucide-react";
 import type {
   CandlestickData,
   HistogramData,
@@ -240,7 +240,10 @@ export function CoinChart({
   ordersPanel,
   watchlist,
   onOpenWallet,
+  onCompare,
 }: {
+  /** Put this coin in the Compare tab and open it. */
+  onCompare?: () => void;
   /** Star this coin and open its own alert rule (Watchlist). */
   watchlist?: { starred: boolean; alertOn: boolean; onStar: () => void; onAlerts: () => void };
   token: Token;
@@ -1069,6 +1072,18 @@ export function CoinChart({
                   <span className="hidden sm:inline">Alerts</span>
                 </button>
               )}
+              {onCompare && !made ? (
+                <button
+                  type="button"
+                  aria-label={`Compare ${token.symbol} with other coins`}
+                  title="Compare with other coins"
+                  onClick={onCompare}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+                >
+                  <GitCompareArrows className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Compare</span>
+                </button>
+              ) : null}
             </>
           ) : null}
           <button
