@@ -70,7 +70,7 @@ export function PerpsTicket({ market, marks, levels, account, signedIn, onPlace 
         {type === "limit" ? <NumberField label={side === "long" ? "Buy when the price falls to" : "Sell when the price rises to"} value={limit} onChange={setLimit} unit="$" placeholder={perpPrice(market.mark).slice(1)} /> : null}
 
         <div>
-          <NumberField label="Margin (the most you can lose)" value={margin} onChange={setMargin} unit="$" placeholder="0" />
+          <NumberField label="Margin (the most you can lose, plus fees)" value={margin} onChange={setMargin} unit="$" placeholder="0" />
           <div className="mt-1.5 grid grid-cols-4 gap-1.5">
             {SHARES.map((share) => (
               <button key={share} type="button" onClick={() => fill(share)} className={chip(false, "bg-raise")}>
