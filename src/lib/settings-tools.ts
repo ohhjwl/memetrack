@@ -107,6 +107,7 @@ export const DEVICE_SETTING_KEYS = [
   "mt-chart-callouts",
   "mt-combined-wallets",
   "mt-tax-report",
+  "mt-trade-journal",
   "mt-launch-filters",
   "mt-launch-buy",
   "mt-callouts-paused",

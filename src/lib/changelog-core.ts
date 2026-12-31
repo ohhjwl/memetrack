@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-trade-journal",
+    date: "2026-12-31",
+    title: "Trade journal",
+    points: [
+      "Put tags and a note on any paper trade or wallet swap, from the coin page or Portfolio. Tag a buy and the sell carries it.",
+      "Portfolio shows which of your habits make money and which cost you: your own tags, plus patterns it spots by itself, like buying right after a loss or averaging down.",
+      "Your journal is private and follows your account to every device.",
+    ],
+    path: "/app?tab=portfolio",
+  },
+  {
     id: "2026-12-31-recurring-buys",
     date: "2026-12-31",
     title: "Recurring buys",

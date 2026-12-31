@@ -31,7 +31,7 @@ import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -61,6 +61,9 @@ import { parseRecent, pushRecent } from "@/lib/command-palette-core";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { useWalletHistory } from "@/lib/use-wallet-history";
 import { mergeWalletFills } from "@/lib/wallet-history-core";
+import { fillKey, paperTrades, walletTrades } from "@/lib/portfolio-analytics-core";
+import { fillTargets, type JournalTarget } from "@/lib/trade-journal-core";
+import { useTradeJournal } from "@/lib/use-trade-journal";
 import type { ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { parseRef } from "@/lib/platform-profile-core";
@@ -82,7 +85,7 @@ import { useWatchlistSync } from "@/lib/watchlist-sync";
 import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
-import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
+import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, clearFillNotes, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
 import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
 import { sellRaw, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
@@ -260,6 +263,13 @@ function contractIn(text: string) {
 }
 
 type DeskNote = { id: string; title: string; body: string; at: number; tokenId?: string; read: boolean };
+
+/** Bring the journal into view once Portfolio (loaded on demand) has drawn it. */
+function scrollToJournal(tries = 30) {
+  const card = document.getElementById("trade-journal");
+  if (card) card.scrollIntoView({ block: "start" });
+  else if (tries > 0) window.setTimeout(() => scrollToJournal(tries - 1), 100);
+}
 
 function ago(ts?: number) {
   if (!ts) return "now";
@@ -455,6 +465,8 @@ export function Discover() {
     () => mergeWalletFills(deviceFills, walletHistory.fills, new Set(readWallets ? readWallets.split(",") : [])),
     [deviceFills, walletHistory.fills, readWallets],
   );
+  const journal = useTradeJournal(me?.userId ?? null, meReady);
+  const [journalOn, setJournalOn] = useState<JournalTarget | null>(null);
   const contest = useContest(me != null);
   const contestRefresh = contest.refresh;
   const leadersRefresh = leaders.refresh;
@@ -2655,10 +2667,21 @@ export function Discover() {
     pushNote(`${token.symbol} liquidity alert`, `Fires if the pool drops under ${money(floor)}`, token.id);
   }
 
-  function tradeNote(fillId: string, note: string) {
-    persistBook(setFillNote(bookRef.current, fillId, note));
-    toast("Note saved on that fill");
-  }
+  // Notes from before the journal sat on the device's paper fills: move them over once.
+  const { ready: journalReady, entries: journalEntries, put: putJournal } = journal;
+  useEffect(() => {
+    if (!stored || !journalReady) return;
+    const fills = bookRef.current.fills;
+    if (!fills.some((fill) => fill.note)) return;
+    const targets = fillTargets("paper", fills, paperTrades(fills));
+    putJournal(
+      fills.flatMap((fill, index) =>
+        fill.note && !journalEntries[fillKey("paper", fill)] ? [{ key: targets[index].key, tags: [], note: fill.note, trade: targets[index].trade, at: fill.time }] : [],
+      ),
+    );
+    persistBook(clearFillNotes(bookRef.current));
+  }, [stored, journalReady, journalEntries, putJournal]);
+
 
   async function connectAndSave(kind: WalletKind, name: string) {
     const address = await connectWallet(kind);
@@ -2718,6 +2741,17 @@ export function Discover() {
   }, [selected?.id]);
 
   const selId = selected?.id ?? null;
+
+  // The open coin's latest fills, for the journal on its page.
+  const coinJournal = useMemo(() => {
+    if (!selId) return [];
+    const paperFills = book.fills.filter((fill) => fill.tokenId === selId);
+    const walletFills = liveFills.filter((fill) => fill.tokenId === selId);
+    return [...fillTargets("paper", paperFills, paperTrades(paperFills)), ...fillTargets("wallet", walletFills, walletTrades(walletFills))]
+      .sort((a, b) => b.trade.time - a.trade.time)
+      .slice(0, 4);
+  }, [selId, book.fills, liveFills]);
+
   const chartTrades = useMemo<ChartTrade[]>(() => {
     if (!selId) return [];
     const paperRows: ChartTrade[] = paperOn
@@ -3851,6 +3885,8 @@ export function Discover() {
             void paperSync.reset().catch(() => toast("Couldn't reset your leaderboard record. Try again."));
             toast("Paper account reset");
           }}
+          journal={journal}
+          onJournal={setJournalOn}
           onCopySize={(usd) => setBook((current) => ({ ...current, copySize: Math.min(5000, Math.max(5, usd || 5)) }))}
         />
       ) : view === "create" ? (
@@ -4090,6 +4126,10 @@ export function Discover() {
           if (id === "display-settings") return openSettingsTab("display");
           const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", recurring: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", compare: "compare", settings: "settings" };
           if (views[id]) return setView(views[id]);
+          if (id === "journal") {
+            setView("paper");
+            return scrollToJournal();
+          }
           setView("discover");
           if (id === "launches") {
             setFilter("launches");
@@ -4099,6 +4139,19 @@ export function Discover() {
         }}
       />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
+
+      {journalOn ? (
+        <JournalSheet
+          key={journalOn.key}
+          target={journalOn}
+          entries={journal.entries}
+          onSave={(entry) => {
+            journal.put([entry]);
+            toast(entry.tags.length || entry.note ? "Saved to your journal" : "Journal entry deleted");
+          }}
+          onClose={() => setJournalOn(null)}
+        />
+      ) : null}
 
       {alertFor ? (
         <WatchAlertSheet
@@ -4202,8 +4255,7 @@ export function Discover() {
             },
           }}
           flags={coinFlags}
-          journal={book.fills.filter((fill) => fill.tokenId === selected.id).slice(0, 6)}
-          onNote={tradeNote}
+          journal={{ targets: coinJournal, entries: journal.entries, onOpen: setJournalOn }}
           onLiq={(floor) => tradeLiq(selected, floor)}
           quick={quick}
           onQuick={setQuick}
