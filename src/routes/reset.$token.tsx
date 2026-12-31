@@ -6,7 +6,7 @@ import { LegalLinks } from "@/components/legal";
 import { applyResetLink, checkResetLink } from "@/lib/password-reset";
 import { MIN_PASSWORD, passwordProblem } from "@/lib/password-reset-core";
 
-/** One-time password reset link made by an admin: memetrack.lol/reset/<token>. */
+/** One-time password reset link, emailed or made by an admin: memetrack.lol/reset/<token>. */
 export const Route = createFileRoute("/reset/$token")({
   head: () => ({
     meta: [{ title: "Set a new password · MemeTrack" }, { name: "robots", content: "noindex, nofollow" }, { name: "referrer", content: "no-referrer" }],
@@ -74,10 +74,10 @@ function ResetPage() {
             <>
               <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.035em]">Link not working</h1>
               <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
-                This reset link has expired or was already used. Links last 24 hours and work once. Ask MemeTrack for a new one.
+                This reset link has expired or was already used. Each link works once. Ask for a new one below.
               </p>
-              <Link to="/login" search={{ mode: "login" }} className="landing-cta mt-6 flex w-full items-center justify-center">
-                Back to log in
+              <Link to="/login" search={{ mode: "login", forgot: true }} className="landing-cta mt-6 flex w-full items-center justify-center">
+                Get a new link
               </Link>
             </>
           ) : null}

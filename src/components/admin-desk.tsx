@@ -317,7 +317,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Makes a one-time password reset link to send the owner by hand (there is no email sender). */
+/** Makes a one-time password reset link to send the owner by hand, for people who can't get the reset email. */
 function ResetLinkButton({ userId }: { userId: string }) {
   const make = useServerFn(createResetLink);
   const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);

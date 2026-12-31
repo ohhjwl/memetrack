@@ -353,6 +353,7 @@ export function PrivacyBody() {
           items={[
             "Vercel (hosting) and Neon (database).",
             "Stripe (card payments and the billing portal).",
+            "Resend (sends password emails to your address).",
             "Telegram and your browser's push service, when you turn on alerts.",
             "Solana RPC providers, to check crypto payments and balances.",
             "xAI, only the coin name or address you search when you load X mentions on a coin page.",

@@ -4,6 +4,7 @@ import { CheckCircle2, Info, RotateCw, TriangleAlert, XCircle } from "lucide-rea
 import { getLaunchReadiness, type Readiness } from "@/lib/readiness";
 import { summary, type Check, type Group, type Level } from "@/lib/readiness-core";
 import { FeeAccountCard } from "@/components/fee-account-card";
+import { sendTestEmail } from "@/lib/password-reset";
 import { cn } from "@/lib/utils";
 
 const GROUPS: Group[] = ["Core", "Money", "Alerts", "Data", "Legal"];
@@ -118,7 +119,37 @@ function CheckRow({ check }: { check: Check }) {
         </p>
         <p className="text-sm text-muted">{check.detail}</p>
         {check.fix && check.level !== "ok" ? <p className="mt-0.5 text-xs text-faint">{check.fix}</p> : null}
+        {check.id === "email" && check.level === "ok" ? <TestEmail /> : null}
       </div>
     </li>
+  );
+}
+
+/** Sends the admin a real email and shows Resend's answer, so a bad key or unverified domain is obvious. */
+function TestEmail() {
+  const send = useServerFn(sendTestEmail);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setResult(null);
+          void send()
+            .then((res) => setResult(res.ok ? { ok: true, text: `Sent to ${res.to}. Check your inbox and spam.` } : { ok: false, text: res.reason }))
+            .catch(() => setResult({ ok: false, text: "Couldn't send. Wait a minute and try again." }))
+            .finally(() => setBusy(false));
+        }}
+        className="h-8 rounded-full bg-chip px-3.5 font-medium hover:bg-line disabled:opacity-40"
+      >
+        {busy ? "Sending…" : "Send me a test email"}
+      </button>
+      <span role="status" className={result?.ok ? "text-up" : "text-down"}>
+        {result?.text}
+      </span>
+    </div>
   );
 }

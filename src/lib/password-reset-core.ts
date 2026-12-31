@@ -1,18 +1,40 @@
 /**
- * Password help without email: an admin makes a one-time reset link for an
- * account and sends it to the owner (DM, Telegram...). Pure rules + tests.
+ * One-time password reset links. Either the owner asks for one by email ("Forgot password?"), or
+ * an admin makes one and sends it by hand (DM, Telegram...). Pure rules + tests.
  * Tokens live in Better Auth's own `verification` table, hashed, so no
  * migration is needed and a database leak doesn't hand out working links.
  */
 
 export const RESET_PREFIX = "mt-admin-reset:";
 export const RESET_TTL_MS = 24 * 60 * 60 * 1000;
+/** Links the owner asked for by email. Shorter lived: they arrive in seconds. */
+export const EMAIL_RESET_PREFIX = "mt-email-reset:";
+export const EMAIL_RESET_MINUTES = 60;
+
+/** Reset emails per address and per network in one window. The same whether or not the account exists. */
+export const RESET_WINDOW_SEC = 60 * 60;
+export const RESET_MAX_PER_EMAIL = 3;
+export const RESET_MAX_PER_NETWORK = 10;
 export const MIN_PASSWORD = 8;
 export const MAX_PASSWORD = 128;
 
 /** Identifier stored in `verification.identifier` for a token's hash. */
-export function resetIdentifier(tokenHash: string): string {
-  return `${RESET_PREFIX}${tokenHash}`;
+export function resetIdentifier(tokenHash: string, prefix = RESET_PREFIX): string {
+  return `${prefix}${tokenHash}`;
+}
+
+/** The typed email, trimmed and lower-cased, or null when it can't be one. */
+export function cleanEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const clean = value.trim().toLowerCase();
+  return clean.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(clean) ? clean : null;
+}
+
+/** Why no more reset emails go out for now, or "". Counts include this request. */
+export function resetEmailBlock(input: { emailCount: number; networkCount: number }): string {
+  return input.emailCount > RESET_MAX_PER_EMAIL || input.networkCount > RESET_MAX_PER_NETWORK
+    ? "Too many reset emails were asked for. Check your inbox and spam folder, or try again in an hour."
+    : "";
 }
 
 /** Tokens are 43-char base64url (32 random bytes). Anything else is refused before a DB read. */

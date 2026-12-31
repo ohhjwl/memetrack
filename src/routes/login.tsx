@@ -9,11 +9,13 @@ import { LegalLinks } from "@/components/legal";
 import { PENDING_REF_KEY, lookupInvite } from "@/lib/referrals";
 import { cleanRefCode } from "@/lib/referrals-core";
 import { INSTAGRAM_URL } from "@/lib/instagram";
+import { requestResetLink, resetByEmailOn } from "@/lib/password-reset";
+import { EMAIL_RESET_MINUTES } from "@/lib/password-reset-core";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { ref?: string; mode?: "login" } => {
+  validateSearch: (search: Record<string, unknown>): { ref?: string; mode?: "login"; forgot?: true } => {
     const ref = cleanRefCode(search.ref);
-    return { ...(ref ? { ref } : {}), ...(search.mode === "login" ? { mode: "login" as const } : {}) };
+    return { ...(ref ? { ref } : {}), ...(search.mode === "login" ? { mode: "login" as const } : {}), ...(search.forgot ? { forgot: true as const } : {}) };
   },
   component: Login,
 });
@@ -47,6 +49,77 @@ function seenInstagram() {
   }
 }
 
+/**
+ * Sits inside the login form, so it uses a plain button (no nested form) and the email typed above.
+ * Falls back to asking on Instagram while reset emails are off.
+ */
+function ForgotPassword({ email }: { email: string }) {
+  const status = useServerFn(resetByEmailOn);
+  const request = useServerFn(requestResetLink);
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState("");
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    void status()
+      .then((res) => live && setOn(res.on))
+      .catch(() => live && setOn(false));
+    return () => {
+      live = false;
+    };
+  }, [status]);
+
+  async function send() {
+    setBusy(true);
+    setProblem("");
+    setSentTo("");
+    try {
+      const res = await request({ data: { email } });
+      if (res.ok) setSentTo(email.trim());
+      else setProblem(res.reason);
+    } catch {
+      setProblem("Couldn't ask for a link. Wait a minute and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (on === null) return <p className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/80">Loading…</p>;
+  return (
+    <div className="rounded-xl bg-white/5 px-3 py-3 text-sm leading-relaxed text-white/80">
+      {on ? (
+        <>
+          <p>Type your account email above and we'll send a link to set a new password.</p>
+          <button type="button" onClick={() => void send()} disabled={busy} className="mt-2.5 h-10 w-full rounded-full border border-white/20 px-4 font-semibold text-white hover:bg-white/10 disabled:opacity-40">
+            {busy ? "Sending…" : sentTo ? "Send another link" : "Email me a reset link"}
+          </button>
+          <div role="status">
+            {sentTo ? (
+              <p className="mt-2.5 text-[#9cf0c4]">
+                If {sentTo} has an account, a link is on its way. It works for {EMAIL_RESET_MINUTES} minutes. Check spam if you don't see it.
+              </p>
+            ) : null}
+          </div>
+          {problem ? (
+            <p role="alert" className="mt-2.5 text-[#ffa3b2]">
+              {problem}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      <p className={on ? "mt-2.5 text-xs text-[var(--land-muted)]" : ""}>
+        {on ? "Can't open that inbox? Message" : "Message"} MemeTrack on{" "}
+        <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+          Instagram
+        </a>{" "}
+        with your account email. We'll check it's you and send a one-time link{on ? "" : " to set a new password"}.
+      </p>
+    </div>
+  );
+}
+
 function Login() {
   const navigate = useNavigate();
   const search = Route.useSearch();
@@ -54,7 +127,7 @@ function Login() {
   // Server-safe first render (no storage reads), then the browser's own state below,
   // so the server HTML and the first client render match (no hydration error).
   const [mode, setMode] = useState<"create" | "enter">(search.mode === "login" ? "enter" : "create");
-  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(search.forgot === true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -271,15 +344,7 @@ function Login() {
               </button>
             </div>
           ) : null}
-          {!creating && forgotOpen ? (
-            <p className="rounded-xl bg-white/5 px-3 py-2 text-sm leading-relaxed text-white/80">
-              Message MemeTrack on{" "}
-              <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
-                Instagram
-              </a>{" "}
-              with your account email. We'll check it's you and send a one-time link to set a new password.
-            </p>
-          ) : null}
+          {!creating && forgotOpen ? <ForgotPassword email={email} /> : null}
           {note ? <p className="rounded-xl bg-[#3ee08f]/10 px-3 py-2 text-sm text-[#9cf0c4]">{note}</p> : null}
           {error ? <p className="rounded-xl bg-[#ff5470]/10 px-3 py-2 text-sm text-[#ffa3b2]">{error}</p> : null}
           <button type="submit" disabled={busy} className="landing-cta !mt-4 w-full disabled:opacity-40">
