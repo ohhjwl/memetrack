@@ -28,6 +28,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TrackRecordRouteImport } from './routes/track-record'
 import { Route as ApiClientErrorsRouteImport } from './routes/api/client-errors'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiJitoRouteImport } from './routes/api/jito'
 import { Route as ApiSolanaRouteImport } from './routes/api/solana'
 import { Route as EmbedKindRouteImport } from './routes/embed.$kind'
 import { Route as RCodeRouteImport } from './routes/r.$code'
@@ -148,6 +149,11 @@ const ApiClientErrorsRoute = ApiClientErrorsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiJitoRoute = ApiJitoRouteImport.update({
+  id: '/api/jito',
+  path: '/api/jito',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSolanaRoute = ApiSolanaRouteImport.update({
@@ -304,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/jito': typeof ApiJitoRoute
   '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
@@ -351,6 +358,7 @@ export interface FileRoutesByTo {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/jito': typeof ApiJitoRoute
   '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
@@ -399,6 +407,7 @@ export interface FileRoutesById {
   '/track-record': typeof TrackRecordRoute
   '/api/client-errors': typeof ApiClientErrorsRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/jito': typeof ApiJitoRoute
   '/api/solana': typeof ApiSolanaRoute
   '/embed/$kind': typeof EmbedKindRoute
   '/r/$code': typeof RCodeRoute
@@ -448,6 +457,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/jito'
     | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
@@ -495,6 +505,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/jito'
     | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
@@ -542,6 +553,7 @@ export interface FileRouteTypes {
     | '/track-record'
     | '/api/client-errors'
     | '/api/health'
+    | '/api/jito'
     | '/api/solana'
     | '/embed/$kind'
     | '/r/$code'
@@ -590,6 +602,7 @@ export interface RootRouteChildren {
   TrackRecordRoute: typeof TrackRecordRoute
   ApiClientErrorsRoute: typeof ApiClientErrorsRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiJitoRoute: typeof ApiJitoRoute
   ApiSolanaRoute: typeof ApiSolanaRoute
   EmbedKindRoute: typeof EmbedKindRoute
   RCodeRoute: typeof RCodeRoute
@@ -751,6 +764,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/jito': {
+      id: '/api/jito'
+      path: '/api/jito'
+      fullPath: '/api/jito'
+      preLoaderRoute: typeof ApiJitoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/solana': {
@@ -958,6 +978,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrackRecordRoute: TrackRecordRoute,
   ApiClientErrorsRoute: ApiClientErrorsRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiJitoRoute: ApiJitoRoute,
   ApiSolanaRoute: ApiSolanaRoute,
   EmbedKindRoute: EmbedKindRoute,
   RCodeRoute: RCodeRoute,

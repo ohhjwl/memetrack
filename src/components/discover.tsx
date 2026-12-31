@@ -12,6 +12,7 @@ import {
   changeOf,
   loadMajors,
   loadPerps,
+  loadTokenLive,
   searchTokens,
   type Major,
   type Perp,
@@ -31,7 +32,7 @@ import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, preloadViews, ProTerminal, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -47,6 +48,14 @@ import { NarrativesPanel } from "@/components/narratives-panel";
 import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
+import { ModeToggle } from "@/components/pro/mode-toggle";
+import type { RailCoin } from "@/components/pro/alpha-rail";
+import type { TicketLive } from "@/components/trade-ticket";
+import { useProPrefs } from "@/lib/use-pro-prefs";
+import { useFastDca } from "@/lib/use-fast-dca";
+import type { DeskMode, ProFill } from "@/lib/desk-mode-core";
+import { bracketLegs, type Bracket } from "@/lib/bracket-core";
+import { sellSlice, type DcaRun, type TurnResult } from "@/lib/fast-dca-core";
 import type { WalletCoin } from "@/components/wallet-desk";
 import { WalletBar, type WalletActions } from "@/components/wallet-bar";
 import { readA11y, useModal } from "@/lib/a11y";
@@ -86,7 +95,7 @@ import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
 import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, clearFillNotes, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
-import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
+import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setJitoTip, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
 import { sellRaw, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
 import { RecurringList, RecurringPrompts, type RecurringInput } from "@/components/recurring-buys";
@@ -340,6 +349,11 @@ export function Discover() {
   const [perpsFailed, setPerpsFailed] = useState(false);
   const [view, setView] = useState<View>("discover");
   const [prefs, savePrefs] = useDeskPrefs();
+  // Lite is this desk; Pro swaps the discover view for the terminal in components/pro.
+  const [pro, savePro] = useProPrefs();
+  const proOn = pro.mode === "pro";
+  const proRef = useRef(proOn);
+  proRef.current = proOn;
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [paperOn, setPaperOn] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -421,7 +435,7 @@ export function Discover() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Read by the global key handler, which is bound once: true while something covers the desk.
   const overlayRef = useRef(false);
-  overlayRef.current = selected != null || trader != null || inboxOpen || layoutOpen || paletteOpen;
+  overlayRef.current = (selected != null && !proOn) || trader != null || inboxOpen || layoutOpen || paletteOpen;
   const [recentCoins, setRecentCoins] = useState<string[]>([]);
   const [coinFlags, setCoinFlags] = useState<string[]>([]);
   const [walletAddr, setWalletAddr] = useState<string | null>(null);
@@ -470,7 +484,10 @@ export function Discover() {
   const contest = useContest(me != null);
   const contestRefresh = contest.refresh;
   const leadersRefresh = leaders.refresh;
+  // Pro's "buy with exits" waits here until the server has the buy, because its exits sell from that record.
+  const syncWaiters = useRef<(() => void)[]>([]);
   const onPaperSynced = useCallback(() => {
+    syncWaiters.current.splice(0).forEach((done) => done());
     leadersRefresh();
     contestRefresh();
   }, [leadersRefresh, contestRefresh]);
@@ -636,7 +653,54 @@ export function Discover() {
 
   // Phone Back closes the coin, the trader card, or the open view before it leaves the app.
   useBackClose(view !== "discover", () => setView("discover"));
-  useBackClose(Boolean(selected), () => setSelected(null));
+  useBackClose(Boolean(selected) && !proOn, () => setSelected(null));
+
+  // Pro always has a coin open. It keeps the one you had, and a coin picked on another page comes
+  // back to the terminal. A coin Pro chose by itself doesn't pop open when you return to Lite.
+  const lastView = useRef(view);
+  const proCoin = useRef<Token | null>(null);
+  const autoCoin = useRef(false);
+  const firstCoin = tokens[0] ?? null;
+  useEffect(() => {
+    const moved = lastView.current !== view;
+    lastView.current = view;
+    if (!proOn) {
+      const auto = autoCoin.current ? proCoin.current?.id : null;
+      autoCoin.current = false;
+      proCoin.current = null;
+      if (auto) setSelected((cur) => (cur?.id === auto ? null : cur));
+      return;
+    }
+    if (view === "discover") {
+      if (selected) {
+        if (proCoin.current && selected.id !== proCoin.current.id) autoCoin.current = false;
+        proCoin.current = selected;
+        return;
+      }
+      const next = proCoin.current ?? firstCoin;
+      if (!next) return;
+      if (!proCoin.current) autoCoin.current = true;
+      proCoin.current = next;
+      setSelected(next);
+    } else if (selected) {
+      if (moved && selected.id === proCoin.current?.id) setSelected(null);
+      else setView("discover");
+    }
+  }, [proOn, view, selected, firstCoin]);
+  function pickMode(mode: DeskMode) {
+    if (mode === pro.mode) return;
+    savePro({ mode });
+    if (mode === "pro") {
+      setTrader(null);
+      setView("discover");
+    } else if (fastDca.run?.status === "running") {
+      // Lite has nowhere to watch or stop a run.
+      fastDca.pause();
+      toast("Your DCA run is paused", { description: "Go back to Pro Mode to carry on." });
+    }
+  }
+  // Private sending is a Pro setting, so Lite swaps go out exactly as before.
+  useEffect(() => setJitoTip(proOn && pro.jito ? pro.jitoTip : 0), [proOn, pro.jito, pro.jitoTip]);
   useBackClose(Boolean(trader), () => setTrader(null));
   useBackClose(quickBuyOpen, () => setQuickBuyOpen(false));
   // Coins made on MemeTrack: polled while the Created list or Create page is up, held and open ones always.
@@ -1278,7 +1342,7 @@ export function Discover() {
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
       if (event.key === "Escape") {
         setSearchOpen(false);
-        setSelected(null);
+        if (!proRef.current) setSelected(null);
         setTrader(null);
         setInboxOpen(false);
         return;
@@ -1841,14 +1905,14 @@ export function Discover() {
     }
   }
 
-  function tradeSell(tokenId: string, fraction: number) {
+  function tradeSell(tokenId: string, fraction: number, at = markPrice(tokenId)) {
     const own = bookRef.current.lots.find((item) => item.tokenId === tokenId);
     if (own && isPaperToken(own)) {
       void tradeMade({ id: own.tokenId, address: own.address, symbol: own.symbol }, "sell", fraction);
       return;
     }
     const symbol = own?.symbol ?? "the position";
-    const result = paperSell(bookRef.current, tokenId, fraction, markPrice(tokenId));
+    const result = paperSell(bookRef.current, tokenId, fraction, at);
     if (result.error) toast(result.error);
     else {
       persistBook(result.book);
@@ -2765,6 +2829,8 @@ export function Discover() {
     return [...paperRows, ...walletRows];
   }, [selId, book.fills, liveFills, walletAddr, paperOn]);
 
+  const myWallets = useMemo(() => [...new Set([...wallets.map((row) => row.address), ...(walletAddr ? [walletAddr] : [])])], [wallets, walletAddr]);
+
   const chartPositions = useMemo<ChartPosition[]>(() => {
     if (!selId) return [];
     const rows: ChartPosition[] = [];
@@ -3018,6 +3084,112 @@ export function Discover() {
 
   async function tradeSwap(token: Token, usd: number) {
     await tradeLive(token, "buy", usd);
+  }
+
+  const solUsdNow = () => solPx || majors.find((major) => major.symbol === "SOL")?.price || 0;
+
+  /** Sell a share of what the wallet holds right now. */
+  function sellShare(token: Token, fraction: number, sizeUsd: number) {
+    const addr = walletAddr;
+    if (!addr) return Promise.resolve(null);
+    return runSwap({
+      token,
+      side: "sell",
+      amount: fraction >= 0.995 ? "the whole bag" : `${Math.round(fraction * 100)}% of the bag`,
+      sizeUsd,
+      send: async (opts) => {
+        const held = await tokenHolding(addr, token.address);
+        const raw = sellRaw(held.raw, fraction);
+        if (raw === "0") {
+          toast("No tokens in this wallet to sell");
+          return null;
+        }
+        return jupiterSell(token.address, raw, addr, opts);
+      },
+    });
+  }
+
+  /** One order of a Fast DCA run (Pro). A wallet that says no pauses the run, so it never nags. */
+  async function dcaTurn(run: DcaRun, token: Token): Promise<TurnResult> {
+    const { side, fill, size } = run.plan;
+    const fraction = side === "sell" ? sellSlice(run.plan, run.filled, run.total) : 0;
+    if (fill === "paper") {
+      if (side === "buy") return tradeBuy(token, size, "quick") ? { ok: true } : { ok: false, reason: "the paper buy didn't go through", pause: true };
+      if (!((bookRef.current.lots.find((lot) => lot.tokenId === token.id)?.qty ?? 0) > 0)) return { ok: false, reason: "nothing left to sell", pause: true };
+      tradeSell(token.id, fraction, token.price);
+      return { ok: true };
+    }
+    if (!walletAddr) return { ok: false, reason: "no wallet connected", pause: true };
+    if (swapBusy) return { ok: false, reason: "another swap was still going" };
+    const addr = walletAddr;
+    const outcome =
+      side === "buy"
+        ? await runSwap({ token, side, amount: `${size} SOL`, sizeUsd: size * solUsdNow(), send: (opts) => jupiterBuySol(token.address, size, addr, opts) })
+        : await sellShare(token, fraction, selected?.id === token.id ? holding * fraction * token.price : 0);
+    if (outcome?.state === "confirmed") return { ok: true };
+    return { ok: false, reason: outcome?.state === "unknown" ? "Solana hasn't confirmed it, so check it first" : "the swap didn't go through", pause: true };
+  }
+  const fastDca = useFastDca(dcaTurn);
+
+  /** Take profits and a stop loss placed together (Pro), after buying `size` when it's above 0. */
+  async function placeBracket(token: Token, fill: ProFill, bracket: Bracket, size: number, entry: number): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (!me) return { ok: false, reason: "Sign in to set exits" };
+    let from = entry;
+    let trailFrom = token.price;
+    if (fill === "wallet") {
+      const addr = walletAddr;
+      if (!addr) return { ok: false, reason: "Connect a wallet first" };
+      if (size > 0) {
+        const outcome = await runSwap({ token, side: "buy", amount: `${size} SOL`, sizeUsd: size * solUsdNow(), send: (opts) => jupiterBuySol(token.address, size, addr, opts) });
+        if (outcome?.state === "unknown") return { ok: false, reason: "No exits were set, because Solana hasn't confirmed the buy yet. Check it landed, then set them under On what I hold." };
+        if (outcome?.state !== "confirmed") return { ok: false, reason: "" };
+      }
+      const legs = bracketLegs(bracket, from, true);
+      const result = await walletOrders.place(
+        legs.map((leg) => ({ wallet: addr, mint: token.address, symbol: token.symbol, side: "sell" as const, kind: leg.kind, metric: "price" as const, target: leg.price, seenPrice: trailFrom, seenMcap: token.marketCap, trailPct: leg.trailPct, sol: 0, fraction: leg.fraction, stop: null, expiresDays: 90, source: "ticket" as const })),
+      );
+      if (!result.ok) return { ok: false, reason: size > 0 ? `You bought ${token.symbol}, but its exits weren't set: ${result.reason}` : result.reason };
+      toast(`${legs.length} exit${legs.length === 1 ? "" : "s"} set on ${token.symbol}`, { description: "You'll get an alert to approve each sell when it hits." });
+      return { ok: true };
+    }
+    if (size > 0) {
+      const isNew = !bookRef.current.lots.some((lot) => lot.tokenId === token.id && lot.qty > 0);
+      const synced = new Promise<void>((done) => {
+        syncWaiters.current.push(done);
+        window.setTimeout(done, 8_000);
+      });
+      if (!tradeBuy(token, size, "quick")) return { ok: false, reason: "" };
+      // The bracket replaces the automatic stop from Settings; both would sell the same bag.
+      if (isNew) persistBook(setStops(bookRef.current, token.id, null, null));
+      await synced;
+      from = trailFrom = token.price;
+    }
+    const legs = bracketLegs(bracket, from, false);
+    let placed = 0;
+    for (const leg of legs) {
+      const order = { side: "sell" as const, kind: leg.kind, metric: "price" as const, target: leg.price, usd: 0, fraction: leg.fraction, stop: null, trailPct: leg.trailPct, expiresDays: 90, chain: token.chain, address: token.address, symbol: token.symbol, seenPrice: trailFrom, seenMcap: token.marketCap };
+      let result = await paperOrders.place(order);
+      if (!result.ok && size > 0 && placed === 0) {
+        // The buy may still be on its way to the server.
+        await new Promise((done) => window.setTimeout(done, 2_500));
+        result = await paperOrders.place(order);
+      }
+      if (!result.ok) return { ok: false, reason: `${placed} of ${legs.length} exits set. ${result.reason}` };
+      placed += 1;
+    }
+    toast(`${placed} exit${placed === 1 ? "" : "s"} set on ${token.symbol}`, { description: "They fill by themselves on paper." });
+    return { ok: true };
+  }
+
+  /** The Buy button on a Pro feed card: opens nothing, buys at the quick size with a fresh price. */
+  async function quickBuyCoin(coin: RailCoin) {
+    const token = await loadTokenLive(coin.chain, coin.address).catch(() => null);
+    if (!token || !(token.price > 0)) return void toast(`${coin.symbol} has no live market right now`);
+    if (pro.fill === "wallet") {
+      if (!walletAddr) return void toast("Connect a wallet first, or switch the trade panel to Paper.");
+      if (swapBusy) return void toast("Another swap is still going");
+      await tradeLiveSol(token, pro.quickSol);
+    } else tradeBuy(token, pro.quickUsd, "quick");
   }
 
   function tokenFromPrint(print: Print): Token {
@@ -3531,8 +3703,66 @@ export function Discover() {
     }
   }
 
+  /** Everything the trade ticket needs to act with the connected wallet. Lite's ticket and Pro's panel share it. */
+  const ticketFor = (token: Token): TicketLive => ({
+    connected: Boolean(walletAddr),
+    sol: solBal,
+    solUsd: solPx || majors.find((major) => major.symbol === "SOL")?.price || 0,
+    holding,
+    busy: swapBusy,
+    onConnect: () => {
+      const found = availableWallets();
+      if (found.length === 0) {
+        toast("Install Phantom, Solflare, or Backpack, then open Wallets.");
+        return;
+      }
+      if (found.length > 1) {
+        toast("Open Wallets in the header and pick one.");
+        return;
+      }
+      void connectAndSave(found[0].id, found[0].name).catch(() => toast("Wallet connection was cancelled."));
+    },
+    onTrade: (side, usd) => void tradeLive(token, side, usd),
+    onBuySol: (solAmount) => void tradeLiveSol(token, solAmount),
+    run: swapRun,
+    onRetry: retrySwap,
+    onDismiss: () => setSwapRun(null),
+    preview: (side, amount, signal) => previewTrade(token, side, amount, signal),
+    autoSlippage: (sizeUsd) => autoSlippageBps(swapContext(token, sizeUsd)),
+    prefs: { slippage, priority, onSlippage: setSlippage, onPriority: setPriority },
+  
+  });
+  const ordersFor = (token: Token) => (
+    <>
+        <RecurringList
+          className="border-b border-line"
+          plans={recurring.plans.filter((plan) => plan.tokenId === token.id)}
+          runs={recurring.runs}
+          marks={() => token.price}
+          onEdit={editRecurring}
+        />
+        <OrdersList
+          token={token}
+          paper={paperOrders.orders.filter((order) => order.tokenId === token.id)}
+          wallet={walletOrderRows(token)}
+          stops={walletStops.filter((stop) => stop.tokenId === token.id && stop.wallet === walletAddr)}
+          signedIn={me != null}
+          onCancelPaper={(id) => void paperOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
+          onCancelAllPaper={() => void paperOrders.cancelAll(token.id).catch(() => toast("Couldn't cancel. Try again."))}
+          onCancelWallet={(key) => void cancelWalletOrder(key)}
+          onCancelStop={(id) => saveStops(walletStops.filter((stop) => stop.id !== id))}
+          watched={walletOrders.orders.filter((order) => order.tokenId === token.id && (order.wallet === walletAddr || order.status === "triggered"))}
+          onCancelWatched={(id) => void walletOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
+          onApproveWatched={(order) => void approveWalletOrder(order)}
+        />
+    </>
+  );
+  const modeToggle = <ModeToggle mode={pro.mode} onMode={pickMode} />;
+  const proView = proOn && view === "discover";
+  const proLot = selected ? book.lots.find((lot) => lot.tokenId === selected.id) : undefined;
+
   return (
-    <div className="has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+    <div className={cn("has-bottom-nav px-safe flex h-dvh flex-col overflow-hidden bg-bg text-fg", proOn && "pro-mode")}>
       <a href="#main" className="skip-link" onClick={() => window.setTimeout(() => document.getElementById("main")?.focus(), 0)}>
         Skip to content
       </a>
@@ -3580,6 +3810,7 @@ export function Discover() {
           />
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-1.5 md:shrink-0">
+          <div className="hidden md:block">{modeToggle}</div>
           <button
             type="button"
             onClick={() => setView(view === "paper" ? "discover" : "paper")}
@@ -3701,7 +3932,8 @@ export function Discover() {
         {view === "discover" ? "" : `${viewLabel} open`}
       </p>
 
-      <div role="search" aria-label="Search coins and traders" className={cn("border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
+      <div role="search" aria-label="Search coins and traders" className={cn("flex items-center gap-2 border-b border-line px-3 py-2.5 md:hidden", view === "discover" ? "" : "hidden")}>
+        {modeToggle}
         <SearchBox
           inputRef={phoneSearchRef}
           query={query}
@@ -3927,14 +4159,77 @@ export function Discover() {
           onPick={openWalletCoin}
         />
       ) : (
+      proOn ? (
+        <ProTerminal
+          token={selected}
+          tokens={deskTokens}
+          prefs={pro}
+          onPrefs={savePro}
+          rug={rug}
+          rugLoading={rugLoading}
+          starred={selected ? watch.includes(selected.id) : false}
+          trades={chartTrades}
+          positions={chartPositions}
+          orders={selected ? chartOrderLines(selected) : []}
+          realized={selected ? book.fills.reduce((sum, fill) => (fill.tokenId === selected.id && fill.side === "sell" ? sum + (fill.pnl ?? 0) : sum), 0) : 0}
+          myWallets={myWallets}
+          ordersPanel={selected ? ordersFor(selected) : null}
+          exec={
+            selected
+              ? {
+                  signedIn: me != null,
+                  live: ticketFor(selected),
+                  paper: {
+                    on: paperOn,
+                    cash: book.cash,
+                    qty: proLot?.qty ?? 0,
+                    avg: proLot && proLot.qty > 0 ? proLot.cost / proLot.qty : 0,
+                    onEnable: () => setPaperOn(true),
+                    onBuy: (usd) => tradeBuy(selected, usd, "quick"),
+                    onSell: (fraction) => tradeSell(selected.id, fraction),
+                  },
+                  walletAvg: chartPositions.find((row) => row.source === "wallet")?.entry ?? 0,
+                  quick,
+                  onQuick: setQuick,
+                  quickSizes: quickUsd,
+                  orders: {
+                    onPaper: (input) => placePaperOrder(selected, input),
+                    onWallet: (input) => placeWalletOrder(selected, input),
+                    onRecurring: (input) => startRecurring(selected, input),
+                    onBracket: (fill, bracket, size, entry) => placeBracket(selected, fill, bracket, size, entry),
+                  },
+                  dca: fastDca,
+                  sniper,
+                  onSniperDesk: () => setSniperOpen(true),
+                }
+              : null
+          }
+          onStar={() => selected && toggleWatch(selected)}
+          onCopy={copyCa}
+          onOpen={openProfileCoin}
+          onOpenToken={setSelected}
+          onQuickBuy={(coin) => void quickBuyCoin(coin)}
+          onSearch={(text) => {
+            setQuery(text);
+            setSearchOpen(true);
+            focusSearch();
+          }}
+          onLive={(fresh) => selected && takeLive({ ...selected, ...fresh, marketCap: fresh.marketCap || selected.marketCap, image: selected.image ?? fresh.image, name: selected.name, symbol: selected.symbol })}
+          onWallet={(address) => {
+            setWalletOpen(address);
+            setView("wallets");
+          }}
+          onPortfolio={() => setView("paper")}
+        />
+      ) : (
       <div className="flex min-h-0 min-w-0 flex-1">
         <LayoutRail api={deskLayout} onCustomize={() => setLayoutOpen(true)} />
         <DeskGrid layout={deskLayout.layout} onLayout={deskLayout.setLayout} pane={pane} render={renderDeskPanel} />
       </div>
-      )}
+      ))}
       </main>
 
-      <footer className={cn("flex h-9 shrink-0 items-center gap-3 border-t border-line text-[0.6875rem]", !prefs.ticker && "max-sm:hidden")}>
+      <footer className={cn("flex h-9 shrink-0 items-center gap-3 border-t border-line text-[0.6875rem]", !prefs.ticker && "max-sm:hidden", proView && "max-lg:hidden")}>
         <div className={cn("min-w-0 flex-1 overflow-hidden", prefs.ticker && "perp-mask")}>
           {(() => {
             if (!prefs.ticker) return null;
@@ -3978,6 +4273,7 @@ export function Discover() {
         </div>
       </footer>
 
+      {proView ? null : (
       <BottomNav
         active={view === "paper" ? "portfolio" : view === "discover" ? pane : null}
         onPick={(tab: BottomTab) => {
@@ -3993,6 +4289,7 @@ export function Discover() {
           setPane(tab);
         }}
       />
+      )}
       <InstallBanner suppress={welcomeOpen || (onboard?.status === "guide" && !onboard.celebrated)} />
       <WelcomeSheet
         open={welcomeOpen}
@@ -4177,7 +4474,7 @@ export function Discover() {
           onSignIn={signInForAlerts}
         />
       ) : null}
-      {selected ? (
+      {selected && !proOn ? (
         <CoinChart
           token={selected}
           venue={venue}
@@ -4189,33 +4486,7 @@ export function Discover() {
           onCopy={copyCa}
           onAlert={(target) => tradeAlert(selected, target)}
           onSwap={(usd) => void tradeSwap(selected, usd)}
-          wallet={{
-            connected: Boolean(walletAddr),
-            sol: solBal,
-            solUsd: solPx || majors.find((major) => major.symbol === "SOL")?.price || 0,
-            holding,
-            busy: swapBusy,
-            onConnect: () => {
-              const found = availableWallets();
-              if (found.length === 0) {
-                toast("Install Phantom, Solflare, or Backpack, then open Wallets.");
-                return;
-              }
-              if (found.length > 1) {
-                toast("Open Wallets in the header and pick one.");
-                return;
-              }
-              void connectAndSave(found[0].id, found[0].name).catch(() => toast("Wallet connection was cancelled."));
-            },
-            onTrade: (side, usd) => void tradeLive(selected, side, usd),
-            onBuySol: (solAmount) => void tradeLiveSol(selected, solAmount),
-            run: swapRun,
-            onRetry: retrySwap,
-            onDismiss: () => setSwapRun(null),
-            preview: (side, amount, signal) => previewTrade(selected, side, amount, signal),
-            autoSlippage: (sizeUsd) => autoSlippageBps(swapContext(selected, sizeUsd)),
-            prefs: { slippage, priority, onSlippage: setSlippage, onPriority: setPriority },
-          }}
+          wallet={ticketFor(selected)}
           onInbox={() => setInboxOpen((open) => !open)}
           onOpenWallet={(address) => {
             setSelected(null);
@@ -4300,31 +4571,8 @@ export function Discover() {
             onWallet: (input) => placeWalletOrder(selected, input),
             onRecurring: (input) => startRecurring(selected, input),
           }}
-          ordersPanel={
-            <>
-            <RecurringList
-              className="border-b border-line"
-              plans={recurring.plans.filter((plan) => plan.tokenId === selected.id)}
-              runs={recurring.runs}
-              marks={() => selected.price}
-              onEdit={editRecurring}
-            />
-            <OrdersList
-              token={selected}
-              paper={paperOrders.orders.filter((order) => order.tokenId === selected.id)}
-              wallet={walletOrderRows(selected)}
-              stops={walletStops.filter((stop) => stop.tokenId === selected.id && stop.wallet === walletAddr)}
-              signedIn={me != null}
-              onCancelPaper={(id) => void paperOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
-              onCancelAllPaper={() => void paperOrders.cancelAll(selected.id).catch(() => toast("Couldn't cancel. Try again."))}
-              onCancelWallet={(key) => void cancelWalletOrder(key)}
-              onCancelStop={(id) => saveStops(walletStops.filter((stop) => stop.id !== id))}
-              watched={walletOrders.orders.filter((order) => order.tokenId === selected.id && (order.wallet === walletAddr || order.status === "triggered"))}
-              onCancelWatched={(id) => void walletOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
-              onApproveWatched={(order) => void approveWalletOrder(order)}
-            />
-            </>
-          }
+          ordersPanel={ordersFor(selected)}
+          modeToggle={modeToggle}
         >
           <MentionList query={`$${selected.symbol}`} onCopy={copyCa} />
         </CoinChart>

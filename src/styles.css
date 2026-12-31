@@ -603,6 +603,26 @@ html[data-motion="reduce"] .perp-mask {
   }
 }
 
+/* Pro Mode: the terminal's own fixed palette, over whatever theme Lite uses. */
+.pro-mode {
+  --color-bg: #0b0e11;
+  --color-panel: #111418;
+  --color-raise: #181c22;
+  --color-chip: #232932;
+  --color-line: #20262e;
+  --color-fg: #f2f5f8;
+  --color-muted: #a9b2bf;
+  --color-faint: #8993a1;
+}
+html:not([data-safecolors="on"]) .pro-mode {
+  --color-up: #00e676;
+  --color-down: #ff3b30;
+}
+/* --color-pay is worked out on :root, so it has to be worked out again here. */
+.pro-mode {
+  --color-pay: var(--color-up);
+}
+
 /* Notch, status bar and home indicator padding. */
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);

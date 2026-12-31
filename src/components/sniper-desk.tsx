@@ -459,6 +459,7 @@ function SniperEditor({
             options={[
               { id: "all", label: "Any" },
               { id: "pump", label: "pump.fun" },
+              { id: "migrated", label: "Migrated", hint: "New PumpSwap pools, where a pump.fun coin goes once its curve fills" },
               { id: "dex", label: "Other dex" },
             ]}
           />

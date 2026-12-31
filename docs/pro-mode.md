@@ -1,0 +1,42 @@
+# Lite Mode and Pro Mode
+
+Lite Mode is the desk as it has always been. Pro Mode swaps the Desk page for a trading terminal. Both are free, the switch needs no reload, and the open coin stays open.
+
+## How the two are kept apart
+
+One rule: **modes own layout, the desk owns trading.** Every buy, sell, order and wallet call lives in `discover.tsx` and `src/lib`, and both modes call the same functions. Neither mode has its own copy of anything that moves money.
+
+```
+Discover (discover.tsx)            state, trades, orders, wallet, sync
+├─ ModeToggle                      Lite | Pro, in the header and on the coin page
+├─ Lite: DeskGrid + CoinChart      unchanged
+└─ Pro:  ProTerminal               its own chunk, never downloaded in Lite
+   ├─ TokenBar                     price, moves, MC, liquidity, holders, mint / freeze
+   ├─ AlphaRail                    Signals, X, Coins
+   ├─ ProChart x 1, 2 or 4         markers, volume delta, RSI, depth strip
+   ├─ LiveTabs                     Transactions, Holders & bubble map, My position & orders
+   └─ ExecutionPanel               Market, Limit, TP / SL, DCA, Sniper
+```
+
+- `src/components/pro/` holds the screens. `src/lib/desk-mode-core.ts` holds the saved choices (`mt-desk-mode`, on the device).
+- Rules live in tested `*-core.ts` files: `bracket-core`, `fast-dca-core`, `pro-tape-core`, `pro-signals-core`, `ca-detect-core`, `bubble-core`, `jito-core`.
+- Pro's colours are CSS variables on `.pro-mode` in `styles.css`. Shared parts pick them up without knowing which mode they're in.
+
+## What can't work as the spec asked, and what it does instead
+
+| Asked for | Why not | What Pro does |
+| --- | --- | --- |
+| Snipe the millisecond a coin launches or migrates | MemeTrack never holds your keys, so a wallet has to approve every trade. New pools are checked about every 6 seconds with MemeTrack open, 15 minutes with it closed | Paper buys by itself. A wallet gets a 2-minute approve prompt |
+| Wallet trailing stops, tiered take profits and DCA that run alone | Same reason | Paper fills by itself. A wallet gets an alert and an approve card. Limit orders on Solana do fill by themselves, through Jupiter |
+| Live posts from X, follower counts, bio changes, caller records | X charges for every post and profile read | Search posts by coin, contract or caller when you ask. Contracts are picked out, with a Buy button |
+| Telegram and Discord group calls | Needs a bot inside each group | A paste box that finds the contract in any message |
+| Order book depth | These coins trade in pools and have no order book | An estimate from the pool's liquidity. Hidden on bonding curves |
+| Tape in real time | The free source is read about every 10 seconds and holds the last 300 swaps | The tape and volume delta cover that window |
+| Raydium migration progress | pump.fun coins now go to PumpSwap | Progress to PumpSwap, estimated from market cap |
+| Priority fee and Jito tip together | Jupiter takes one or the other | Anti-MEV on uses a tip. Off uses the priority fee |
+
+"Seconds to minutes" DCA runs in the open page and stops if it's closed. "Hours to months" uses recurring buys on the account. Paper trailing highs are only the prices seen at each check, so a spike between checks is missed.
+
+## Private sending (Jito)
+
+Off by default. The wallet signs a swap that carries the tip, the pre-sign check allows exactly one transfer to a known Jito account for no more than the chosen tip (0.02 SOL at most), and `/api/jito` passes the signed bytes on. If Jito doesn't answer, the app follows the signature and never sends the swap publicly.

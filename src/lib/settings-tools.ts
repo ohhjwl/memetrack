@@ -86,6 +86,7 @@ export function searchSettings(query: string, index: SettingsEntry[] = SETTINGS_
  */
 export const DEVICE_SETTING_KEYS = [
   "mt-desk-prefs",
+  "mt-desk-mode",
   "mt-my-layouts",
   "mt-callouts-page",
   "mt-theme",
