@@ -99,14 +99,14 @@ export function CopyRuleEditor({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-2xl font-bold tracking-[-0.03em]">
+            <h2 id={titleId} className="font-display text-2xl font-bold">
               {rule ? "Copy settings" : "Copy trade"}
             </h2>
             <p className="truncate text-sm text-muted">
               {sourceKindText({ sourceKind: source.kind, sourceId: source.id })} · {source.label || (source.kind === "wallet" ? shortAddr(source.id) : source.id)}
             </p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="tap grid size-9 place-items-center rounded-full text-lg text-muted hover:bg-raise hover:text-fg">
+          <button type="button" aria-label="Close" onClick={onClose} className="tap grid size-9 place-items-center rounded-md text-lg text-muted hover:bg-raise hover:text-fg">
             <span aria-hidden>×</span>
           </button>
         </div>
@@ -210,14 +210,14 @@ export function CopyRuleEditor({
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               {onDelete ? (
-                <button type="button" onClick={onDelete} className="mr-auto h-10 rounded-full px-4 text-sm font-semibold text-down hover:bg-down/10">
+                <button type="button" onClick={onDelete} className="mr-auto h-10 rounded-md px-4 text-sm font-semibold text-down hover:bg-down/10">
                   Stop copying
                 </button>
               ) : null}
-              <button type="button" onClick={onClose} className="h-10 rounded-full border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
+              <button type="button" onClick={onClose} className="h-10 rounded-md border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
                 Cancel
               </button>
-              <button type="button" disabled={busy} onClick={() => void submit()} className="h-10 rounded-full bg-hot px-5 text-sm font-semibold text-bg disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => void submit()} className="h-10 rounded-md bg-hot px-5 text-sm font-semibold text-bg disabled:opacity-60">
                 {busy ? "Saving…" : rule ? "Save" : "Start copying"}
               </button>
             </div>
@@ -305,7 +305,7 @@ export function CopyPrompts({
         return (
           <div key={trade.id} role="group" aria-label={`Copy ${trade.side} of ${trade.symbol}`} className="shadow-pop pointer-events-auto w-full max-w-sm rounded-2xl border border-hot/40 bg-panel p-3.5">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-hot/15 text-hot">
+              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-hot/15 text-hot">
                 <CopyIcon className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -322,14 +322,14 @@ export function CopyPrompts({
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy} onClick={() => onSkip(trade)} className="h-9 flex-1 rounded-full border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => onSkip(trade)} className="h-9 flex-1 rounded-md border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
                 Skip
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => onApprove(trade)}
-                className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-full bg-hot text-sm font-semibold text-bg disabled:opacity-60"
+                className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-md bg-hot text-sm font-semibold text-bg disabled:opacity-60"
               >
                 <Wallet className="size-4" aria-hidden />
                 {busy ? "Check your wallet…" : walletConnected ? `Approve ${trade.side}` : "Connect & approve"}
@@ -416,13 +416,13 @@ export function CopyDesk({
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Copy trading</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight">Copy trading</h2>
             <p className="text-sm text-muted">
               Follow a wallet, a MemeTrack trader or a pump.fun / Fomo trader and mirror their buys with your own size, limits and stop loss. Paper copies run on their own; wallet copies wait for your
               approval.
             </p>
           </div>
-          <button type="button" className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
+          <button type="button" className="h-8 shrink-0 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
             Done
           </button>
         </div>
@@ -475,9 +475,9 @@ export function CopyDesk({
                     value={paste}
                     onChange={(event) => setPaste(event.target.value)}
                     placeholder="Paste a wallet to copy"
-                    className="h-9 w-full min-w-0 rounded-full border border-line bg-raise px-3.5 text-sm outline-none placeholder:text-faint sm:w-64"
+                    className="h-9 w-full min-w-0 rounded-md border border-line bg-raise px-3.5 text-sm outline-none placeholder:text-faint sm:w-64"
                   />
-                  <button type="submit" className="h-9 shrink-0 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+                  <button type="submit" className="h-9 shrink-0 rounded-md bg-hot px-4 text-sm font-semibold text-bg">
                     Copy
                   </button>
                 </form>
@@ -501,11 +501,11 @@ export function CopyDesk({
                       >
                         <span className="flex items-center gap-2">
                           <span className="truncate text-sm font-semibold">{sourceText(rule)}</span>
-                          <span className={cn("rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", rule.mode === "wallet" ? "bg-up/15 text-up" : "bg-chip text-muted")}>
+                          <span className={cn("rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold", rule.mode === "wallet" ? "bg-up/15 text-up" : "bg-chip text-muted")}>
                             {rule.mode === "wallet" ? "Wallet" : "Paper"}
                           </span>
                           {rule.enabled && rule.sourceKind === "platform" ? <FeedChip feed={copy.feed} now={now} /> : null}
-                          {!rule.enabled ? <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
+                          {!rule.enabled ? <span className="rounded-md bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
                         </span>
                         <span className="block truncate text-xs text-faint">
                           {rule.sourceKind === "wallet" ? shortAddr(rule.sourceId) : sourceKindText(rule)} · {sizeText(rule)}
@@ -520,14 +520,14 @@ export function CopyDesk({
                           disabled={busy === rule.id}
                           aria-label={rule.enabled ? `Pause copying ${sourceText(rule)}` : `Resume copying ${sourceText(rule)}`}
                           onClick={() => void togglePause(rule)}
-                          className="tap grid size-8 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg"
+                          className="tap grid size-8 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg"
                         >
                           {rule.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
                         </button>
                         <button
                           type="button"
                           onClick={() => onEdit({ kind: rule.sourceKind, id: rule.sourceId, label: rule.label }, rule)}
-                          className="h-8 rounded-full border border-line px-3 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
+                          className="h-8 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
                         >
                           Edit
                         </button>
@@ -536,7 +536,7 @@ export function CopyDesk({
                           disabled={busy === rule.id}
                           aria-label={`Stop copying ${sourceText(rule)}`}
                           onClick={() => void remove(rule)}
-                          className="tap grid size-8 place-items-center rounded-full text-muted hover:bg-down/10 hover:text-down"
+                          className="tap grid size-8 place-items-center rounded-md text-muted hover:bg-down/10 hover:text-down"
                         >
                           <Trash2 className="size-4" aria-hidden />
                         </button>
@@ -555,7 +555,7 @@ export function CopyDesk({
                 {copy.feed.status === "off" || followsPlatform ? (
                   <FeedChip feed={copy.feed} now={now} />
                 ) : (
-                  <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">Ready</span>
+                  <span className="rounded-md bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">Ready</span>
                 )}
               </div>
               <p className="mt-1 text-sm text-muted" role="status">
@@ -586,7 +586,7 @@ export function CopyDesk({
                     const good = trade.status === "filled" || trade.status === "sent";
                     return (
                       <li key={trade.id} className="flex items-center gap-3 border-t border-line/60 px-4 py-2.5">
-                        <span className={cn("w-10 shrink-0 rounded-full py-0.5 text-center text-[0.6875rem] font-bold uppercase", trade.side === "buy" ? "bg-up/15 text-up" : "bg-down/15 text-down")}>
+                        <span className={cn("w-10 shrink-0 rounded-md py-0.5 text-center text-[0.6875rem] font-bold capitalize", trade.side === "buy" ? "bg-up/15 text-up" : "bg-down/15 text-down")}>
                           {trade.side}
                         </span>
                         <button type="button" onClick={() => onOpenCoin(trade.tokenId)} className="min-w-0 flex-1 text-left">

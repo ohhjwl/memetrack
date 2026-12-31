@@ -306,7 +306,7 @@ export function RecurringList({
             {asking === plan.id ? (
               <div className="mt-2 flex items-center gap-2 text-xs">
                 <span className="flex-1 text-muted">Delete this plan? Coins you bought stay yours.</span>
-                <button type="button" onClick={() => setAsking(null)} className="h-8 rounded-full border border-line px-3 font-medium hover:bg-raise">
+                <button type="button" onClick={() => setAsking(null)} className="h-8 rounded-md border border-line px-3 font-medium hover:bg-raise">
                   Keep
                 </button>
                 <button
@@ -315,7 +315,7 @@ export function RecurringList({
                     setAsking(null);
                     onEdit(plan.id, "delete");
                   }}
-                  className="h-8 rounded-full bg-down px-3 font-semibold text-fg"
+                  className="h-8 rounded-md bg-down px-3 font-semibold text-fg"
                 >
                   Delete
                 </button>
@@ -380,7 +380,7 @@ export function RecurringPrompts({
         return (
           <div key={run.id} role="group" aria-label={`Recurring buy of ${run.symbol} is due`} className="shadow-pop pointer-events-auto w-full max-w-sm rounded-2xl border border-hot/40 bg-panel p-3.5">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-hot/15 text-hot">
+              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-hot/15 text-hot">
                 <Repeat className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -399,10 +399,10 @@ export function RecurringPrompts({
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy} onClick={() => onSkip(run)} className="h-9 flex-1 rounded-full border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => onSkip(run)} className="h-9 flex-1 rounded-md border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
                 Skip
               </button>
-              <button type="button" disabled={busy} onClick={() => onApprove(run)} className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-full bg-hot text-sm font-semibold text-bg disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => onApprove(run)} className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-md bg-hot text-sm font-semibold text-bg disabled:opacity-60">
                 <Wallet className="size-4" aria-hidden />
                 {busy ? "Check your wallet…" : activeWallet == null ? "Connect & approve" : "Approve buy"}
               </button>

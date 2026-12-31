@@ -52,7 +52,7 @@ export function CompareChart({ coins, span, onSpan }: { coins: { token: Token; p
     const fg = cssColor("--color-fg", "#f3f5f7");
     const made = lib.createChart(node, {
       autoSize: true,
-      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: cssColor("--color-faint", "#858d9b"), fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", fontSize: 11, attributionLogo: false },
+      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: cssColor("--color-faint", "#9d9191"), fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif", fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: cssColor("--color-line", "#22262e") } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.08 } },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
@@ -131,14 +131,14 @@ export function CompareChart({ coins, span, onSpan }: { coins: { token: Token; p
     <section aria-label="Price compared" className="rounded-2xl border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold tracking-tight">Price from the same start</h3>
-        <div role="group" aria-label="Chart span" className="flex items-center rounded-full bg-raise p-0.5">
+        <div role="group" aria-label="Chart span" className="flex items-center rounded-md bg-raise p-0.5">
           {SPANS.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-pressed={span === item.id}
               onClick={() => onSpan(item.id)}
-              className={cn("h-7 rounded-full px-2.5 text-xs font-medium tabular-nums", span === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
+              className={cn("h-7 rounded-md px-2.5 text-xs font-medium tabular-nums", span === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
             >
               {item.label}
             </button>

@@ -644,7 +644,7 @@ h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}h2{font-size:15px;margin:
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #e8ebef}
 th{font-size:11px;color:#555b66;font-weight:600}td:nth-child(n+3),th:nth-child(n+3){text-align:right}
 .up{color:#15803d}.down{color:#b91c1c}.miss td{color:#8a5a00}.note{color:#555b66;font-size:12px;margin-top:24px}
-.brand{display:inline-block;background:#0b0d10;color:#c8f169;border-radius:6px;padding:2px 8px;font-weight:700;margin-bottom:12px}
+.brand{display:inline-block;background:#f5c8c9;color:#211718;border-radius:6px;padding:2px 8px;font-weight:700;margin-bottom:12px}
 @media print{body{margin:12mm}.tile{break-inside:avoid}tr{break-inside:avoid}}
 </style></head><body>
 <div class="brand">MemeTrack</div>

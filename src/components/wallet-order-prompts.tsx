@@ -49,7 +49,7 @@ export function WalletOrderPrompts({
             className={`shadow-pop pointer-events-auto w-full max-w-sm rounded-2xl border bg-panel p-3.5 ${stop ? "border-down/50" : "border-hot/40"}`}
           >
             <div className="flex items-start gap-2.5">
-              <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${stop ? "bg-down/15 text-down" : "bg-hot/15 text-hot"}`}>
+              <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-md ${stop ? "bg-down/15 text-down" : "bg-hot/15 text-hot"}`}>
                 <Icon className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ export function WalletOrderPrompts({
                 type="button"
                 disabled={busy}
                 onClick={() => onSkip(order)}
-                className="h-9 flex-1 rounded-full border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
+                className="h-9 flex-1 rounded-md border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
               >
                 {sell ? "Keep" : "Skip"}
               </button>
@@ -78,7 +78,7 @@ export function WalletOrderPrompts({
                 type="button"
                 disabled={busy}
                 onClick={() => onApprove(order)}
-                className={`flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-full text-sm font-semibold disabled:opacity-60 ${stop ? "bg-down text-fg" : "bg-hot text-bg"}`}
+                className={`flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-md text-sm font-semibold disabled:opacity-60 ${stop ? "bg-down text-fg" : "bg-hot text-bg"}`}
               >
                 <Wallet className="size-4" aria-hidden />
                 {busy ? "Check your wallet…" : activeWallet == null ? "Connect & approve" : sell ? "Approve sell" : "Approve buy"}

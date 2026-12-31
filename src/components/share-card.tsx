@@ -22,7 +22,7 @@ export function ShareResultsButton({ className, label = "Share results" }: { cla
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn("inline-flex h-8 items-center gap-1.5 rounded-full bg-fg px-3.5 text-sm font-semibold text-bg hover:opacity-90", className)}
+        className={cn("inline-flex h-8 items-center gap-1.5 rounded-md bg-fg px-3.5 text-sm font-semibold text-bg hover:opacity-90", className)}
       >
         <ShareIcon />
         {label}
@@ -55,7 +55,7 @@ export function ShareCardButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-label={target.kind === "season" ? `Share Season ${target.season} result` : target.symbol ? `Share ${target.symbol} card` : "Share card"}
-        className={cn("inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise", className)}
+        className={cn("inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-xs font-medium hover:bg-raise", className)}
       >
         <ShareIcon />
         {label}
@@ -209,10 +209,10 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">{TITLES[target.kind]}</h2>
+            <h2 className="font-display text-[1.5rem] font-bold leading-tight">{TITLES[target.kind]}</h2>
             <p className="mt-0.5 text-xs text-faint">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} className="h-8 shrink-0 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <button type="button" onClick={onClose} className="h-8 shrink-0 rounded-md border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             Close
           </button>
         </div>
@@ -257,7 +257,7 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
               if (!link) event.preventDefault();
             }}
             className={cn(
-              "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-hot text-sm font-semibold text-bg sm:col-span-1",
+              "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-hot text-sm font-semibold text-bg sm:col-span-1",
               link ? "hover:opacity-90" : "pointer-events-none opacity-40",
             )}
           >
@@ -268,7 +268,7 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
             type="button"
             disabled={!link}
             onClick={() => void copy(link, "link")}
-            className="inline-flex h-10 items-center justify-center rounded-full border border-line text-sm font-semibold hover:bg-raise disabled:opacity-40 disabled:hover:bg-transparent"
+            className="inline-flex h-10 items-center justify-center rounded-md border border-line text-sm font-semibold hover:bg-raise disabled:opacity-40 disabled:hover:bg-transparent"
           >
             {copied === "link" ? "Copied" : "Copy link"}
           </button>
@@ -276,13 +276,13 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
             type="button"
             disabled={!ready || !data?.image}
             onClick={download}
-            className="inline-flex h-10 items-center justify-center rounded-full border border-line text-sm font-semibold hover:bg-raise disabled:opacity-40 disabled:hover:bg-transparent"
+            className="inline-flex h-10 items-center justify-center rounded-md border border-line text-sm font-semibold hover:bg-raise disabled:opacity-40 disabled:hover:bg-transparent"
           >
             Download image
           </button>
         </div>
         {canNativeShare && ready && data?.image ? (
-          <button type="button" onClick={() => void nativeShare()} className="mt-2 h-10 w-full rounded-full border border-line text-sm font-semibold hover:bg-raise sm:hidden">
+          <button type="button" onClick={() => void nativeShare()} className="mt-2 h-10 w-full rounded-md border border-line text-sm font-semibold hover:bg-raise sm:hidden">
             More apps…
           </button>
         ) : null}
@@ -290,7 +290,7 @@ function ShareSheet({ target, onClose, fallback }: { target: ShareTarget; onClos
           <button
             type="button"
             onClick={fallback}
-            className="mt-2 h-10 w-full rounded-full border border-line text-sm font-semibold hover:bg-raise"
+            className="mt-2 h-10 w-full rounded-md border border-line text-sm font-semibold hover:bg-raise"
           >
             Save a simple card
           </button>

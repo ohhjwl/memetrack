@@ -73,7 +73,7 @@ function DevelopersPage() {
   );
 
   return (
-    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -85,8 +85,8 @@ function DevelopersPage() {
           </Link>
         </div>
 
-        <p className="mt-10 text-xs font-semibold uppercase tracking-[0.12em] text-hot">For sites, bots and builders</p>
-        <h1 className="mt-2 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">API &amp; widgets</h1>
+        <p className="mt-10 text-xs font-semibold text-hot">For sites, bots and builders</p>
+        <h1 className="mt-2 font-display text-4xl font-bold sm:text-5xl">API &amp; widgets</h1>
         <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-muted">
           Put a live coin card, the MemeTrack top traders or today's trending coins on your site with one line of HTML, or
           read the same numbers as JSON. Free, no key, no sign-up.
@@ -95,7 +95,7 @@ function DevelopersPage() {
         {/* ---------- widget builder ---------- */}
         <section aria-labelledby="builder" className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
           <div className="space-y-5 rounded-2xl border border-line bg-panel p-5 shadow-panel">
-            <h2 id="builder" className="font-display text-xl font-bold tracking-tight">
+            <h2 id="builder" className="font-display text-xl font-bold">
               Build a widget
             </h2>
 
@@ -140,7 +140,7 @@ function DevelopersPage() {
                         type="button"
                         onClick={() => setCoinText(pick.id)}
                         className={cn(
-                          "tap rounded-full border px-2.5 py-1 text-xs font-semibold",
+                          "tap rounded-md border px-2.5 py-1 text-xs font-semibold",
                           coinText === pick.id ? "border-hot bg-hot/10 text-hot" : "border-line text-muted hover:text-fg",
                         )}
                       >
@@ -200,7 +200,7 @@ function DevelopersPage() {
           </div>
 
           <div className="lg:sticky lg:top-6 lg:self-start">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-faint">Live preview</p>
+            <p className="mb-2 text-xs font-semibold text-faint">Live preview</p>
             <div
               className={cn(
                 "rounded-2xl border border-line p-4",
@@ -225,7 +225,7 @@ function DevelopersPage() {
 
         {/* ---------- API reference ---------- */}
         <section aria-labelledby="api" className="mt-14">
-          <h2 id="api" className="font-display text-2xl font-bold tracking-tight">
+          <h2 id="api" className="font-display text-2xl font-bold">
             Public API
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
@@ -341,7 +341,7 @@ function Snippet({ title, note, code }: { title: string; note: string; code: str
               () => {},
             );
           }}
-          className="tap inline-flex items-center gap-1.5 rounded-full bg-hot px-3 py-1.5 text-xs font-bold text-bg disabled:opacity-40"
+          className="tap inline-flex items-center gap-1.5 rounded-md bg-hot px-3 py-1.5 text-xs font-bold text-bg disabled:opacity-40"
         >
           {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
           {copied ? "Copied" : "Copy"}

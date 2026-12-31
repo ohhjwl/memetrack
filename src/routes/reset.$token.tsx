@@ -63,16 +63,15 @@ function ResetPage() {
 
   return (
     <main id="main" className="landing grid min-h-dvh place-items-center px-4 py-10">
-      <div className="landing-glow" aria-hidden="true" />
       <div className="relative z-10 w-full max-w-[25rem]">
         <Link to="/" className="inline-flex" aria-label="MemeTrack home">
           <Wordmark />
         </Link>
-        <div className="landing-card mt-8 p-6 sm:p-8">
+        <div className="mt-10">
           {state === "checking" ? <p className="text-sm text-[var(--land-muted)]">Checking your link…</p> : null}
           {state === "bad" ? (
             <>
-              <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.035em]">Link not working</h1>
+              <h1 className="font-display text-[2rem] font-bold leading-tight">Link not working</h1>
               <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
                 This reset link has expired or was already used. Each link works once. Ask for a new one below.
               </p>
@@ -83,7 +82,7 @@ function ResetPage() {
           ) : null}
           {state === "ready" ? (
             <>
-              <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.035em]">Set a new password</h1>
+              <h1 className="font-display text-[2rem] font-bold leading-tight">Set a new password</h1>
               <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">
                 {name ? `For ${name}'s account. ` : ""}You'll be signed out on every device, then log in with the new password.
               </p>
@@ -97,7 +96,7 @@ function ResetPage() {
                   <input value={confirm} onChange={(event) => setConfirm(event.target.value)} type="password" required minLength={MIN_PASSWORD} placeholder="Type it again" autoComplete="new-password" className="landing-input" />
                 </label>
                 {error ? (
-                  <p role="alert" className="rounded-xl bg-[#ff5470]/10 px-3 py-2 text-sm text-[#ffa3b2]">
+                  <p role="alert" className="rounded-xl bg-[#a01f0c] px-3 py-2 text-sm text-white">
                     {error}
                   </p>
                 ) : null}
@@ -109,7 +108,7 @@ function ResetPage() {
           ) : null}
           {state === "done" ? (
             <>
-              <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.035em]">Password saved</h1>
+              <h1 className="font-display text-[2rem] font-bold leading-tight">Password saved</h1>
               <p className="mt-2 text-sm leading-relaxed text-[var(--land-muted)]">You're signed out everywhere. Log in with your new password.</p>
               <Link to="/login" search={{ mode: "login" }} className="landing-cta mt-6 flex w-full items-center justify-center">
                 Log in
@@ -117,7 +116,7 @@ function ResetPage() {
             </>
           ) : null}
         </div>
-        <LegalLinks tone="dark" className="mt-6 justify-center" />
+        <LegalLinks tone="land" className="mt-6 justify-center" />
       </div>
     </main>
   );

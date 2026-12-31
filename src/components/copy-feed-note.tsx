@@ -13,7 +13,7 @@ export function FeedChip({ feed, now }: { feed: CopyFeed; now: number }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold",
         live ? "bg-up/15 text-up" : waiting ? "bg-chip text-muted" : "bg-down/15 text-down",
       )}
     >
@@ -65,7 +65,7 @@ export function ProfileFeedNote({ feed, canCopy, copying, label, name, onCopy }:
   if (!canCopy) {
     return (
       <section aria-label="Copy by wallet" className="rounded-2xl border border-line bg-panel p-4 sm:p-5">
-        <h2 className="font-display text-lg font-bold tracking-tight">Copy by wallet</h2>
+        <h2 className="font-display text-lg font-bold">Copy by wallet</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
           This works today. If you know the Solana wallet this {label} trader uses, MemeTrack can copy its trades straight from the chain.
         </p>

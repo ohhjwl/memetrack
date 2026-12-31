@@ -158,10 +158,10 @@ export function TradeJournal({ fills, liveFills = [], journal, onOpen }: { fills
               }}
               aria-label="Search your journal"
               placeholder="Search coin, tag or note"
-              className="h-8 min-w-0 flex-1 basis-40 rounded-full border border-line bg-raise px-3.5 text-sm outline-none focus:border-hot"
+              className="h-8 min-w-0 flex-1 basis-40 rounded-md border border-line bg-raise px-3.5 text-sm outline-none focus:border-hot"
             />
             {pick ? (
-              <button type="button" onClick={() => setPick(null)} aria-label={`Stop showing only ${pick.label}`} className="h-8 max-w-full truncate rounded-full bg-hot/12 px-3 text-xs font-medium text-hot">
+              <button type="button" onClick={() => setPick(null)} aria-label={`Stop showing only ${pick.label}`} className="h-8 max-w-full truncate rounded-md bg-hot/12 px-3 text-xs font-medium text-hot">
                 {pick.label} ×
               </button>
             ) : null}
@@ -222,7 +222,7 @@ function HabitTable({ title, stats, pick, onPick, empty }: { title: string; stat
   const rows = open || stats.length <= HABITS_SHOWN ? stats : [...stats.slice(0, HABITS_SHOWN / 2), ...stats.slice(-HABITS_SHOWN / 2)];
   return (
     <div className="overflow-hidden rounded-xl border border-line">
-      <h4 className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h4>
+      <h4 className="px-3 py-2 text-xs font-semibold text-muted">{title}</h4>
       {stats.length === 0 ? <p className="border-t border-line px-3 py-2.5 text-sm text-faint">{empty}</p> : null}
       {rows.map((stat) => {
         const on = pick?.kind === stat.kind && pick.id === stat.id;

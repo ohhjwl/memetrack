@@ -91,7 +91,7 @@ export function UserButton({ onOpen }: { onOpen?: () => void } = {}) {
           className="h-8 w-8 rounded-full object-cover"
         />
       ) : (
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-black/10 text-sm font-medium dark:bg-white/20">
+        <span className="grid h-8 w-8 place-items-center rounded-md bg-black/10 text-sm font-medium dark:bg-chip">
           {label.charAt(0).toUpperCase()}
         </span>
       )}

@@ -31,7 +31,7 @@ npm run build   # the build also runs migrations when DATABASE_URL is set
 - Put rules and calculations in a small pure `*-core.ts` file and test it in a `*.test.ts` next to it (`node:test`, no extra framework). UI components stay thin.
 - Changing the database? Add the next numbered file in `migrations/` (never edit one that has shipped). `npm run check:migrations` checks the sequence.
 - A public server function that calls an upstream (RPC, DexScreener, and so on) must be added to `HEAVY_FUNCTIONS` in `src/lib/security-core.ts` so it is rate limited.
-- UI: keep the Ink & Lime look (see `src/styles.css`), check desktop and a phone-sized window, and keep it keyboard and screen-reader friendly (labels, focus, contrast). Respect Reduce motion.
+- UI: keep the pink sheet look (see `src/styles.css`), check desktop and a phone-sized window, and keep it keyboard and screen-reader friendly (labels, focus, contrast). Respect Reduce motion.
 - Money paths (swaps, fees, orders, payments) need extra care: add tests, and say in the pull request exactly how you checked them.
 
 ## Pull requests

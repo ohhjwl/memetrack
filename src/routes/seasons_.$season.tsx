@@ -66,8 +66,8 @@ function SeasonPage() {
     return (
       <SeasonShell>
         <div className="landing-card mt-10 p-6 sm:p-8">
-          <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em]">No season here</h1>
-          <p className="mt-2 text-sm leading-relaxed text-white/60">This season hasn&apos;t started, had no traders, or the link is wrong.</p>
+          <h1 className="font-display text-[2rem] font-bold leading-tight">No season here</h1>
+          <p className="mt-2 text-sm leading-relaxed text-faint">This season hasn&apos;t started, had no traders, or the link is wrong.</p>
           <Link to="/seasons" className="mt-4 inline-block text-sm font-semibold text-hot hover:underline">
             See all seasons
           </Link>
@@ -83,20 +83,20 @@ function SeasonPage() {
   return (
     <SeasonShell>
       <header className="mt-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-hot">{live ? "Live season" : "Final standings"}</p>
-        <h1 className="mt-1 font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">{seasonTitle(season.week)}</h1>
-        <p className="mt-1 text-sm text-white/60">
+        <p className="text-xs font-semibold text-hot">{live ? "Live season" : "Final standings"}</p>
+        <h1 className="mt-1 font-display text-[2rem] font-bold leading-tight sm:text-[2.5rem]">{seasonTitle(season.week)}</h1>
+        <p className="mt-1 text-sm text-faint">
           {weekLabel(season.week)} · {live ? <Countdown endsAt={season.endsAt} /> : "finished"} · {season.entrants}{" "}
           {season.entrants === 1 ? "trader" : "traders"}
         </p>
         <nav aria-label="Seasons" className="mt-3 flex gap-1.5">
           {prev ? (
-            <Link to="/seasons/$season" params={{ season: String(prev) }} className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-white/75 hover:bg-white/5">
+            <Link to="/seasons/$season" params={{ season: String(prev) }} className="rounded-md border border-line px-3 py-1 text-xs font-semibold text-muted hover:bg-raise">
               ← Season {prev}
             </Link>
           ) : null}
           {next ? (
-            <Link to="/seasons/$season" params={{ season: String(next) }} className="rounded-full border border-white/15 px-3 py-1 text-xs font-semibold text-white/75 hover:bg-white/5">
+            <Link to="/seasons/$season" params={{ season: String(next) }} className="rounded-md border border-line px-3 py-1 text-xs font-semibold text-muted hover:bg-raise">
               Season {next} →
             </Link>
           ) : null}
@@ -110,21 +110,21 @@ function SeasonPage() {
               key={row.place}
               className={cn(
                 "rounded-2xl px-4 py-3 ring-1 ring-inset",
-                row.place === 1 ? "bg-hot/10 ring-hot/30" : "bg-white/[0.04] ring-white/10",
+                row.place === 1 ? "bg-hot/10 ring-hot/30" : "bg-raise ring-line",
               )}
             >
-              <p className={cn("text-xs font-semibold", row.place === 1 ? "text-hot" : "text-white/55")}>{placeLabel(row.place)} place</p>
+              <p className={cn("text-xs font-semibold", row.place === 1 ? "text-hot" : "text-faint")}>{placeLabel(row.place)} place</p>
               {row.id ? (
                 <Link to="/s/$id" params={{ id: row.id }} className="mt-0.5 block truncate text-base font-semibold hover:underline">
                   {row.name}
                 </Link>
               ) : (
-                <p className="mt-0.5 truncate text-base font-medium text-white/55">{row.name}</p>
+                <p className="mt-0.5 truncate text-base font-medium text-faint">{row.name}</p>
               )}
               <p className={cn("text-sm font-semibold tabular-nums", row.pnl >= 0 ? "text-up" : "text-down")}>
                 {row.pnl >= 0 ? "+" : "-"}${Math.abs(row.pnl).toLocaleString("en-US", { maximumFractionDigits: 0 })}
               </p>
-              {row.prize || row.reward ? <p className="mt-1 text-[11px] text-white/55">Won {prizeText({ planDays: row.prize, reward: row.reward })}</p> : null}
+              {row.prize || row.reward ? <p className="mt-1 text-[11px] text-faint">Won {prizeText({ planDays: row.prize, reward: row.reward })}</p> : null}
             </div>
           ))}
         </section>

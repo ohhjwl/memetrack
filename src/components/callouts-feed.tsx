@@ -124,7 +124,7 @@ export function CalloutsFeed({ onPick }: { onPick: (token: Token) => void }) {
           aria-label={paused ? "Resume live callouts" : "Pause live callouts"}
           title={paused ? "Resume: new callouts go straight into the list" : "Pause: hold new callouts so the list stays put"}
           className={cn(
-            "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[0.6875rem] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg",
+            "flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[0.6875rem] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg",
             paused ? "border-hot/50 bg-hot/10 text-hot" : "border-line/70 bg-raise text-muted hover:bg-chip hover:text-fg",
           )}
         >
@@ -149,7 +149,7 @@ export function CalloutsFeed({ onPick }: { onPick: (token: Token) => void }) {
         <button
           type="button"
           onClick={() => release(held ? Date.now() : null)}
-          className="mx-3 mb-2 flex items-center justify-center gap-1.5 rounded-full border border-hot/40 bg-hot/10 py-1.5 text-xs font-semibold text-hot hover:bg-hot/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hot"
+          className="mx-3 mb-2 flex items-center justify-center gap-1.5 rounded-md border border-hot/40 bg-hot/10 py-1.5 text-xs font-semibold text-hot hover:bg-hot/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hot"
         >
           <span aria-hidden>↑</span>
           {waiting === 1 ? "1 new callout" : `${waiting} new callouts`} · Show
@@ -178,7 +178,7 @@ export function CalloutsFeed({ onPick }: { onPick: (token: Token) => void }) {
                   type="button"
                   aria-pressed={view.filter === item.id}
                   onClick={() => setView({ filter: item.id })}
-                  className={cn("tap h-7 rounded-full px-2.5 text-xs font-medium", view.filter === item.id ? "bg-fg text-bg" : "text-muted hover:bg-chip hover:text-fg")}
+                  className={cn("tap h-7 rounded-md px-2.5 text-xs font-medium", view.filter === item.id ? "bg-fg text-bg" : "text-muted hover:bg-chip hover:text-fg")}
                 >
                   {item.label}
                 </button>
@@ -188,7 +188,7 @@ export function CalloutsFeed({ onPick }: { onPick: (token: Token) => void }) {
               aria-label="Sort callouts"
               value={view.sort}
               onChange={(event) => setView({ sort: event.target.value as CallSort })}
-              className="h-7 min-w-0 rounded-full border border-line/70 bg-raise px-2 text-xs font-medium text-fg"
+              className="h-7 min-w-0 rounded-md border border-line/70 bg-raise px-2 text-xs font-medium text-fg"
             >
               <option value="new">Newest</option>
               <option value="since">Best since call</option>
@@ -264,8 +264,8 @@ function CallRow({ row, now, fresh, open, onToggle, onPick }: { row: FeedRow; no
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-sm font-semibold">{token.symbol}</span>
-              {fresh ? <span className="shrink-0 rounded-full bg-hot px-1.5 py-px text-[0.625rem] font-bold tracking-wide text-bg uppercase">New</span> : null}
-              <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[0.6875rem] font-medium", kind.up ? "bg-up/10 text-up" : "bg-down/10 text-down")}>{kind.label}</span>
+              {fresh ? <span className="shrink-0 rounded-md bg-hot px-1.5 py-px text-[0.625rem] font-bold text-bg ">New</span> : null}
+              <span className={cn("shrink-0 rounded-md px-1.5 py-px text-[0.6875rem] font-medium", kind.up ? "bg-up/10 text-up" : "bg-down/10 text-down")}>{kind.label}</span>
             </div>
             <p className="mt-0.5 text-[0.6875rem] text-faint tabular-nums">
               Called {agoLabel(call.at, now)} at {money(call.mcAt)}
@@ -288,7 +288,7 @@ function CallRow({ row, now, fresh, open, onToggle, onPick }: { row: FeedRow; no
             aria-controls={detailId}
             aria-label={`${open ? "Hide" : "Show"} details for ${token.symbol}`}
             onClick={onToggle}
-            className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+            className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-chip hover:text-fg"
           >
             <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
           </button>
@@ -330,7 +330,7 @@ function CallRow({ row, now, fresh, open, onToggle, onPick }: { row: FeedRow; no
             <span className="text-faint">Seen while your desk was open.</span>
           </p>
           {token.description ? <p className="mt-2 line-clamp-4 leading-relaxed break-words text-muted">{token.description}</p> : null}
-          <button type="button" onClick={() => onPick(token)} className="mt-3 h-9 w-full rounded-full bg-chip text-xs font-semibold hover:bg-line">
+          <button type="button" onClick={() => onPick(token)} className="mt-3 h-9 w-full rounded-md bg-chip text-xs font-semibold hover:bg-line">
             Open {token.symbol} chart
           </button>
         </div>

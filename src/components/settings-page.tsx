@@ -192,12 +192,12 @@ export function SettingsPage(props: SettingsProps) {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
         <div className="flex items-center justify-between gap-3">
-          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] outline-none">
+          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[2rem] font-bold leading-tight outline-none">
             Settings
           </h1>
           <button
             type="button"
-            className="h-10 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+            className="h-10 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
             onClick={onClose}
           >
             Done
@@ -225,14 +225,14 @@ export function SettingsPage(props: SettingsProps) {
             aria-controls={findId}
             aria-activedescendant={results[findIndex] ? `${findId}-${findIndex}` : undefined}
             autoComplete="off"
-            className="h-11 w-full rounded-full border border-line bg-raise pl-10 pr-10 text-sm outline-none placeholder:text-faint hover:border-faint focus:border-faint"
+            className="h-11 w-full rounded-md border border-line bg-raise pl-10 pr-10 text-sm outline-none placeholder:text-faint hover:border-faint focus:border-faint"
           />
           {find ? (
             <button
               type="button"
               onClick={() => setFind("")}
               aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-faint hover:bg-chip hover:text-fg"
             >
               <X aria-hidden className="size-4" />
             </button>
@@ -297,14 +297,14 @@ export function SettingsPage(props: SettingsProps) {
                   onClick={() => pick(item.id)}
                   onKeyDown={(event) => onTabKey(event, index)}
                   className={cn(
-                    "flex min-h-10 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-left text-sm font-medium md:min-h-12 md:rounded-xl md:px-3",
-                    selected ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                    "flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-3.5 text-left text-sm font-medium md:min-h-12 md:rounded-xl md:px-3",
+                    selected ? "bg-chip text-fg" : "text-muted hover:bg-raise hover:text-fg",
                   )}
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0">
                     <span className="block">{item.label}</span>
-                    <span className={cn("hidden truncate text-xs font-normal md:block", selected ? "opacity-70" : "text-muted")}>{item.blurb}</span>
+                    <span className={cn("hidden truncate text-xs font-normal md:block", "text-muted")}>{item.blurb}</span>
                   </span>
                 </button>
               );
@@ -370,7 +370,7 @@ function Card({ title, note, children, action, className }: { title: string; not
   return (
     <section data-find={title} className={cn("rounded-2xl border border-line bg-panel p-5", className)}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">{title}</h3>
+        <h3 className="font-display text-[1.5rem] font-bold leading-tight">{title}</h3>
         {action}
       </div>
       {note ? <p className="mt-1 text-sm text-muted">{note}</p> : null}
@@ -384,7 +384,7 @@ function SignInNote() {
     <section className="rounded-2xl border border-line bg-panel p-5">
       <p className="text-sm font-semibold">Sign in to see these settings</p>
       <p className="mt-1 text-sm text-muted">Profile, invites, phone alerts and leaderboard privacy are saved to your account.</p>
-      <Link to="/login" className="mt-3 inline-flex h-10 items-center rounded-full bg-fg px-4 text-sm font-semibold text-bg">
+      <Link to="/login" className="mt-3 inline-flex h-10 items-center rounded-md bg-fg px-4 text-sm font-semibold text-bg">
         Sign in
       </Link>
     </section>
@@ -404,7 +404,7 @@ function AccountSection({ me, onMe }: SettingsProps) {
         title="Plan"
         note={me.plan === "free" ? "You're on the free desk. Paper trading, charts and alerts stay free." : `You're on ${plan}.`}
         action={
-          <Link to="/pricing" className="inline-flex h-10 shrink-0 items-center rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <Link to="/pricing" className="inline-flex h-10 shrink-0 items-center rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             {me.plan === "free" ? "See plans" : "Billing"}
           </Link>
         }
@@ -430,7 +430,7 @@ function WalletsSection({ wallet, onOpenTracker }: SettingsProps) {
           <button
             type="button"
             onClick={onOpenTracker}
-            className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+            className="h-10 shrink-0 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
           >
             Open tracker
           </button>
@@ -462,19 +462,19 @@ function TradingSection(props: SettingsProps) {
         <Card title="Getting started" note="A guided first paper trade in six steps, short how-tos for every part of the desk, and the Learn course.">
           <div className="flex flex-wrap gap-2">
             {onStartGuide ? (
-              <button type="button" onClick={onStartGuide} className="inline-flex h-10 items-center gap-2 rounded-full bg-hot px-4 text-sm font-bold text-bg hover:brightness-105">
+              <button type="button" onClick={onStartGuide} className="inline-flex h-10 items-center gap-2 rounded-md bg-hot px-4 text-sm font-bold text-bg hover:brightness-105">
                 <RotateCcw className="size-4" aria-hidden />
                 Restart first-trade guide
               </button>
             ) : null}
             {onGuides ? (
-              <button type="button" onClick={onGuides} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise">
+              <button type="button" onClick={onGuides} className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm font-semibold hover:bg-raise">
                 <BookOpen className="size-4" aria-hidden />
                 Open guides
               </button>
             ) : null}
             {onLearn ? (
-              <button type="button" onClick={onLearn} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise">
+              <button type="button" onClick={onLearn} className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm font-semibold hover:bg-raise">
                 <GraduationCap className="size-4" aria-hidden />
                 Learn course
               </button>
@@ -679,7 +679,7 @@ function ShowChips<T extends string>({ label, options, hidden, onHidden }: { lab
             type="button"
             aria-pressed={on}
             onClick={() => onHidden(on ? [...hidden, item.id] : hidden.filter((id) => id !== item.id))}
-            className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium", on ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
+            className={cn("inline-flex min-h-10 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium", on ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
           >
             {on ? <Check aria-hidden className="size-3.5" /> : null}
             {item.label}
@@ -906,7 +906,7 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
           </summary>
           <div className="px-3.5 pb-3.5">
             <p className="break-all font-mono text-xs text-muted">{share}</p>
-            <button type="button" onClick={copyCode} className="mt-2 h-9 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+            <button type="button" onClick={copyCode} className="mt-2 h-9 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line">
               Copy code
             </button>
             <label className="mt-3 block">
@@ -918,12 +918,12 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
                 className="h-10 w-full rounded-xl border border-line bg-panel px-3 text-xs outline-none placeholder:text-faint"
               />
             </label>
-            <button type="button" onClick={applyCode} disabled={!code.trim()} className="mt-2 h-9 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line disabled:opacity-50">
+            <button type="button" onClick={applyCode} disabled={!code.trim()} className="mt-2 h-9 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line disabled:opacity-50">
               Apply code
             </button>
           </div>
         </details>
-        <button type="button" onClick={onThemeReset} className="h-11 w-full rounded-full border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={onThemeReset} className="h-11 w-full rounded-md border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
           Restore default theme
         </button>
       </Card>
@@ -975,10 +975,10 @@ function PrivacySection({ me }: SettingsProps) {
           <li>Your account, alerts, invites and the paper ledger behind the leaderboard are stored on our server.</li>
         </ul>
         <div className="flex flex-wrap gap-2">
-          <Link to="/privacy" className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <Link to="/privacy" className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             Privacy policy
           </Link>
-          <Link to="/terms" className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <Link to="/terms" className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             Terms
           </Link>
         </div>
@@ -1044,7 +1044,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={download}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
         >
           <Download aria-hidden className="size-4" />
           Download backup
@@ -1052,7 +1052,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm font-medium text-fg hover:bg-raise"
         >
           <Upload aria-hidden className="size-4" />
           Restore from file
@@ -1072,10 +1072,10 @@ function BackupCard() {
           <p className="text-sm font-semibold">Reset every setting on this device?</p>
           <p className="mt-0.5 text-xs text-muted">Theme, text size, trading presets, filters and layout go back to defaults. You can't undo this unless you downloaded a backup.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={reset} className="h-10 rounded-full bg-down px-4 text-sm font-semibold text-bg hover:opacity-90">
+            <button type="button" onClick={reset} className="h-10 rounded-md bg-down px-4 text-sm font-semibold text-bg hover:opacity-90">
               Reset settings
             </button>
-            <button type="button" onClick={() => setConfirming(false)} className="h-10 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+            <button type="button" onClick={() => setConfirming(false)} className="h-10 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
               Keep them
             </button>
           </div>
@@ -1084,7 +1084,7 @@ function BackupCard() {
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-muted hover:border-down/50 hover:text-down"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm font-medium text-muted hover:border-down/50 hover:text-down"
         >
           <RotateCcw aria-hidden className="size-4" />
           Reset settings on this device

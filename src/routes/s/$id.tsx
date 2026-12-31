@@ -93,8 +93,6 @@ function SharePage() {
 
   return (
     <div className="landing flex min-h-dvh flex-col items-center px-4 py-8 sm:py-12">
-      <div className="landing-stars" />
-      <div className="landing-glow" />
       <main id="main" className="relative z-10 w-full max-w-3xl">
         <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
           <LogoMark size={24} className="shrink-0" />
@@ -104,11 +102,11 @@ function SharePage() {
         {stats.found ? (
           <>
             <header className="mt-8 flex items-start gap-4">
-              {card?.avatar ? <img src={card.avatar} alt="" className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/10 sm:size-16" /> : null}
+              {card?.avatar ? <img src={card.avatar} alt="" className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-line sm:size-16" /> : null}
               <div className="min-w-0">
                 <h1
                   className={cn(
-                    "font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]",
+                    "font-display text-[2rem] font-bold leading-tight sm:text-[2.5rem]",
                     limeName(card?.badge) && "text-hot",
                     (card?.badge === "captain" || card?.badge === "legend") && "drop-shadow-[0_0_18px_rgba(200,241,105,0.45)]",
                   )}
@@ -116,14 +114,14 @@ function SharePage() {
                   {stats.name}
                 </h1>
                 {card?.badge ? <InviteBadgeChip id={card.badge} className="mt-2 text-xs" /> : null}
-                <p className="mt-1 text-sm text-white/60">
+                <p className="mt-1 text-sm text-faint">
                   <span className={up ? "text-up" : "text-down"}>
                     {period === "all" ? `${signedPct(stats.returnPct)} (${signedUsd(stats.pnl)})` : `${signedUsd(stats.pnl)} (${signedPct(stats.returnPct)})`}
                   </span>{" "}
                   {period === "all" ? "on $10,000 of paper cash" : `on closed trades, ${info.long}`}
                   {stats.rank ? `, ranked ${ordinalRank(stats.rank)} of ${stats.ranked}` : ""}.
                 </p>
-                {card?.bio ? <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/75">{card.bio}</p> : null}
+                {card?.bio ? <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">{card.bio}</p> : null}
               </div>
             </header>
 
@@ -136,8 +134,8 @@ function SharePage() {
                   search={item.id === "all" ? {} : { p: item.id }}
                   aria-current={item.id === period ? "page" : undefined}
                   className={cn(
-                    "rounded-full px-3.5 py-1.5 text-sm font-semibold",
-                    item.id === period ? "bg-hot text-black" : "border border-white/15 text-white/75 hover:bg-white/5",
+                    "rounded-md px-3.5 py-1.5 text-sm font-semibold",
+                    item.id === period ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise",
                   )}
                 >
                   {item.label}
@@ -150,19 +148,19 @@ function SharePage() {
               alt={`${stats.name}'s MemeTrack paper trading results, ${info.long}`}
               width={1200}
               height={630}
-              className="mt-4 h-auto w-full rounded-2xl shadow-pop ring-1 ring-white/10"
+              className="mt-4 h-auto w-full rounded-2xl shadow-pop ring-1 ring-line"
             />
 
             {card ? <ProfileDetails card={card} id={id} /> : null}
 
-            <p className="mt-6 text-xs leading-relaxed text-white/45">
+            <p className="mt-6 text-xs leading-relaxed text-faint">
               Paper trades on MemeTrack, priced by the server from live DexScreener quotes. No real money, not financial advice.
             </p>
           </>
         ) : (
           <div className="landing-card mt-10 p-6 sm:p-8">
-            <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em]">These results are private</h1>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
+            <h1 className="font-display text-[2rem] font-bold leading-tight">These results are private</h1>
+            <p className="mt-2 text-sm leading-relaxed text-faint">
               This trader hid themselves from the leaderboard, or the link is wrong. Their results aren&apos;t shown.
             </p>
           </div>
@@ -170,22 +168,22 @@ function SharePage() {
 
         <div className="mt-8 flex flex-wrap gap-2.5">
           <SignedOut>
-            <Link to="/login" className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+            <Link to="/login" className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
               Start paper trading free
             </Link>
           </SignedOut>
           <SignedIn>
             {stats.found ? (
-              <a href={`/app?trader=${id}`} className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+              <a href={`/app?trader=${id}`} className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
                 Open in the desk
               </a>
             ) : (
-              <Link to="/app" className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+              <Link to="/app" className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
                 Open the desk
               </Link>
             )}
           </SignedIn>
-          <Link to="/" className="rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/85 hover:bg-white/5">
+          <Link to="/" className="rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise">
             What is MemeTrack?
           </Link>
         </div>
@@ -207,8 +205,8 @@ function ago(time: number) {
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: number }) {
   return (
-    <div className="rounded-2xl bg-white/[0.04] px-3.5 py-3 ring-1 ring-inset ring-white/10">
-      <p className="text-xs text-white/55">{label}</p>
+    <div className="min-w-0">
+      <p className="text-xs text-faint">{label}</p>
       <p className={cn("mt-0.5 text-lg font-semibold tabular-nums", tone == null ? "" : tone >= 0 ? "text-up" : "text-down")}>{value}</p>
     </div>
   );
@@ -218,28 +216,28 @@ function ProfileDetails({ card, id }: { card: TraderCard; id: string }) {
   const closed = card.recent.filter((trade) => trade.side === "sell").slice(0, 12);
   return (
     <>
-      <section aria-label="Stats" className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <section aria-label="Stats" className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-4 sm:grid-cols-4">
         <Stat label="Equity" value={usd(card.equity)} />
         <Stat label="Closed P&L" value={`${card.realized < 0 ? "-" : "+"}${usd(card.realized)}`} tone={card.realized} />
         <Stat label="Win rate" value={card.winRate == null ? "—" : `${card.winRate}%`} />
         <Stat label="Trades" value={card.trades.toLocaleString("en-US")} />
       </section>
 
-      <section className="mt-5 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-inset ring-white/10">
+      <section className="mt-5 rounded-2xl bg-raise p-4 ring-1 ring-inset ring-line">
         <h2 className="text-sm font-semibold">Daily closed P&amp;L, last 12 weeks</h2>
         <Heatmap days={card.days} />
       </section>
 
       {card.open.length ? (
-        <section className="mt-5 rounded-2xl bg-white/[0.03] ring-1 ring-inset ring-white/10">
+        <section className="mt-5 rounded-2xl bg-raise ring-1 ring-inset ring-line">
           <h2 className="px-4 pt-3 text-sm font-semibold">Open positions</h2>
           <ul className="mt-1">
             {card.open.slice(0, 8).map((row) => {
               const pct = row.cost ? (row.pnl / row.cost) * 100 : 0;
               return (
-                <li key={`${row.chain}:${row.address}`} className="flex items-center gap-3 border-t border-white/10 px-4 py-2.5 text-sm first:border-t-0">
+                <li key={`${row.chain}:${row.address}`} className="flex items-center gap-3 border-t border-line px-4 py-2.5 text-sm first:border-t-0">
                   <span className="min-w-0 flex-1 truncate font-semibold">{row.symbol}</span>
-                  <span className="tabular-nums text-white/60">{usd(row.value)}</span>
+                  <span className="tabular-nums text-faint">{usd(row.value)}</span>
                   <span className={cn("w-20 text-right tabular-nums", row.pnl >= 0 ? "text-up" : "text-down")}>{signedPct(pct)}</span>
                 </li>
               );
@@ -248,7 +246,7 @@ function ProfileDetails({ card, id }: { card: TraderCard; id: string }) {
         </section>
       ) : null}
 
-      <section className="mt-5 rounded-2xl bg-white/[0.03] ring-1 ring-inset ring-white/10">
+      <section className="mt-5 rounded-2xl bg-raise ring-1 ring-inset ring-line">
         <h2 className="px-4 pt-3 text-sm font-semibold">Recent closed trades</h2>
         {closed.length ? (
           <ul className="mt-1">
@@ -257,7 +255,7 @@ function ProfileDetails({ card, id }: { card: TraderCard; id: string }) {
             ))}
           </ul>
         ) : (
-          <p className="px-4 pb-3 pt-1 text-sm text-white/55">No closed trades yet.</p>
+          <p className="px-4 pb-3 pt-1 text-sm text-faint">No closed trades yet.</p>
         )}
       </section>
     </>
@@ -268,11 +266,11 @@ function ClosedRow({ trade, id }: { trade: CardTrade; id: string }) {
   const cost = trade.usd - trade.pnl;
   const pct = cost > 0 ? (trade.pnl / cost) * 100 : 0;
   return (
-    <li className="border-t border-white/10 first:border-t-0">
-      <a href={tradePath(id, trade.id)} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-white/[0.04]">
+    <li className="border-t border-line first:border-t-0">
+      <a href={tradePath(id, trade.id)} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-raise">
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{trade.symbol}</span>
-          <span className="block text-xs text-white/50 tabular-nums">
+          <span className="block text-xs text-faint tabular-nums">
             Sold {usd(trade.usd)} · {ago(trade.time)} ago
           </span>
         </span>
@@ -302,7 +300,7 @@ function Heatmap({ days }: { days: number[] }) {
           <span
             key={index}
             title={label(index)}
-            className={cn("aspect-square rounded-[3px]", value === 0 && "bg-white/[0.06]", value > 0 && "bg-up", value < 0 && "bg-down")}
+            className={cn("aspect-square rounded-[3px]", value === 0 && "bg-raise", value > 0 && "bg-up", value < 0 && "bg-down")}
             style={value ? { opacity: strength } : undefined}
           />
         );

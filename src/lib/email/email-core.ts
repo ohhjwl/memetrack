@@ -6,7 +6,7 @@
 
 export type Email = { subject: string; html: string; text: string };
 
-const C = { page: "#0b0d10", card: "#14171c", line: "#262b33", fg: "#f4f5f7", muted: "#b4bac5", faint: "#858d9b", lime: "#c8f169", ink: "#0b0d10" };
+const C = { page: "#161415", card: "#1c191a", line: "#363031", fg: "#f6f0ef", muted: "#c0b5b4", faint: "#9d9191", pink: "#f5c8c9", ink: "#211718" };
 const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export function esc(value: string): string {
@@ -19,8 +19,8 @@ type Layout = { site: string; preheader: string; heading: string; body: string[]
 function layout(l: Layout): string {
   const p = (text: string) => `<p style="margin:0 0 16px;font:15px/1.6 ${FONT};color:${C.muted};">${esc(text)}</p>`;
   const button = l.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td style="border-radius:999px;background:${C.lime};"><a href="${esc(l.button.href)}" style="display:inline-block;padding:14px 26px;font:600 15px/1 ${FONT};color:${C.ink};text-decoration:none;border-radius:999px;">${esc(l.button.label)}</a></td></tr></table>
-<p style="margin:0 0 16px;font:13px/1.6 ${FONT};color:${C.faint};">Button not working? Paste this into your browser:<br><a href="${esc(l.button.href)}" style="color:${C.lime};word-break:break-all;">${esc(l.button.href)}</a></p>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td style="border-radius:3px;background:${C.pink};"><a href="${esc(l.button.href)}" style="display:inline-block;padding:14px 26px;font:600 15px/1 ${FONT};color:${C.ink};text-decoration:none;border-radius:3px;">${esc(l.button.label)}</a></td></tr></table>
+<p style="margin:0 0 16px;font:13px/1.6 ${FONT};color:${C.faint};">Button not working? Paste this into your browser:<br><a href="${esc(l.button.href)}" style="color:${C.pink};word-break:break-all;">${esc(l.button.href)}</a></p>`
     : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="dark"><title>${esc(l.heading)}</title></head>

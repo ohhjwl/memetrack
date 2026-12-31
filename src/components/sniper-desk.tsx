@@ -42,7 +42,7 @@ export function SniperBar({ sniper, signedIn, onOpen }: { sniper: Sniper; signed
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raise/40 px-3 py-2">
-      <span className={cn("grid size-6 place-items-center rounded-full", on.length ? "bg-hot/15 text-hot" : "bg-chip text-faint")}>
+      <span className={cn("grid size-6 place-items-center rounded-md", on.length ? "bg-hot/15 text-hot" : "bg-chip text-faint")}>
         <Crosshair className="size-3.5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1 text-xs">
@@ -67,12 +67,12 @@ export function SniperBar({ sniper, signedIn, onOpen }: { sniper: Sniper; signed
               .then(() => toast("All snipers stopped", { description: "Open buys keep their stop loss and take profit." }))
               .catch(() => toast("Couldn't stop them. Try again."))
           }
-          className="h-7 rounded-full border border-down/40 px-2.5 text-[0.6875rem] font-semibold text-down hover:bg-down/10"
+          className="h-7 rounded-md border border-down/40 px-2.5 text-[0.6875rem] font-semibold text-down hover:bg-down/10"
         >
           Stop all
         </button>
       ) : null}
-      <button type="button" onClick={onOpen} className="h-7 rounded-full bg-hot px-3 text-[0.6875rem] font-semibold text-bg">
+      <button type="button" onClick={onOpen} className="h-7 rounded-md bg-hot px-3 text-[0.6875rem] font-semibold text-bg">
         {sniper.rules.length ? "Manage" : "Set up"}
       </button>
     </div>
@@ -151,12 +151,12 @@ export function SniperManager({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display text-2xl font-bold tracking-[-0.03em]">
+            <h2 id={titleId} className="font-display text-2xl font-bold">
               {editing ? (editing.id ? "Edit sniper" : "New sniper") : "Launch sniper"}
             </h2>
             <p className="text-sm text-muted">Auto-buy brand-new Solana launches that pass your safety filters, never past your daily limit.</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="tap grid size-9 shrink-0 place-items-center rounded-full text-lg text-muted hover:bg-raise hover:text-fg">
+          <button type="button" aria-label="Close" onClick={onClose} className="tap grid size-9 shrink-0 place-items-center rounded-md text-lg text-muted hover:bg-raise hover:text-fg">
             <span aria-hidden>×</span>
           </button>
         </div>
@@ -198,10 +198,10 @@ export function SniperManager({
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-2">
                               <span className="truncate text-sm font-semibold">{ruleName(rule, index)}</span>
-                              <span className={cn("rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold", rule.mode === "wallet" ? "bg-up/15 text-up" : "bg-chip text-muted")}>
+                              <span className={cn("rounded-md px-2 py-0.5 text-[0.6875rem] font-semibold", rule.mode === "wallet" ? "bg-up/15 text-up" : "bg-chip text-muted")}>
                                 {rule.mode === "wallet" ? "Wallet" : "Paper"}
                               </span>
-                              {!rule.enabled ? <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
+                              {!rule.enabled ? <span className="rounded-md bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-faint">Paused</span> : null}
                             </span>
                             <span className="block text-xs text-faint">{ruleSummary(rule)}</span>
                           </span>
@@ -210,14 +210,14 @@ export function SniperManager({
                             disabled={busy === rule.id}
                             aria-label={rule.enabled ? `Pause ${ruleName(rule, index)}` : `Resume ${ruleName(rule, index)}`}
                             onClick={() => void toggle(rule)}
-                            className="tap grid size-8 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg"
+                            className="tap grid size-8 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg"
                           >
                             {rule.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditing({ ...rule })}
-                            className="h-8 rounded-full border border-line px-3 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
+                            className="h-8 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:bg-raise hover:text-fg"
                           >
                             Edit
                           </button>
@@ -226,7 +226,7 @@ export function SniperManager({
                             disabled={busy === rule.id}
                             aria-label={`Delete ${ruleName(rule, index)}`}
                             onClick={() => void remove(rule, index)}
-                            className="tap grid size-8 place-items-center rounded-full text-muted hover:bg-down/10 hover:text-down"
+                            className="tap grid size-8 place-items-center rounded-md text-muted hover:bg-down/10 hover:text-down"
                           >
                             <Trash2 className="size-4" aria-hidden />
                           </button>
@@ -497,10 +497,10 @@ function SniperEditor({
       <p className="text-xs text-faint">Not advice. Brand-new coins are the riskiest thing on the desk; many are built to trap snipers. Only use money you can lose.</p>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" onClick={onCancel} className="h-10 rounded-full border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={onCancel} className="h-10 rounded-md border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
           Cancel
         </button>
-        <button type="button" disabled={busy} onClick={() => void submit()} className="h-10 rounded-full bg-hot px-5 text-sm font-semibold text-bg disabled:opacity-60">
+        <button type="button" disabled={busy} onClick={() => void submit()} className="h-10 rounded-md bg-hot px-5 text-sm font-semibold text-bg disabled:opacity-60">
           {busy ? "Saving…" : form.id ? "Save" : "Start sniper"}
         </button>
       </div>
@@ -565,7 +565,7 @@ export function SnipePrompts({
         return (
           <div key={buy.id} role="group" aria-label={`Snipe ${buy.symbol}`} className="shadow-pop pointer-events-auto w-full max-w-sm rounded-2xl border border-hot/40 bg-panel p-3.5">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-hot/15 text-hot">
+              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-hot/15 text-hot">
                 <Crosshair className="size-4" aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -580,14 +580,14 @@ export function SnipePrompts({
               </div>
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy} onClick={() => onSkip(buy)} className="h-9 flex-1 rounded-full border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => onSkip(buy)} className="h-9 flex-1 rounded-md border border-line text-sm font-semibold text-muted hover:bg-raise hover:text-fg disabled:opacity-60">
                 Skip
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => onApprove(buy)}
-                className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-full bg-hot text-sm font-semibold text-bg disabled:opacity-60"
+                className="flex h-9 flex-[2] items-center justify-center gap-1.5 rounded-md bg-hot text-sm font-semibold text-bg disabled:opacity-60"
               >
                 <Wallet className="size-4" aria-hidden />
                 {busy ? "Check your wallet…" : walletConnected ? "Approve buy" : "Connect & approve"}

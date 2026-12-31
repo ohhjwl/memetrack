@@ -78,7 +78,7 @@ function StatusPage() {
   const head = report ? HEADLINE[report.overall] : null;
 
   return (
-    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -90,7 +90,7 @@ function StatusPage() {
           </Link>
         </div>
 
-        <h1 className="mt-8 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">Status</h1>
+        <h1 className="mt-8 font-display text-4xl font-bold sm:text-5xl">Status</h1>
 
         <div
           role="status"

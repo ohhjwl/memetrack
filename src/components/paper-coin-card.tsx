@@ -102,7 +102,7 @@ export function PaperCoinCard({ token, actions }: { token: Token; actions?: Made
                 <li key={`${row.boardId ?? "private"}-${index}`} className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5">
                     {who(row)}
-                    {row.creator ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] text-muted">Maker</span> : null}
+                    {row.creator ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[0.625rem] text-muted">Maker</span> : null}
                   </span>
                   <span className={cn("tabular-nums", row.pct >= 10 ? "text-down" : "text-muted")}>{row.pct < 0.1 ? "<0.1" : row.pct.toFixed(1)}%</span>
                 </li>
@@ -132,15 +132,15 @@ export function PaperCoinCard({ token, actions }: { token: Token; actions?: Made
             <div className="mt-4 flex gap-2">
               {asking ? (
                 <>
-                  <button type="button" onClick={() => void remove()} className="h-8 rounded-full bg-down px-3 text-xs font-semibold text-bg">
+                  <button type="button" onClick={() => void remove()} className="h-8 rounded-md bg-down px-3 text-xs font-semibold text-bg">
                     Take down
                   </button>
-                  <button type="button" onClick={() => setAsking(false)} className="h-8 rounded-full border border-line px-3 text-xs font-medium">
+                  <button type="button" onClick={() => setAsking(false)} className="h-8 rounded-md border border-line px-3 text-xs font-medium">
                     Keep
                   </button>
                 </>
               ) : (
-                <button type="button" onClick={() => setAsking(true)} className="h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:text-fg">
+                <button type="button" onClick={() => setAsking(true)} className="h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:text-fg">
                   Take down (admin)
                 </button>
               )}

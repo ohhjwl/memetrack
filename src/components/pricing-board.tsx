@@ -77,13 +77,13 @@ export function PricingBoard({
             type="button"
             onClick={() => setTermId(item.id)}
             className={cn(
-              "h-9 rounded-full px-3 text-xs font-medium",
+              "h-9 rounded-md px-3 text-xs font-medium",
               termId === item.id
                 ? dark
-                  ? "bg-white text-black"
+                  ? "bg-fg text-bg"
                   : "bg-fg text-bg"
                 : dark
-                  ? "bg-white/10 text-white/70"
+                  ? "bg-chip text-muted"
                   : "bg-chip text-muted",
             )}
           >
@@ -101,20 +101,20 @@ export function PricingBoard({
               key={plan.id}
               className={cn(
                 "flex flex-col rounded-3xl border p-4 text-left",
-                dark ? "border-white/15 bg-white/[0.04]" : "border-line bg-panel",
+                dark ? "border-line bg-panel" : "border-line bg-panel",
               )}
             >
               <p
                 className={cn(
-                  "text-xs uppercase tracking-[0.16em]",
-                  dark ? "text-white/45" : "text-faint",
+                  "text-xs",
+                  dark ? "text-faint" : "text-faint",
                 )}
               >
                 {plan.limit}
               </p>
               <h2 className="mt-1 text-xl font-semibold">{plan.name}</h2>
               <p className="mt-3 text-4xl font-semibold tabular-nums">{moneyExact(total)}</p>
-              <p className={cn("text-xs", dark ? "text-white/55" : "text-faint")}>
+              <p className={cn("text-xs", dark ? "text-faint" : "text-faint")}>
                 {term.months === 1
                   ? "per month"
                   : `${moneyExact(per)} / mo · billed every ${term.months} months`}
@@ -125,7 +125,7 @@ export function PricingBoard({
               <ul
                 className={cn(
                   "mt-4 flex-1 space-y-2 text-sm",
-                  dark ? "text-white/75" : "text-muted",
+                  dark ? "text-muted" : "text-muted",
                 )}
               >
                 {plan.features.map((feature) => (
@@ -139,7 +139,7 @@ export function PricingBoard({
                     disabled={Boolean(busy)}
                     onClick={() => payCard(plan.id)}
                     className={cn(
-                      "h-11 rounded-full text-sm font-semibold disabled:opacity-60",
+                      "h-11 rounded-md text-sm font-semibold disabled:opacity-60",
                       dark ? "landing-cta" : "bg-hot text-bg",
                     )}
                   >
@@ -155,10 +155,10 @@ export function PricingBoard({
                       if (!needUser()) setCrypto(crypto === plan.id ? null : plan.id);
                     }}
                     className={cn(
-                      "h-11 rounded-full text-sm font-semibold",
+                      "h-11 rounded-md text-sm font-semibold",
                       cardReady
                         ? dark
-                          ? "border border-white/20 text-white/85"
+                          ? "border border-line text-fg"
                           : "border border-line text-fg hover:bg-raise"
                         : dark
                           ? "landing-cta"
@@ -169,7 +169,7 @@ export function PricingBoard({
                   </button>
                 ) : null}
                 {!cardReady && !cryptoReady ? (
-                  <p className={cn("text-center text-xs", dark ? "text-white/55" : "text-faint")}>
+                  <p className={cn("text-center text-xs", dark ? "text-faint" : "text-faint")}>
                     Checkout opens soon.
                   </p>
                 ) : null}
@@ -190,7 +190,7 @@ export function PricingBoard({
       <p
         className={cn(
           "mt-3 text-center text-xs leading-relaxed",
-          dark ? "text-white/40" : "text-faint",
+          dark ? "text-faint" : "text-faint",
         )}
       >
         Card plans renew automatically and can be cancelled any time. SOL and USDC payments buy the
@@ -297,16 +297,16 @@ function CryptoPay({
     }
   }
 
-  const muted = dark ? "text-white/55" : "text-faint";
+  const muted = dark ? "text-faint" : "text-faint";
   const chip = (on: boolean) =>
     cn(
-      "h-8 rounded-full px-3 text-xs font-medium",
+      "h-8 rounded-md px-3 text-xs font-medium",
       on
         ? dark
-          ? "bg-white text-black"
+          ? "bg-fg text-bg"
           : "bg-fg text-bg"
         : dark
-          ? "bg-white/10 text-white/70"
+          ? "bg-chip text-muted"
           : "bg-chip text-muted",
     );
 
@@ -322,7 +322,7 @@ function CryptoPay({
     <div
       className={cn(
         "mt-3 rounded-2xl border p-3 text-sm",
-        dark ? "border-white/15" : "border-line bg-bg",
+        dark ? "border-line" : "border-line bg-bg",
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -380,7 +380,7 @@ function CryptoPay({
           disabled={state !== "idle"}
           onClick={() => void payNow()}
           className={cn(
-            "h-10 rounded-full text-sm font-semibold disabled:opacity-60",
+            "h-10 rounded-md text-sm font-semibold disabled:opacity-60",
             dark ? "landing-cta" : "bg-hot text-bg",
           )}
         >
@@ -398,7 +398,7 @@ function CryptoPay({
           <button
             type="button"
             onClick={() => poll(checkout)}
-            className={cn("h-9 rounded-full text-xs font-medium", dark ? "bg-white/10" : "bg-chip")}
+            className={cn("h-9 rounded-md text-xs font-medium", dark ? "bg-chip" : "bg-chip")}
           >
             I sent it
           </button>

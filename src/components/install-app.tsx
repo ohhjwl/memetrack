@@ -54,7 +54,7 @@ export function InstallAppCard() {
               type="button"
               disabled={busy}
               onClick={() => void install()}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-sm font-semibold text-bg disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-fg px-4 text-sm font-semibold text-bg disabled:opacity-60"
             >
               <Download className="size-4" aria-hidden />
               {busy ? "Installing…" : "Install app"}
@@ -63,7 +63,7 @@ export function InstallAppCard() {
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+            className="inline-flex h-10 items-center rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
           >
             {kind === "ios" ? "Show me how" : canPrompt ? "Other devices" : "How to install"}
           </button>
@@ -127,7 +127,7 @@ export function InstallBanner({ suppress = false }: { suppress?: boolean } = {})
           <button
             type="button"
             onClick={() => (canPrompt ? void promptInstall() : setSheet(true))}
-            className="h-9 shrink-0 rounded-full bg-fg px-3.5 text-xs font-semibold text-bg"
+            className="h-9 shrink-0 rounded-md bg-fg px-3.5 text-xs font-semibold text-bg"
           >
             {canPrompt ? "Install" : "How"}
           </button>
@@ -135,7 +135,7 @@ export function InstallBanner({ suppress = false }: { suppress?: boolean } = {})
             type="button"
             aria-label="Not now"
             onClick={close}
-            className="-mr-1 grid size-9 shrink-0 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg"
+            className="-mr-1 grid size-9 shrink-0 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -177,7 +177,7 @@ export function InstallSheet({ kind, onClose }: { kind: DeviceKind; onClose: () 
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <LogoMark size={40} className="shrink-0 rounded-xl" />
-            <h2 id={titleId} className="font-display font-bold text-2xl tracking-[-0.03em]">
+            <h2 id={titleId} className="font-display font-bold text-2xl">
               Install MemeTrack
             </h2>
           </div>
@@ -186,7 +186,7 @@ export function InstallSheet({ kind, onClose }: { kind: DeviceKind; onClose: () 
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="grid size-9 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg"
+            className="grid size-9 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -232,7 +232,7 @@ export function InstallSheet({ kind, onClose }: { kind: DeviceKind; onClose: () 
 function Step({ n, body, icon }: { n: number; body: string; icon?: ReactNode }) {
   return (
     <li className="flex items-center gap-3 rounded-xl border border-line/60 bg-raise px-3.5 py-3">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold tabular-nums" aria-hidden>
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-chip text-xs font-semibold tabular-nums" aria-hidden>
         {n}
       </span>
       <span className="min-w-0 flex-1 text-sm">{body}</span>

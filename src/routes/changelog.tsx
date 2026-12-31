@@ -28,7 +28,7 @@ function ChangelogPage() {
   }, []);
 
   return (
-    <div className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <div className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <main id="main" className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -39,15 +39,15 @@ function ChangelogPage() {
             Open the desk →
           </Link>
         </div>
-        <h1 className="mt-8 font-display text-[2.5rem] font-bold leading-none tracking-[-0.04em] sm:text-5xl">What's new</h1>
+        <h1 className="mt-8 font-display text-[2.5rem] font-bold leading-none sm:text-5xl">What's new</h1>
         <p className="mt-3 text-sm text-muted">New features as they go live. We ship something most days.</p>
         <ol className="mt-8 flex flex-col gap-4">
           {CHANGELOG.map((entry) => (
             <li key={entry.id} id={entry.id} className="rounded-2xl border border-line bg-panel p-5">
-              <time dateTime={entry.date} className="text-xs font-medium uppercase tracking-wide text-faint">
+              <time dateTime={entry.date} className="text-xs font-medium text-faint">
                 {formatDay(entry.date)}
               </time>
-              <h2 className="mt-1 font-display text-[1.375rem] font-bold leading-tight tracking-[-0.03em]">{entry.title}</h2>
+              <h2 className="mt-1 font-display text-[1.375rem] font-bold leading-tight">{entry.title}</h2>
               <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted marker:text-hot">
                 {entry.points.map((point) => (
                   <li key={point}>{point}</li>

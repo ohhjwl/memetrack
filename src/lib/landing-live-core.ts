@@ -71,7 +71,10 @@ export type MarketRow = {
 /** Totals cover the whole trending list; the rows are the first few that pass the same checks as the preview. */
 export type LandingMarket = { coins: number; up: number; volume: string; trades: string; rows: MarketRow[] };
 
-export function toLandingMarket(tokens: Token[], max = 8): LandingMarket | null {
+/** Rows on the homepage sheet: three columns of twelve. */
+export const SHEET_ROWS = 36;
+
+export function toLandingMarket(tokens: Token[], max = SHEET_ROWS): LandingMarket | null {
   const byId = new Map(tokens.map((token) => [`${token.chain}:${token.address}`, token]));
   const rows = toPreviewRows(tokens, max).flatMap((pick): MarketRow[] => {
     const token = byId.get(pick.coin);

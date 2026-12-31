@@ -69,14 +69,14 @@ export function AccountDataCard({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <section data-find="Download or delete" className="rounded-2xl border border-line bg-panel p-5">
-      <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">Download or delete</h3>
+      <h3 className="font-display text-[1.5rem] font-bold leading-tight">Download or delete</h3>
       <p className="mt-1 text-sm text-muted">Get a copy of everything your account holds on our server, or delete the account for good.</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void download()}
           disabled={exporting}
-          className="h-10 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-40"
+          className="h-10 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-40"
         >
           {exporting ? "Preparing…" : "Download my data"}
         </button>
@@ -88,7 +88,7 @@ export function AccountDataCard({ isAdmin }: { isAdmin: boolean }) {
               setOpen((value) => !value);
               setError("");
             }}
-            className="h-10 rounded-full border border-down/40 px-4 text-sm font-medium text-down hover:bg-down/10"
+            className="h-10 rounded-md border border-down/40 px-4 text-sm font-medium text-down hover:bg-down/10"
           >
             {open ? "Keep my account" : "Delete account"}
           </button>
@@ -116,7 +116,7 @@ export function AccountDataCard({ isAdmin }: { isAdmin: boolean }) {
               {error}
             </p>
           ) : null}
-          <button type="submit" disabled={busy} className="mt-1 h-11 rounded-full bg-down px-5 text-sm font-semibold text-bg disabled:opacity-40">
+          <button type="submit" disabled={busy} className="mt-1 h-11 rounded-md bg-down px-5 text-sm font-semibold text-bg disabled:opacity-40">
             {busy ? "Deleting…" : "Delete my account"}
           </button>
         </form>

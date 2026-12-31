@@ -42,7 +42,7 @@ export function CalloutsStrip({ calls, currentId, onPick }: { calls: Call[]; cur
                   if (!here) onPick(call.token);
                 }}
                 className={cn(
-                  "flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs tabular-nums",
+                  "flex h-7 items-center gap-1.5 rounded-md border pr-2.5 pl-1 text-xs tabular-nums",
                   here ? "border-hot/60 bg-hot/10" : "border-line/70 hover:bg-raise",
                 )}
               >
@@ -66,14 +66,14 @@ export function CoinCallChip({ call, mc, onOpen }: { call: Call; mc: number; onO
   const since = sinceCall(call, mc);
   return (
     <div className="absolute top-2 right-24 z-[5] flex max-w-[calc(100%-11rem)] items-center rounded-full border border-line bg-bg/85 text-[0.6875rem] tabular-nums shadow-sm backdrop-blur">
-      <button type="button" data-menu-trigger onClick={onOpen} className="flex h-7 min-w-0 items-center gap-1.5 rounded-full pl-2.5 hover:text-fg">
+      <button type="button" data-menu-trigger onClick={onOpen} className="flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-2.5 hover:text-fg">
         <span className={cn("size-1.5 shrink-0 rounded-full", CALL_KINDS[call.kind].up ? "bg-hot" : "bg-down")} aria-hidden="true" />
         <span className="truncate text-muted">
           Called <span className="hidden sm:inline">{agoLabel(call.at, now)} </span>at {money(call.mcAt)}
         </span>
         {since !== null ? <span className={cn("shrink-0 font-semibold", moveTone(since))}>{moveLabel(since)}</span> : null}
       </button>
-      <button type="button" aria-label="Hide this callout" onClick={() => setClosed(call.key)} className="tap grid size-7 shrink-0 place-items-center rounded-full text-faint hover:text-fg">
+      <button type="button" aria-label="Hide this callout" onClick={() => setClosed(call.key)} className="tap grid size-7 shrink-0 place-items-center rounded-md text-faint hover:text-fg">
         <X className="size-3" aria-hidden="true" />
       </button>
     </div>
@@ -144,7 +144,7 @@ export function CalloutsMenu({
                     </span>
                   ) : null}
                   {onJump ? (
-                    <button type="button" onClick={() => onJump(call)} className="ml-auto h-7 rounded-full bg-chip px-2.5 font-medium hover:bg-line">
+                    <button type="button" onClick={() => onJump(call)} className="ml-auto h-7 rounded-md bg-chip px-2.5 font-medium hover:bg-line">
                       Show
                     </button>
                   ) : null}

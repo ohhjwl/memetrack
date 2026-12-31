@@ -72,8 +72,6 @@ function TradePage() {
 
   return (
     <div className="landing flex min-h-dvh flex-col items-center px-4 py-8 sm:py-12">
-      <div className="landing-stars" />
-      <div className="landing-glow" />
       <main id="main" className="relative z-10 w-full max-w-3xl">
         <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
           <LogoMark size={24} className="shrink-0" />
@@ -82,10 +80,10 @@ function TradePage() {
 
         {trade.found ? (
           <>
-            <h1 className="mt-8 font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">
+            <h1 className="mt-8 font-display text-[2rem] font-bold leading-tight sm:text-[2.5rem]">
               {trade.name} closed ${trade.symbol}
             </h1>
-            <p className="mt-1 text-sm text-white/60">
+            <p className="mt-1 text-sm text-faint">
               <span className={up ? "text-up" : "text-down"}>
                 {signedPct(trade.pct)} ({signedUsd(trade.pnl)})
               </span>
@@ -99,17 +97,17 @@ function TradePage() {
               alt={`${trade.name}'s $${trade.symbol} paper trade: ${signedPct(trade.pct)}`}
               width={1200}
               height={630}
-              className="mt-6 h-auto w-full rounded-2xl shadow-pop ring-1 ring-white/10"
+              className="mt-6 h-auto w-full rounded-2xl shadow-pop ring-1 ring-line"
             />
-            <p className="mt-3 text-xs leading-relaxed text-white/45">
+            <p className="mt-3 text-xs leading-relaxed text-faint">
               Paper trade on MemeTrack, priced by the server from live DexScreener quotes. Market caps use today&apos;s supply.
               No real money, not financial advice.
             </p>
           </>
         ) : (
           <div className="landing-card mt-10 p-6 sm:p-8">
-            <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em]">This trade is private</h1>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
+            <h1 className="font-display text-[2rem] font-bold leading-tight">This trade is private</h1>
+            <p className="mt-2 text-sm leading-relaxed text-faint">
               The trader hid themselves from the leaderboard, or the link is wrong. The trade isn&apos;t shown.
             </p>
           </div>
@@ -117,17 +115,17 @@ function TradePage() {
 
         <div className="mt-8 flex flex-wrap gap-2.5">
           {trade.found ? (
-            <a href={sharePath(id)} className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+            <a href={sharePath(id)} className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
               See {trade.name}&apos;s profile
             </a>
           ) : null}
           <SignedOut>
-            <Link to="/login" className="rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/85 hover:bg-white/5">
+            <Link to="/login" className="rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise">
               Start paper trading free
             </Link>
           </SignedOut>
           <SignedIn>
-            <Link to="/app" className="rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/85 hover:bg-white/5">
+            <Link to="/app" className="rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise">
               Open the desk
             </Link>
           </SignedIn>

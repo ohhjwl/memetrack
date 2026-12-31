@@ -19,7 +19,7 @@ function isStaleChunk(error: unknown): boolean {
   return /dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|Failed to fetch dynamically/i.test(text);
 }
 
-/** Full-page shell in the Ink & Lime look, used by the error and 404 pages. */
+/** Full-page shell in the Carbon look, used by the error and 404 pages. */
 function Shell({ icon, title, body, children }: { icon: ReactNode; title: string; body: ReactNode; children: ReactNode }) {
   return (
     <main

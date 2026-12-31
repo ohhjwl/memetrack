@@ -63,7 +63,7 @@ function Figure({ label, value, hint, valueClass }: { label: string; value: stri
   return (
     <div className="min-w-0">
       <dt className="text-xs text-faint">{label}</dt>
-      <dd className={cn("mt-0.5 truncate font-display text-xl font-bold tracking-tight tabular-nums", valueClass)}>{value}</dd>
+      <dd className={cn("mt-0.5 truncate font-display text-xl font-bold tabular-nums", valueClass)}>{value}</dd>
       {hint ? <dd className="mt-0.5 truncate text-xs text-muted tabular-nums">{hint}</dd> : null}
     </div>
   );
@@ -117,7 +117,7 @@ export function CalloutsView({ tokens, starred, feed, ...actions }: CalloutActio
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-4">
         <div>
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Callouts</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">Callouts</h2>
           <p className="text-sm text-muted">Coins MemeTrack flagged for a big move, and what happened after. Calls are made while a desk is open on this device and kept for 24 hours.</p>
         </div>
 
@@ -150,7 +150,7 @@ export function CalloutsView({ tokens, starred, feed, ...actions }: CalloutActio
                     type="button"
                     aria-pressed={show === item.id}
                     onClick={() => remember({ show: item.id })}
-                    className={cn("h-8 rounded-full px-3 text-xs font-medium", show === item.id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+                    className={cn("h-8 rounded-md px-3 text-xs font-medium", show === item.id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
                   >
                     {item.label}
                   </button>
@@ -159,10 +159,10 @@ export function CalloutsView({ tokens, starred, feed, ...actions }: CalloutActio
               <label className="relative ml-auto min-w-28 flex-1 sm:max-w-44">
                 <span className="sr-only">Find a call by coin</span>
                 <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Coin" className="h-8 w-full rounded-full border border-line bg-raise pl-8 pr-3 text-xs outline-none" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Coin" className="h-8 w-full rounded-md border border-line bg-raise pl-8 pr-3 text-xs outline-none" />
               </label>
               {chains.length > 1 ? (
-                <select value={chain} onChange={(event) => setChain(event.target.value)} aria-label="Chain" className="h-8 rounded-full border border-line bg-raise px-3 text-xs outline-none">
+                <select value={chain} onChange={(event) => setChain(event.target.value)} aria-label="Chain" className="h-8 rounded-md border border-line bg-raise px-3 text-xs outline-none">
                   <option value="all">All chains</option>
                   {chains.map((id) => (
                     <option key={id} value={id}>
@@ -171,7 +171,7 @@ export function CalloutsView({ tokens, starred, feed, ...actions }: CalloutActio
                   ))}
                 </select>
               ) : null}
-              <select value={sort} onChange={(event) => remember({ sort: event.target.value as CallSort })} aria-label="Sort calls" className="h-8 rounded-full border border-line bg-raise px-3 text-xs outline-none">
+              <select value={sort} onChange={(event) => remember({ sort: event.target.value as CallSort })} aria-label="Sort calls" className="h-8 rounded-md border border-line bg-raise px-3 text-xs outline-none">
                 {SORTS.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
@@ -256,22 +256,22 @@ function CallDetail({ id, row, starred, onPick, onStar, onCopy, onPaperBuy, size
         ))}
       </dl>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => onPick(token)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-hot px-4 text-sm font-semibold text-bg hover:brightness-105">
+        <button type="button" onClick={() => onPick(token)} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-hot px-4 text-sm font-semibold text-bg hover:brightness-105">
           <LineChart aria-hidden className="size-4" />
           Open chart
         </button>
         {onPaperBuy
           ? sizes.slice(0, 2).map((usd) => (
-              <button key={usd} type="button" onClick={() => onPaperBuy(token, usd)} className="h-9 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-chip">
+              <button key={usd} type="button" onClick={() => onPaperBuy(token, usd)} className="h-9 rounded-md border border-line px-3.5 text-sm font-medium hover:bg-chip">
                 Paper buy ${usd.toLocaleString()}
               </button>
             ))
           : null}
-        <button type="button" aria-pressed={starred} onClick={() => onStar(token)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-chip">
+        <button type="button" aria-pressed={starred} onClick={() => onStar(token)} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3.5 text-sm font-medium hover:bg-chip">
           <Star aria-hidden className={cn("size-4", starred && "text-hot")} fill={starred ? "currentColor" : "none"} />
           {starred ? "Starred" : "Star"}
         </button>
-        <button type="button" onClick={() => onCopy(token.address)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-chip">
+        <button type="button" onClick={() => onCopy(token.address)} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3.5 text-sm font-medium hover:bg-chip">
           <Copy aria-hidden className="size-4" />
           Copy address
         </button>

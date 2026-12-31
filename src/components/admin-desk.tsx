@@ -81,7 +81,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
           <span className="grid size-16 place-items-center rounded-full bg-chip font-display text-2xl font-bold ring-1 ring-inset ring-fg/10">{(displayName || handle || me.name || "?").slice(0, 1).toUpperCase()}</span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Your profile</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">Your profile</h2>
           <p className="truncate text-xs text-faint">{me.email || "Signed in"} · {me.role === "admin" ? "Admin" : "Member"}</p>
           <p className="mt-1 text-xs text-muted">{me.followers} followers · {me.following} following</p>
         </div>
@@ -140,7 +140,7 @@ export function ProfileCard({ me, onSaved }: { me: Me; onSaved: (me: Me) => void
             })
             .catch(() => toast("Could not save the profile"));
         }}
-        className="mt-3 h-11 rounded-full bg-fg px-5 text-sm font-semibold text-bg"
+        className="mt-3 h-11 rounded-md bg-fg px-5 text-sm font-semibold text-bg"
       >
         Save profile
       </button>
@@ -194,7 +194,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
   }
 
   const tabs = (
-    <div role="tablist" aria-label="Admin" className="flex rounded-full border border-line bg-raise p-0.5">
+    <div role="tablist" aria-label="Admin" className="flex rounded-md border border-line bg-raise p-0.5">
       {(["accounts", "growth", "revenue", "launch", "seasons", "errors", "feedback"] as const).map((id) => (
         <button
           key={id}
@@ -202,7 +202,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
           role="tab"
           aria-selected={tab === id}
           onClick={() => setTab(id)}
-          className={cn("h-7 rounded-full px-3 text-xs font-medium", tab === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
+          className={cn("h-7 rounded-md px-3 text-xs font-medium", tab === id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
         >
           {id === "accounts" ? "Accounts" : id === "growth" ? "Growth" : id === "revenue" ? "Revenue" : id === "launch" ? "Launch" : id === "seasons" ? "Seasons" : id === "errors" ? "Errors" : "Feedback"}
         </button>
@@ -215,7 +215,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
       <div className={cn("mx-auto flex flex-col gap-3", tab === "accounts" ? "max-w-3xl" : "max-w-5xl")}>
         <div className="flex items-center justify-between gap-2">
           {error ? <span /> : tabs}
-          <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
+          <button type="button" className="h-8 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
             Done
           </button>
         </div>
@@ -229,7 +229,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         {!error && tab === "accounts" ? (
           <>
             <div>
-              <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Accounts</h2>
+              <h2 className="font-display text-[1.625rem] font-bold leading-tight">Accounts</h2>
               <p className="text-sm text-muted">The first account is the admin. Ban an account, clear a bio, or set a plan by hand. A plan set here has no end date and replaces any paid time.</p>
             </div>
         {rows.length > 0 || q || filter !== "all" ? <SiteControlsCard /> : null}
@@ -254,7 +254,7 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
                   setFilter(f.id);
                   setOffset(0);
                 }}
-                className={cn("h-8 rounded-full px-3 text-xs font-medium", filter === f.id ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise")}
+                className={cn("h-8 rounded-md px-3 text-xs font-medium", filter === f.id ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise")}
               >
                 {f.label}
               </button>
@@ -283,15 +283,15 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
             <p className="mt-1 text-sm">{row.handle ? `@${row.handle}` : "No handle"}{row.bio ? ` — ${row.bio}` : ""}</p>
             {row.role !== "admin" ? (
               <div className="mt-2 flex flex-wrap gap-1">
-                <button type="button" onClick={() => act(row.userId, { banned: !row.banned })} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+                <button type="button" onClick={() => act(row.userId, { banned: !row.banned })} className="h-8 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line">
                   {row.banned ? "Unban" : "Ban"}
                 </button>
                 {(["free", "starter", "desk", "unlimited"] as const).map((plan) => (
-                  <button key={plan} type="button" onClick={() => act(row.userId, { plan })} className={cn("h-8 rounded-full px-3 text-xs font-medium", row.plan === plan ? "bg-fg text-bg" : "border border-line hover:bg-raise")}>
+                  <button key={plan} type="button" onClick={() => act(row.userId, { plan })} className={cn("h-8 rounded-md px-3 text-xs font-medium", row.plan === plan ? "bg-fg text-bg" : "border border-line hover:bg-raise")}>
                     {plan}
                   </button>
                 ))}
-                <button type="button" onClick={() => act(row.userId, { clearBio: true })} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+                <button type="button" onClick={() => act(row.userId, { clearBio: true })} className="h-8 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line">
                   Clear bio
                 </button>
                 <ResetLinkButton userId={row.userId} />
@@ -301,11 +301,11 @@ export function AdminDesk({ onClose }: { onClose: () => void }) {
         ))}
         {total > PAGE_SIZE ? (
           <div className="flex items-center justify-between gap-2 py-1">
-            <button type="button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))} className="h-9 rounded-full border border-line px-4 text-xs font-medium text-muted hover:bg-raise disabled:opacity-40">
+            <button type="button" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))} className="h-9 rounded-md border border-line px-4 text-xs font-medium text-muted hover:bg-raise disabled:opacity-40">
               Newer
             </button>
             <span className="text-xs tabular-nums text-faint">{pageLabel(offset, rows.length, total)}</span>
-            <button type="button" disabled={offset + rows.length >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)} className="h-9 rounded-full border border-line px-4 text-xs font-medium text-muted hover:bg-raise disabled:opacity-40">
+            <button type="button" disabled={offset + rows.length >= total || loading} onClick={() => setOffset(offset + PAGE_SIZE)} className="h-9 rounded-md border border-line px-4 text-xs font-medium text-muted hover:bg-raise disabled:opacity-40">
               Older
             </button>
           </div>
@@ -350,7 +350,7 @@ function ResetLinkButton({ userId }: { userId: string }) {
             .catch(() => toast("Could not make a reset link"))
             .finally(() => setBusy(false));
         }}
-        className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line disabled:opacity-40"
+        className="h-8 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line disabled:opacity-40"
       >
         {link ? "New reset link" : "Password reset link"}
       </button>
@@ -361,7 +361,7 @@ function ResetLinkButton({ userId }: { userId: string }) {
           </p>
           <div className="mt-2 flex items-center gap-2">
             <input readOnly value={link.url} aria-label="Reset link" onFocus={(event) => event.currentTarget.select()} className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-bg px-2 font-mono text-[11px] outline-none" />
-            <button type="button" onClick={() => copy(link.url)} className="h-8 shrink-0 rounded-full bg-fg px-3 text-xs font-semibold text-bg">
+            <button type="button" onClick={() => copy(link.url)} className="h-8 shrink-0 rounded-md bg-fg px-3 text-xs font-semibold text-bg">
               Copy
             </button>
           </div>

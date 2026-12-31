@@ -127,7 +127,7 @@ export function SwapStatusCard({
         <span
           aria-hidden
           className={cn(
-            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
+            "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md",
             run.stage === "done" ? "bg-up text-bg" : bad ? "bg-down text-bg" : "text-hot",
           )}
         >

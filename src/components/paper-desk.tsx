@@ -104,18 +104,18 @@ export function PaperDesk({
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Portfolio</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight">Portfolio</h2>
             <p className="text-sm text-muted">Paper book plus all your wallets in one view. Paper fills are not real orders.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ShareResultsButton label="Share" />
-            <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
+            <button type="button" className="h-8 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={onClose}>
               Done
             </button>
           </div>
         </div>
         {mission ? <p className="rounded-xl bg-raise px-3 py-2 text-sm text-muted">{mission}</p> : null}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-4 sm:grid-cols-5">
           <Card label="Equity" value={pnl(stats.equity - START_CASH)} hint={money(stats.equity)} tone={stats.equity - START_CASH} />
           <Card label="Cash" value={money(book.cash)} hint="available" />
           <Card label="Open PnL" value={pnl(stats.unrealized)} hint="unrealized" tone={stats.unrealized} />
@@ -174,7 +174,7 @@ export function PaperDesk({
                 max={5000}
                 value={book.copySize}
                 onChange={(event) => onCopySize(Number(event.target.value))}
-                className="h-8 w-20 rounded-full border border-line bg-raise px-2 text-sm text-fg outline-none"
+                className="h-8 w-20 rounded-md border border-line bg-raise px-2 text-sm text-fg outline-none"
               />
             </label>
           </div>
@@ -212,7 +212,7 @@ export function PaperDesk({
                   <button
                     type="button"
                     onClick={() => onSell(lot.tokenId, 1)}
-                    className="h-8 rounded-full bg-down px-2.5 text-xs font-semibold text-fg"
+                    className="h-8 rounded-md bg-down px-2.5 text-xs font-semibold text-fg"
                   >
                     Close
                   </button>
@@ -226,7 +226,7 @@ export function PaperDesk({
                         <span
                           key={order.id}
                           className={cn(
-                            "inline-flex h-8 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium",
+                            "inline-flex h-8 items-center gap-1 rounded-md pl-2.5 pr-1 text-xs font-medium",
                             order.side === "sell" && order.kind === "stop" ? "bg-down/10 text-down" : "bg-up/10 text-up",
                           )}
                         >
@@ -236,7 +236,7 @@ export function PaperDesk({
                             type="button"
                             onClick={() => orders.onCancel(order.id)}
                             aria-label={`Cancel ${orderLabel(order).toLowerCase()} on ${lot.symbol}`}
-                            className="grid size-6 place-items-center rounded-full hover:bg-raise"
+                            className="grid size-6 place-items-center rounded-md hover:bg-raise"
                           >
                             ×
                           </button>
@@ -247,7 +247,7 @@ export function PaperDesk({
                         key={tp}
                         type="button"
                         onClick={() => orders.onQuick(lot.tokenId, "tp", tp)}
-                        className="h-8 rounded-full border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
+                        className="h-8 rounded-md border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
                       >
                         + TP {(1 + tp / 100).toFixed(0)}x
                       </button>
@@ -257,7 +257,7 @@ export function PaperDesk({
                         key={sl}
                         type="button"
                         onClick={() => orders.onQuick(lot.tokenId, "sl", sl)}
-                        className="h-8 rounded-full border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
+                        className="h-8 rounded-md border border-line px-2.5 text-xs font-medium text-muted hover:text-fg"
                       >
                         + SL -{sl}%
                       </button>
@@ -270,7 +270,7 @@ export function PaperDesk({
                       key={tp}
                       type="button"
                       onClick={() => onStops(lot.tokenId, lot.tpPct === tp ? null : tp, lot.slPct)}
-                      className={cn("h-8 rounded-full px-2.5 text-xs font-medium", lot.tpPct === tp ? "bg-up text-bg" : "border border-line text-muted hover:text-fg")}
+                      className={cn("h-8 rounded-md px-2.5 text-xs font-medium", lot.tpPct === tp ? "bg-up text-bg" : "border border-line text-muted hover:text-fg")}
                     >
                       TP +{tp}%
                     </button>
@@ -280,7 +280,7 @@ export function PaperDesk({
                       key={sl}
                       type="button"
                       onClick={() => onStops(lot.tokenId, lot.tpPct, lot.slPct === sl ? null : sl)}
-                      className={cn("h-8 rounded-full px-2.5 text-xs font-medium", lot.slPct === sl ? "bg-down text-white" : "border border-line text-muted hover:text-fg")}
+                      className={cn("h-8 rounded-md px-2.5 text-xs font-medium", lot.slPct === sl ? "bg-down text-white" : "border border-line text-muted hover:text-fg")}
                     >
                       SL -{sl}%
                     </button>
@@ -295,7 +295,7 @@ export function PaperDesk({
           <section aria-label="Open orders" className="rounded-2xl border border-line bg-panel">
             <div className="flex items-center justify-between px-3 py-2">
               <h3 className="text-sm font-semibold tracking-tight">Open orders</h3>
-              <button type="button" onClick={orders.onCancelAll} className="h-8 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+              <button type="button" onClick={orders.onCancelAll} className="h-8 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
                 Cancel all
               </button>
             </div>
@@ -321,7 +321,7 @@ export function PaperDesk({
                     <button
                       type="button"
                       onClick={() => orders.onCancel(order.id)}
-                      className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise"
+                      className="h-8 rounded-md border border-line px-3 text-xs font-medium hover:bg-raise"
                     >
                       Cancel
                     </button>
@@ -363,21 +363,21 @@ export function PaperDesk({
               link.click();
               URL.revokeObjectURL(url);
             }}
-            className="h-10 rounded-full border border-line px-4 text-sm font-medium hover:bg-raise"
+            className="h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-raise"
           >
             Export CSV
           </button>
           {confirmReset ? (
             <>
-              <button type="button" onClick={onReset} className="h-10 rounded-full bg-down px-4 text-sm font-semibold text-fg">
+              <button type="button" onClick={onReset} className="h-10 rounded-md bg-down px-4 text-sm font-semibold text-fg">
                 Confirm reset
               </button>
-              <button type="button" onClick={() => setConfirmReset(false)} className="h-10 rounded-full border border-line px-4 text-sm text-muted hover:bg-raise hover:text-fg">
+              <button type="button" onClick={() => setConfirmReset(false)} className="h-10 rounded-md border border-line px-4 text-sm text-muted hover:bg-raise hover:text-fg">
                 Cancel
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => setConfirmReset(true)} className="h-10 rounded-full border border-line px-4 text-sm text-muted hover:border-down/50 hover:text-down">
+            <button type="button" onClick={() => setConfirmReset(true)} className="h-10 rounded-md border border-line px-4 text-sm text-muted hover:border-down/50 hover:text-down">
               Reset paper account
             </button>
           )}
@@ -402,9 +402,9 @@ function stopLevels(book: Book, orders: PaperOrder[] = []): Record<string, StopA
 
 function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: number }) {
   return (
-    <div className="rounded-2xl border border-line bg-panel px-4 py-3.5">
+    <div className="min-w-0">
       <div className="eyebrow">{label}</div>
-      <div className={cn("mt-1.5 text-xl font-semibold tracking-tight tabular-nums", tone !== undefined && (tone >= 0 ? "text-up" : "text-down"))}>{value}</div>
+      <div className={cn("mt-1 text-xl font-semibold tabular-nums", tone !== undefined && Math.abs(tone) >= 0.005 && (tone > 0 ? "text-up" : "text-down"))}>{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-faint">{hint}</div> : null}
     </div>
   );
@@ -428,32 +428,31 @@ function StartHere({
     ["Set a stop loss", "Decide where you would get out before you get in."],
   ];
   return (
-    <section aria-labelledby="start-here-title" className="rounded-2xl border border-hot/30 bg-hot/5 p-4">
-      <h3 id="start-here-title" className="font-display text-lg font-bold tracking-[-0.02em]">Start here</h3>
+    <section aria-labelledby="start-here-title" className="rounded-md border border-line bg-panel p-4">
+      <h3 id="start-here-title" className="font-display text-lg font-bold">Start here</h3>
       <p className="mt-0.5 text-sm text-muted">This book is empty. Your first paper trade takes about a minute.</p>
-      <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+      <ol className="mt-4 grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-3">
         {steps.map(([title, body], index) => (
-          <li key={title} className="rounded-xl border border-line bg-panel p-3">
-            <span className="grid size-6 place-items-center rounded-full bg-hot text-xs font-bold text-bg" aria-hidden>
-              {index + 1}
-            </span>
-            <p className="mt-2 text-sm font-semibold">{title}</p>
-            <p className="mt-0.5 text-xs text-muted">{body}</p>
+          <li key={title}>
+            <p className="text-sm font-semibold">
+              {index + 1}. {title}
+            </p>
+            <p className="mt-0.5 text-sm text-muted">{body}</p>
           </li>
         ))}
       </ol>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!paperOn && onEnablePaper ? (
-          <button type="button" onClick={onEnablePaper} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+          <button type="button" onClick={onEnablePaper} className="h-9 rounded-md bg-hot px-4 text-sm font-semibold text-bg">
             Turn on paper trading
           </button>
         ) : onQuickBuy ? (
-          <button type="button" onClick={onQuickBuy} className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+          <button type="button" onClick={onQuickBuy} className="h-9 rounded-md bg-hot px-4 text-sm font-semibold text-bg">
             Quick buy
           </button>
         ) : null}
         {onGuides ? (
-          <button type="button" onClick={onGuides} className="h-9 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <button type="button" onClick={onGuides} className="h-9 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             Guides
           </button>
         ) : null}

@@ -89,7 +89,7 @@ function Chips<T extends string | number>({
   onChange: (next: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex items-center gap-0.5 rounded-full bg-raise p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex items-center gap-0.5 rounded-md bg-raise p-0.5">
       {options.map((option) => {
         const on = option.id === value;
         return (
@@ -110,7 +110,7 @@ function Chips<T extends string | number>({
               requestAnimationFrame(() => group?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
             }}
             className={cn(
-              "h-6 rounded-full px-2.5 text-[0.6875rem] font-medium tabular-nums",
+              "h-6 rounded-md px-2.5 text-[0.6875rem] font-medium tabular-nums",
               on ? "bg-chip text-fg shadow-sm" : "text-faint hover:text-fg",
             )}
           >
@@ -220,7 +220,7 @@ export function LaunchFeed({
           type="button"
           onClick={() => setPaused((on) => !on)}
           aria-pressed={paused}
-          className="inline-flex h-7 items-center gap-1 rounded-full border border-line px-2.5 text-[0.6875rem] font-medium text-muted hover:border-faint hover:text-fg"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-[0.6875rem] font-medium text-muted hover:border-faint hover:text-fg"
         >
           {paused ? <Play className="size-3" aria-hidden /> : <Pause className="size-3" aria-hidden />}
           {paused ? "Resume" : "Pause"}
@@ -243,7 +243,7 @@ export function LaunchFeed({
               id="launch-buy-size"
               value={buy.usd}
               onChange={(event) => updateBuy({ usd: Number(event.target.value) })}
-              className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
+              className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
             >
               {usdSizes.map((size) => (
                 <option key={size} value={size}>
@@ -256,7 +256,7 @@ export function LaunchFeed({
               id="launch-buy-size"
               value={buy.sol}
               onChange={(event) => updateBuy({ sol: Number(event.target.value) })}
-              className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
+              className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
             >
               {SOL_SIZES.map((size) => (
                 <option key={size} value={size}>
@@ -286,7 +286,7 @@ export function LaunchFeed({
             id="launch-liq"
             value={filters.minLiq}
             onChange={(event) => updateFilters({ minLiq: Number(event.target.value) })}
-            className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
+            className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
           >
             {LIQ_STEPS.map((step) => (
               <option key={step} value={step}>
@@ -303,7 +303,7 @@ export function LaunchFeed({
             id="launch-age"
             value={filters.maxAge}
             onChange={(event) => updateFilters({ maxAge: Number(event.target.value) })}
-            className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
+            className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs tabular-nums text-fg outline-none hover:border-faint"
           >
             {AGE_STEPS.map((step) => (
               <option key={step} value={step}>
@@ -355,7 +355,7 @@ export function LaunchFeed({
               <button
                 type="button"
                 onClick={() => updateFilters({ ...DEFAULT_LAUNCH_FILTERS, maxAge: 1440 })}
-                className="mt-2 h-7 rounded-full bg-chip px-3 text-xs font-medium text-fg hover:bg-line"
+                className="mt-2 h-7 rounded-md bg-chip px-3 text-xs font-medium text-fg hover:bg-line"
               >
                 Show all {feed.rows.length}
               </button>
@@ -458,7 +458,7 @@ function LaunchRow({
             >
               {dexLabel(row.dex)}
             </span>
-            {fresh ? <span className="shrink-0 rounded bg-up/15 px-1 text-[0.625rem] font-bold uppercase tracking-wide text-up">New</span> : null}
+            {fresh ? <span className="shrink-0 rounded bg-up/15 px-1 text-[0.625rem] font-bold text-up">New</span> : null}
             <LiveRugChip address={row.address} chain={row.chain} />
           </span>
           <span className="block truncate text-xs text-faint">
@@ -498,7 +498,7 @@ function LaunchRow({
           disabled={buyDisabled}
           title={buyHint}
           aria-label={buyHint}
-          className="inline-flex h-7 min-w-[72px] items-center md:min-w-[84px] justify-center gap-1 rounded-full bg-up/15 px-2.5 text-[0.6875rem] font-semibold tabular-nums text-up ring-1 ring-inset ring-up/30 hover:bg-up/25 disabled:opacity-50"
+          className="inline-flex h-7 min-w-[72px] items-center md:min-w-[84px] justify-center gap-1 rounded-md bg-up/15 px-2.5 text-[0.6875rem] font-semibold tabular-nums text-up ring-1 ring-inset ring-up/30 hover:bg-up/25 disabled:opacity-50"
         >
           <Zap className="size-3" aria-hidden />
           {buyText}

@@ -115,7 +115,7 @@ export function PlatformProfileView({
               setAnswer(null);
               setRetry((n) => n + 1);
             }}
-            className="mt-4 h-10 rounded-full bg-hot px-5 text-sm font-semibold text-bg"
+            className="mt-4 h-10 rounded-md bg-hot px-5 text-sm font-semibold text-bg"
           >
             Try again
           </button>
@@ -192,7 +192,7 @@ function Loaded({
           tags={
             profile.badges.length && platform === "hyperliquid"
               ? profile.badges.map((badge) => (
-                  <span key={badge.label} className="rounded-full bg-chip px-2 py-0.5 text-xs font-medium text-muted">
+                  <span key={badge.label} className="rounded-md bg-chip px-2 py-0.5 text-xs font-medium text-muted">
                     {badge.label}
                   </span>
                 ))
@@ -220,7 +220,7 @@ function Loaded({
                 rel="noopener noreferrer"
                 aria-label={`See this trader on ${profile.source}`}
                 title={`See this trader on ${profile.source}`}
-                className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+                className="tap grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg"
               >
                 <ExternalLink className="size-4" aria-hidden />
               </a>
@@ -229,7 +229,7 @@ function Loaded({
           chartTitle={real || !sim ? "Realized P&L" : `If you copied them, $${sim.sizeUsd} a trade`}
           chartAside={
             !real && sim ? (
-              <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-muted" title="A simulation, not this trader's own P&L">
+              <span className="rounded-md border border-line px-2.5 py-1 text-xs font-medium text-muted" title="A simulation, not this trader's own P&L">
                 Simulation
               </span>
             ) : null
@@ -300,7 +300,7 @@ function Loaded({
 
 function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="tap grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg">
       {children}
     </button>
   );
@@ -350,7 +350,7 @@ function CopyCheck({ profile }: { profile: PlatformProfile }) {
         <h2 className="text-sm font-semibold tracking-tight">Before you copy</h2>
         {fairPlay ? (
           <span
-            className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold", fairPlay === "clean" ? "bg-up/15 text-up" : fairPlay === "flagged" ? "bg-down/15 text-down" : "bg-chip text-fg")}
+            className={cn("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold", fairPlay === "clean" ? "bg-up/15 text-up" : fairPlay === "flagged" ? "bg-down/15 text-down" : "bg-chip text-fg")}
             title="copy.top's fair-play verdict"
           >
             <Icon className="size-3.5" aria-hidden />
@@ -444,7 +444,7 @@ function Positions({ profile, onOpenCoin }: { profile: PlatformProfile; onOpenCo
         <p className="mt-4 text-sm text-muted">{profile.openCount == null ? "Open positions aren't available right now." : "No open positions right now."}</p>
       )}
       {rows.length > FIRST ? (
-        <button type="button" onClick={() => setAll((on) => !on)} className="mt-2 h-10 w-full rounded-full border border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={() => setAll((on) => !on)} className="mt-2 h-10 w-full rounded-md border border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           {all ? "Show fewer" : `Show all ${rows.length}`}
         </button>
       ) : null}

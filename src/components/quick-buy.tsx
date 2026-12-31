@@ -43,7 +43,7 @@ function Coin({ token, className }: { token: Pick<Token, "symbol" | "image">; cl
     return (
       <span
         aria-hidden
-        style={{ backgroundImage: `linear-gradient(135deg, hsl(${hue} 70% 60% / 0.34), hsl(${(hue + 50) % 360} 60% 50% / 0.16))` }}
+        style={{ backgroundColor: `hsl(${hue} 32% 50% / 0.32)` }}
         className={cn("grid shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold ring-1 ring-inset ring-fg/10", className)}
       >
         {(token.symbol || "?").slice(0, 1).toUpperCase()}
@@ -55,7 +55,7 @@ function Coin({ token, className }: { token: Pick<Token, "symbol" | "image">; cl
 
 function Change({ label, value }: { label: string; value: number }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-raise px-2 py-0.5 text-[0.6875rem] tabular-nums">
+    <span className="inline-flex items-center gap-1 rounded-md bg-raise px-2 py-0.5 text-[0.6875rem] tabular-nums">
       <span className="text-faint">{label}</span>
       <span className={value >= 0 ? "text-up" : "text-down"}>{pct(value)}</span>
     </span>
@@ -201,11 +201,11 @@ export function QuickBuy({
       className="pt-safe pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none"
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-2">
-        <button type="button" onClick={onClose} aria-label="Close quick buy" className="tap grid size-10 place-items-center rounded-full hover:bg-raise">
+        <button type="button" onClick={onClose} aria-label="Close quick buy" className="tap grid size-10 place-items-center rounded-md hover:bg-raise">
           <ArrowLeft aria-hidden className="size-5" />
         </button>
-        <h2 className="font-display text-xl font-bold tracking-[-0.02em]">Quick buy</h2>
-        <div role="radiogroup" aria-label="Buy with" className="ml-auto flex rounded-full bg-raise p-0.5">
+        <h2 className="font-display text-xl font-bold">Quick buy</h2>
+        <div role="radiogroup" aria-label="Buy with" className="ml-auto flex rounded-md bg-raise p-0.5">
           {(["paper", "wallet"] as const).map((id) => (
             <button
               key={id}
@@ -217,7 +217,7 @@ export function QuickBuy({
                 setDone(null);
                 setPrefs((current) => ({ ...current, mode: id }));
               }}
-              className={cn("h-8 rounded-full px-3.5 text-xs font-semibold", mode === id ? "bg-hot text-bg" : "text-muted")}
+              className={cn("h-8 rounded-md px-3.5 text-xs font-semibold", mode === id ? "bg-fg text-bg" : "text-muted")}
             >
               {id === "paper" ? "Paper" : "Wallet"}
             </button>
@@ -246,7 +246,7 @@ export function QuickBuy({
                     setPicked(null);
                     setDone(null);
                   }}
-                  className="h-9 rounded-full border border-line px-3 text-xs font-medium text-muted hover:text-fg"
+                  className="h-9 rounded-md border border-line px-3 text-xs font-medium text-muted hover:text-fg"
                 >
                   Change
                 </button>
@@ -260,7 +260,7 @@ export function QuickBuy({
                 <button
                   type="button"
                   onClick={() => onChart(coin)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-raise px-3 text-xs font-medium hover:bg-chip"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-raise px-3 text-xs font-medium hover:bg-chip"
                 >
                   <LineChart aria-hidden className="size-3.5" />
                   Chart
@@ -270,7 +270,7 @@ export function QuickBuy({
                 <Change label="5m" value={coin.change.m5} />
                 <Change label="1h" value={coin.change.h1} />
                 <Change label="24h" value={coin.change.h24} />
-                <span className="inline-flex items-center rounded-full bg-raise px-2 py-0.5 text-[0.6875rem] text-faint">
+                <span className="inline-flex items-center rounded-md bg-raise px-2 py-0.5 text-[0.6875rem] text-faint">
                   Liq <span className="ml-1 text-fg tabular-nums">{money(coin.liquidity)}</span>
                 </span>
               </div>
@@ -368,7 +368,7 @@ export function QuickBuy({
           </div>
         ) : (
           <div className="flex flex-col gap-3 p-4">
-            <label className="flex h-12 items-center gap-2 rounded-full border border-line bg-panel px-4 focus-within:border-faint">
+            <label className="flex h-12 items-center gap-2 rounded-md border border-line bg-panel px-4 focus-within:border-faint">
               <Search aria-hidden className="size-4 text-faint" />
               <input
                 value={query}
@@ -378,7 +378,7 @@ export function QuickBuy({
                 className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint"
               />
               {query ? (
-                <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="tap grid size-8 place-items-center rounded-full text-faint">
+                <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="tap grid size-8 place-items-center rounded-md text-faint">
                   <X aria-hidden className="size-4" />
                 </button>
               ) : null}
@@ -396,7 +396,7 @@ export function QuickBuy({
                         type="button"
                         onClick={() => token && setPicked(token)}
                         disabled={!token}
-                        className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-panel pr-3.5 pl-1.5 text-sm font-semibold disabled:opacity-50"
+                        className="flex h-10 shrink-0 items-center gap-2 rounded-md border border-line bg-panel pr-3.5 pl-1.5 text-sm font-semibold disabled:opacity-50"
                       >
                         <Coin token={token ?? { symbol: lot.symbol }} className="size-7" />
                         {lot.symbol}

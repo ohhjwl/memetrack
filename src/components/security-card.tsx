@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
  */
 
 const input = "h-10 w-full rounded-xl border border-line bg-panel px-3 text-sm outline-none placeholder:text-faint focus:border-hot";
-const primary = "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-hot px-4 text-sm font-bold text-bg hover:brightness-105 disabled:opacity-50";
-const secondary = "inline-flex h-10 items-center justify-center gap-2 rounded-full border border-line px-4 text-sm font-semibold hover:bg-raise disabled:opacity-50";
+const primary = "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-hot px-4 text-sm font-bold text-bg hover:brightness-105 disabled:opacity-50";
+const secondary = "inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line px-4 text-sm font-semibold hover:bg-raise disabled:opacity-50";
 
 type Step =
   | { kind: "idle" }
@@ -41,7 +41,7 @@ function secretOf(uri: string) {
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section data-find={title} className="rounded-2xl border border-line bg-panel p-5">
-      <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">{title}</h3>
+      <h3 className="font-display text-[1.5rem] font-bold leading-tight">{title}</h3>
       {note ? <p className="mt-1 text-sm text-muted">{note}</p> : null}
       <div className="mt-4 flex flex-col gap-4">{children}</div>
     </section>
@@ -164,7 +164,7 @@ function TwoFactorBlock() {
   const status = (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        <span className={cn("grid size-9 place-items-center rounded-full", enabled ? "bg-hot/15 text-hot" : "bg-raise text-muted")} aria-hidden>
+        <span className={cn("grid size-9 place-items-center rounded-md", enabled ? "bg-hot/15 text-hot" : "bg-raise text-muted")} aria-hidden>
           <ShieldCheck className="size-4" />
         </span>
         <div>
@@ -424,7 +424,7 @@ function ActivityBlock() {
             <li key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm">
               <span className="min-w-0">
                 <span className="font-semibold">{deviceLabel(row.userAgent)}</span>
-                {row.current ? <span className="ml-2 rounded-full bg-hot/15 px-2 py-0.5 text-xs font-semibold text-hot">This device</span> : null}
+                {row.current ? <span className="ml-2 rounded-md bg-hot/15 px-2 py-0.5 text-xs font-semibold text-hot">This device</span> : null}
                 <span className="block text-xs text-muted">Signed in {ago(row.createdAt)}</span>
               </span>
               {row.current ? null : (

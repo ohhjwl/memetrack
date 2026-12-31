@@ -233,7 +233,7 @@ export function TaxReport({
                 aria-pressed={on}
                 onClick={() => update({ off: on ? [...prefs.off, address] : prefs.off.filter((item) => item !== address) })}
                 className={cn(
-                  "h-7 rounded-full border px-2.5 text-xs font-medium transition-colors",
+                  "h-7 rounded-md border px-2.5 text-xs font-medium transition-colors",
                   on ? "border-hot/40 bg-hot/10 text-fg" : "border-line text-faint line-through hover:text-muted",
                 )}
                 title={address}
@@ -286,7 +286,7 @@ export function TaxReport({
             type="button"
             disabled={empty}
             onClick={item.run}
-            className="h-9 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-raise disabled:opacity-50"
+            className="h-9 rounded-md border border-line px-3.5 text-sm font-medium hover:bg-raise disabled:opacity-50"
             title={item.hint}
           >
             {item.label}
@@ -296,7 +296,7 @@ export function TaxReport({
           type="button"
           disabled={empty}
           onClick={printReport}
-          className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
+          className="h-9 rounded-md bg-hot px-4 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
         >
           Print / Save PDF
         </button>
@@ -387,7 +387,7 @@ function PeriodTable({ rows, group, total, year }: { rows: Array<Totals & { key:
 function WalletTable({ rows }: { rows: Array<Totals & { key: string; label: string }> }) {
   return (
     <div className="mt-3 rounded-xl border border-line">
-      <h4 className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">By wallet</h4>
+      <h4 className="px-3 py-2 text-xs font-semibold text-muted">By wallet</h4>
       {rows.map((row) => (
         <div key={row.key} className="flex items-center gap-3 border-t border-line px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 truncate font-medium" title={row.key}>

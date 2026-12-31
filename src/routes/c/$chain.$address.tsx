@@ -71,14 +71,13 @@ function CoinPage() {
   const { coin, chain, address, at } = Route.useLoaderData();
   return (
     <div className="landing flex min-h-dvh flex-col items-center px-4 py-8 sm:py-12">
-      <div className="landing-glow" aria-hidden="true" />
       <main id="main" className="relative z-10 w-full max-w-4xl">
         <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
           <LogoMark size={24} className="shrink-0" />
           MemeTrack
         </Link>
         {coin ? <CoinBody coin={coin} at={at} /> : <NotFound chain={chain} address={address} />}
-        <p className="mt-8 text-xs leading-relaxed text-white/45">
+        <p className="mt-8 text-xs leading-relaxed text-faint">
           Market data from DexScreener, refreshed about every 15 seconds. Memecoins are extremely risky. Not financial advice.
         </p>
       </main>
@@ -96,26 +95,26 @@ function CoinBody({ coin, at }: { coin: CoinPageData; at: number }) {
     <>
       <header className="mt-8 flex items-center gap-4">
         {coin.image ? (
-          <img src={coin.image} alt="" width={64} height={64} className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/10 sm:size-16" />
+          <img src={coin.image} alt="" width={64} height={64} className="size-14 shrink-0 rounded-2xl object-cover ring-1 ring-line sm:size-16" />
         ) : (
-          <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/[0.06] font-display text-2xl font-bold text-hot sm:size-16">
+          <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-raise font-display text-2xl font-bold text-hot sm:size-16">
             {(symbol[0] ?? "?").toUpperCase()}
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">${symbol}</h1>
-          <p className="truncate text-sm text-white/60">
+          <h1 className="font-display text-[2rem] font-bold leading-tight sm:text-[2.5rem]">${symbol}</h1>
+          <p className="truncate text-sm text-faint">
             {name} · {CHAIN_LABEL[coin.chain] ?? coin.chain}
           </p>
         </div>
       </header>
 
       <div className="mt-6 flex flex-wrap items-end gap-x-4 gap-y-1">
-        <p className="font-display text-[2.75rem] font-bold leading-none tracking-[-0.03em] tabular-nums sm:text-[3.5rem]">{priceText(coin.price)}</p>
-        <p className={cn("pb-1.5 text-lg font-semibold tabular-nums", day > 0 ? "text-up" : day < 0 ? "text-down" : "text-white/60")}>{pctText(day)} 24h</p>
+        <p className="font-display text-[2.75rem] font-bold leading-none tabular-nums sm:text-[3.5rem]">{priceText(coin.price)}</p>
+        <p className={cn("pb-1.5 text-lg font-semibold tabular-nums", day > 0 ? "text-up" : day < 0 ? "text-down" : "text-faint")}>{pctText(day)} 24h</p>
       </div>
 
-      <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-4 sm:grid-cols-4">
         <Stat label="Market cap" value={compact(coin.marketCap)} />
         <Stat label="Liquidity" value={compact(coin.liquidity)} />
         <Stat label="Volume 24h" value={compact(coin.volume)} />
@@ -126,20 +125,20 @@ function CoinBody({ coin, at }: { coin: CoinPageData; at: number }) {
 
       <div className="mt-8 flex flex-wrap gap-2.5">
         <SignedOut>
-          <Link to="/login" className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+          <Link to="/login" className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
             Paper trade ${symbol} free
           </Link>
         </SignedOut>
         <SignedIn>
-          <a href={deskLink} className="rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+          <a href={deskLink} className="rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
             Open ${symbol} on the desk
           </a>
         </SignedIn>
-        <a href={explorerUrl(coin.chain, coin.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/85 hover:bg-white/5">
+        <a href={explorerUrl(coin.chain, coin.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise">
           Explorer <ExternalLink className="size-3.5" aria-hidden="true" />
         </a>
         {coin.pairUrl ? (
-          <a href={coin.pairUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white/85 hover:bg-white/5">
+          <a href={coin.pairUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise">
             DexScreener <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
         ) : null}
@@ -157,8 +156,8 @@ function CoinBody({ coin, at }: { coin: CoinPageData; at: number }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl bg-white/[0.04] px-3.5 py-3 ring-1 ring-inset ring-white/10">
-      <dt className="text-xs text-white/55">{label}</dt>
+    <div className="min-w-0">
+      <dt className="text-xs text-faint">{label}</dt>
       <dd className="mt-0.5 text-base font-semibold tabular-nums">{value}</dd>
     </div>
   );
@@ -167,9 +166,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 function ContractRow({ address }: { address: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="mt-4 flex items-center gap-2 rounded-2xl bg-white/[0.04] px-3.5 py-2.5 ring-1 ring-inset ring-white/10">
-      <span className="text-xs text-white/55">Contract</span>
-      <code className="min-w-0 flex-1 truncate font-mono text-xs text-white/80">{address}</code>
+    <div className="mt-4 flex items-center gap-2 rounded-2xl bg-raise px-3.5 py-2.5 ring-1 ring-inset ring-line">
+      <span className="text-xs text-faint">Contract</span>
+      <code className="min-w-0 flex-1 truncate font-mono text-xs text-fg">{address}</code>
       <button
         type="button"
         onClick={() => {
@@ -178,7 +177,7 @@ function ContractRow({ address }: { address: string }) {
             window.setTimeout(() => setCopied(false), 1500);
           });
         }}
-        className="tap inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white/80 hover:bg-white/10"
+        className="tap inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-fg hover:bg-chip"
       >
         {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
         {copied ? "Copied" : "Copy"}
@@ -190,14 +189,14 @@ function ContractRow({ address }: { address: string }) {
 function NotFound({ chain, address }: { chain: string; address: string }) {
   return (
     <div className="landing-card mt-10 p-6 sm:p-8">
-      <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em]">Coin not found</h1>
-      <p className="mt-2 text-sm leading-relaxed text-white/60">
+      <h1 className="font-display text-[2rem] font-bold leading-tight">Coin not found</h1>
+      <p className="mt-2 text-sm leading-relaxed text-faint">
         {chain
           ? "There's no trading pool for that address right now. It may be brand new, or the address is wrong."
           : "That link doesn't point to a coin MemeTrack can read. Links look like /c/solana/<mint> or /c/base/0x…."}
       </p>
-      {address ? <code className="mt-3 block break-all font-mono text-xs text-white/50">{address}</code> : null}
-      <Link to="/app" className="mt-5 inline-flex rounded-full bg-hot px-4 py-2.5 text-sm font-semibold text-black">
+      {address ? <code className="mt-3 block break-all font-mono text-xs text-faint">{address}</code> : null}
+      <Link to="/app" className="mt-5 inline-flex rounded-md bg-hot px-4 py-2.5 text-sm font-semibold text-bg">
         Browse trending coins
       </Link>
     </div>

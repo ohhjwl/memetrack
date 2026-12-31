@@ -97,7 +97,7 @@ function Stat({
   return (
     <div className="rounded-2xl border border-line bg-panel p-4">
       <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 font-display font-bold text-[1.75rem] leading-none tracking-[-0.03em] tabular-nums">
+      <p className="mt-1 font-display font-bold text-[1.75rem] leading-none tabular-nums">
         {value}
       </p>
       {note ? (
@@ -284,7 +284,7 @@ export function RevenueDesk() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">
             Revenue
           </h2>
           <p className="text-sm text-muted">
@@ -295,7 +295,7 @@ export function RevenueDesk() {
           <div
             role="tablist"
             aria-label="Range"
-            className="flex rounded-full border border-line bg-raise p-0.5"
+            className="flex rounded-md border border-line bg-raise p-0.5"
           >
             {RANGES.map((r) => (
               <button
@@ -305,7 +305,7 @@ export function RevenueDesk() {
                 aria-selected={range === r.id}
                 onClick={() => setRange(r.id)}
                 className={cn(
-                  "h-7 rounded-full px-2.5 text-xs font-medium sm:px-3",
+                  "h-7 rounded-md px-2.5 text-xs font-medium sm:px-3",
                   range === r.id ? "bg-fg text-bg" : "text-muted hover:text-fg",
                 )}
               >
@@ -317,7 +317,7 @@ export function RevenueDesk() {
             type="button"
             onClick={() => refresh()}
             disabled={loading}
-            className="h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
+            className="h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
           >
             {loading ? "Loading…" : "Refresh"}
           </button>

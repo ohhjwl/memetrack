@@ -97,7 +97,7 @@ export function NarrativesPanel({
               onClick={onAlerts}
               title="Alert me when a theme heats up"
               aria-label="Alert me when a theme heats up"
-              className="tap grid size-7 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg"
+              className="tap grid size-7 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg"
             >
               <BellRing className="size-3.5" aria-hidden />
             </button>
@@ -110,7 +110,7 @@ export function NarrativesPanel({
                 role="radio"
                 aria-checked={state.window === item.id}
                 onClick={() => state.setWindow(item.id)}
-                className={cn("h-7 rounded-full px-2.5 text-xs font-medium", state.window === item.id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+                className={cn("h-7 rounded-md px-2.5 text-xs font-medium", state.window === item.id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
               >
                 {item.label}
               </button>
@@ -227,7 +227,7 @@ function ThemeRow({
         </span>
         <HeatBar heat={stat.heat} />
         <span className="flex w-full min-w-0 items-center gap-1.5 pl-6 text-[0.6875rem] tabular-nums text-muted">
-          <span className={cn("shrink-0 rounded-full px-1.5 py-px text-[0.625rem] font-semibold uppercase tracking-wide", mood.className)}>{mood.label}</span>
+          <span className={cn("shrink-0 rounded-md px-1.5 py-px text-[0.625rem] font-semibold", mood.className)}>{mood.label}</span>
           <span className={cn("shrink-0 font-semibold", move >= 0 ? "text-up" : "text-down")}>{signed(move)}</span>
           <span className="min-w-0 truncate">
             {short(stat.volume)} · {stat.coins} {stat.coins === 1 ? "coin" : "coins"}

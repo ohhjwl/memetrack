@@ -123,7 +123,7 @@ function PlaceBadge({ place }: { place: number }) {
   return (
     <span
       className={cn(
-        "grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums",
+        "grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-semibold tabular-nums",
         place <= 3 ? MEDAL[place - 1] : "text-faint",
       )}
       aria-label={`Place ${place}`}
@@ -175,7 +175,7 @@ export function ContestDesk({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow text-hot">Leaderboard season · weekly</p>
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight">
               {contest ? seasonTitle(contest.week) : "Weekly contest"}
             </h2>
             <p className="text-sm text-muted">
@@ -190,7 +190,7 @@ export function ContestDesk({
                   href={seasonPath(contest.week)}
                   target="_blank"
                   rel="noreferrer"
-                  className="tap hidden h-8 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg sm:inline-flex"
+                  className="tap hidden h-8 items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg sm:inline-flex"
                 >
                   <ExternalLink className="size-3.5" aria-hidden />
                   Public page
@@ -199,7 +199,7 @@ export function ContestDesk({
                   type="button"
                   onClick={() => copyLink(seasonPath(contest.week))}
                   aria-label="Copy season link"
-                  className="tap grid size-8 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+                  className="tap grid size-8 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg"
                 >
                   <Link2 className="size-3.5" aria-hidden />
                 </button>
@@ -207,7 +207,7 @@ export function ContestDesk({
             ) : null}
             <button
               type="button"
-              className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+              className="h-8 shrink-0 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
               onClick={onClose}
             >
               Done
@@ -315,7 +315,7 @@ export function ContestDesk({
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="truncate text-[13px] font-medium">{row.name}</span>
-                            {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
+                            {row.me ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
                           </span>
                           <span className="text-[11px] tabular-nums text-faint">
                             {row.trades} {row.trades === 1 ? "trade" : "trades"}
@@ -323,7 +323,7 @@ export function ContestDesk({
                           </span>
                         </span>
                         {row.place ? (
-                          <span className="hidden shrink-0 rounded-full bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up sm:inline">
+                          <span className="hidden shrink-0 rounded-md bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up sm:inline">
                             {prizeChip(row.prize, row.reward)}
                           </span>
                         ) : null}
@@ -383,7 +383,7 @@ export function ContestDesk({
                               ) : (
                                 <span className="min-w-0 truncate text-muted">{winner.name}</span>
                               )}
-                              {winner.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
+                              {winner.me ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[10px] font-semibold text-muted">You</span> : null}
                               <span className="ml-auto shrink-0 text-[11px] text-faint">{prizeChip(winner.prize, winner.reward)}</span>
                               <span className={cn("w-24 shrink-0 text-right font-semibold tabular-nums", winner.pnl >= 0 ? "text-up" : "text-down")}>
                                 {pnl(winner.pnl)}
@@ -483,7 +483,7 @@ function SeasonGuideCard({ mine, onTrade }: { mine: Contest["mine"]; onTrade: ()
                 <span
                   aria-hidden
                   className={cn(
-                    "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                    "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-[11px] font-bold",
                     step.done ? "bg-up text-bg" : step.id === guide.next ? "bg-hot text-bg" : "border border-line text-faint",
                   )}
                 >
@@ -506,7 +506,7 @@ function SeasonGuideCard({ mine, onTrade }: { mine: Contest["mine"]; onTrade: ()
             ))}
           </ul>
           {!guide.eligible ? (
-            <button type="button" onClick={onTrade} className="mt-3 h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg hover:opacity-90">
+            <button type="button" onClick={onTrade} className="mt-3 h-9 rounded-md bg-hot px-4 text-sm font-semibold text-bg hover:opacity-90">
               Go paper trade
             </button>
           ) : null}
@@ -548,7 +548,7 @@ function MySeasons({ contest }: { contest: Contest }) {
                 </span>
                 <ShareCardButton target={{ kind: "season", week: item.week, season: item.season }} label="Share" className="h-7 shrink-0 px-2.5" />
                 {item.place ? (
-                  <span className="shrink-0 rounded-full bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up">{placeLabel(item.place)}</span>
+                  <span className="shrink-0 rounded-md bg-up/10 px-2 py-0.5 text-[10px] font-semibold text-up">{placeLabel(item.place)}</span>
                 ) : null}
                 <span className={cn("w-24 shrink-0 text-right font-semibold tabular-nums", item.pnl >= 0 ? "text-up" : "text-down")}>
                   {pnl(item.pnl)}
@@ -571,7 +571,7 @@ export function Medals({ gold, silver, bronze }: { gold: number; silver: number;
   return (
     <span className="inline-flex items-center gap-1" aria-label={`${gold} gold, ${silver} silver, ${bronze} bronze`}>
       {items.map((item) => (
-        <span key={item.label} className={cn("inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold tabular-nums", item.n ? item.cls : "bg-raise text-faint")}>
+        <span key={item.label} className={cn("inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-md px-1.5 text-[10px] font-semibold tabular-nums", item.n ? item.cls : "bg-raise text-faint")}>
           <Trophy className="size-2.5" aria-hidden />
           {item.n}
         </span>

@@ -86,14 +86,14 @@ export function FeeAccountCard() {
               type="button"
               disabled={busy}
               onClick={() => void open()}
-              className="h-8 rounded-full bg-fg px-3.5 text-xs font-medium text-bg disabled:opacity-50"
+              className="h-8 rounded-md bg-fg px-3.5 text-xs font-medium text-bg disabled:opacity-50"
             >
               {busy ? "Waiting for wallet…" : "Open fee account"}
             </button>
             <button
               type="button"
               onClick={check}
-              className="h-8 rounded-full border border-line px-3.5 text-xs font-medium hover:bg-raise"
+              className="h-8 rounded-md border border-line px-3.5 text-xs font-medium hover:bg-raise"
             >
               Check again
             </button>
@@ -107,7 +107,7 @@ export function FeeAccountCard() {
           <button
             type="button"
             onClick={check}
-            className="h-8 rounded-full border border-line px-3.5 text-xs font-medium hover:bg-raise"
+            className="h-8 rounded-md border border-line px-3.5 text-xs font-medium hover:bg-raise"
           >
             Check again
           </button>

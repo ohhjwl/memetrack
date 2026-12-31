@@ -410,8 +410,8 @@ export function LegalBody({ doc }: { doc: LegalDoc }) {
 }
 
 /** A small row of links to the three pages. `tone` matches the dark landing/login pages or the themed app. */
-export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark"; className?: string }) {
-  const link = tone === "dark" ? "text-white/60 hover:text-white" : "text-faint hover:text-fg";
+export function LegalLinks({ tone = "app", className }: { tone?: "app" | "land"; className?: string }) {
+  const link = tone === "land" ? "text-[var(--land-muted)] hover:underline" : "text-faint hover:text-fg";
   return (
     <nav aria-label="Legal" className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-xs", className)}>
       {LEGAL_DOCS.map((doc) => (
@@ -441,7 +441,7 @@ export function LegalLinks({ tone = "app", className }: { tone?: "app" | "dark";
 export function LegalPage({ doc }: { doc: LegalDoc }) {
   const meta = LEGAL_DOCS.find((item) => item.id === doc) ?? LEGAL_DOCS[0];
   return (
-    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -459,7 +459,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
               key={item.id}
               to={item.to}
               className={cn(
-                "h-8 shrink-0 rounded-full border px-3.5 text-sm leading-[30px]",
+                "h-8 shrink-0 rounded-md border px-3.5 text-sm leading-[30px]",
                 item.id === doc ? "border-fg bg-fg text-bg" : "border-line text-muted hover:bg-raise hover:text-fg",
               )}
             >
@@ -468,7 +468,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
           ))}
         </nav>
 
-        <h1 className="mt-6 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">{meta.title}</h1>
+        <h1 className="mt-6 font-display text-4xl font-bold sm:text-5xl">{meta.title}</h1>
         <p className="mt-2 text-xs text-faint">Last updated {LEGAL_UPDATED}</p>
 
         <LegalBody doc={doc} />

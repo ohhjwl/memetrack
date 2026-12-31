@@ -216,7 +216,7 @@ export function TraderBoard({
                 onClick={() =>
                   inviters ? invites.setRange(id as InviterWindow) : platform ? setPlatformRange(id as PlatformWindow) : onRange(id as BoardWindow)
                 }
-                className={cn("h-7 rounded-full px-2.5 text-xs font-medium", on ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+                className={cn("h-7 rounded-md px-2.5 text-xs font-medium", on ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
               >
                 {label}
               </button>
@@ -227,7 +227,7 @@ export function TraderBoard({
               type="button"
               aria-pressed={followOnly}
               onClick={onFollowOnly}
-              className={cn("h-7 rounded-full px-2.5 text-xs font-medium", followOnly ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg")}
+              className={cn("h-7 rounded-md px-2.5 text-xs font-medium", followOnly ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg")}
             >
               Following
             </button>
@@ -242,7 +242,7 @@ export function TraderBoard({
             role="tab"
             aria-selected={source === id}
             onClick={() => setSource(id)}
-            className={cn("h-7 shrink-0 rounded-full px-2 text-xs font-medium", source === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("h-7 shrink-0 rounded-md px-2 text-xs font-medium", source === id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             {sourceLabel(id)}
           </button>
@@ -289,7 +289,7 @@ export function TraderBoard({
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className={cn("truncate text-[0.8125rem] font-medium", limeName(row.badge) && "text-hot")}>{row.name}</span>
                     <InviteBadgeChip id={row.badge} compact />
-                    {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
+                    {row.me ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
                   </span>
                   <span className="flex items-center gap-1.5 text-[0.6875rem] tabular-nums">
                     <span className={cn("font-semibold", row.pnl >= 0 ? "text-up" : "text-down")}>{pnl(row.pnl)}</span>
@@ -310,7 +310,7 @@ export function TraderBoard({
                       void follow({ data: { id: row.id, on: !on } }).catch(() => {});
                     }}
                     className={cn(
-                      "relative z-10 shrink-0 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium",
+                      "relative z-10 shrink-0 rounded-md px-2.5 py-1 text-[0.6875rem] font-medium",
                       on ? "bg-fg text-bg" : "border border-line text-muted hover:border-faint hover:text-fg",
                     )}
                   >
@@ -382,7 +382,7 @@ function InviterBoardList({
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className={cn("truncate text-[0.8125rem] font-medium", limeName(row.badge) && "text-hot")}>{row.name}</span>
-                  {row.me ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
+                  {row.me ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[0.625rem] font-semibold text-muted">You</span> : null}
                 </span>
                 <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.6875rem] tabular-nums text-faint">
                   <InviteBadgeChip id={row.badge} />

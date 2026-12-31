@@ -174,7 +174,7 @@ export function PnlCalendar({
           <NavButton label={mode === "month" ? "Previous month" : "Previous year"} onClick={() => move(-1)}>
             ‹
           </NavButton>
-          <span className="min-w-[8.5rem] text-center font-display text-lg font-bold tracking-[-0.02em]" aria-live="polite">
+          <span className="min-w-[8.5rem] text-center font-display text-lg font-bold" aria-live="polite">
             {title}
           </span>
           <NavButton label={mode === "month" ? "Next month" : "Next year"} onClick={() => move(1)} disabled={nextDisabled}>
@@ -185,7 +185,7 @@ export function PnlCalendar({
           type="button"
           onClick={jumpToday}
           disabled={mode === "month" && atCurrentMonth && (!days.has(todayKey) || picked === todayKey)}
-          className="h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
+          className="h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
         >
           Today
         </button>
@@ -341,12 +341,12 @@ function MonthGrid({
     <div className="mt-3" role="grid" aria-label="Daily P&L">
       <div role="row" className="grid grid-cols-7 gap-1 sm:grid-cols-[repeat(7,minmax(0,1fr))_minmax(0,1.15fr)]">
         {weekdayLabels(weekStart).map((name) => (
-          <span key={name} role="columnheader" className="pb-1 text-center text-[0.6875rem] font-medium uppercase tracking-wide text-faint">
+          <span key={name} role="columnheader" className="pb-1 text-center text-[0.6875rem] font-medium text-faint">
             <span className="sm:hidden">{name.slice(0, 1)}</span>
             <span className="hidden sm:inline">{name}</span>
           </span>
         ))}
-        <span role="columnheader" className="hidden pb-1 text-center text-[0.6875rem] font-medium uppercase tracking-wide text-faint sm:block">
+        <span role="columnheader" className="hidden pb-1 text-center text-[0.6875rem] font-medium text-faint sm:block">
           Week
         </span>
       </div>
@@ -384,7 +384,7 @@ function MonthGrid({
                     <span className="flex items-center justify-between gap-1">
                       <span
                         className={cn(
-                          "grid size-5 place-items-center rounded-full text-[0.6875rem] tabular-nums",
+                          "grid size-5 place-items-center rounded-md text-[0.6875rem] tabular-nums",
                           isToday ? "bg-hot font-bold text-bg" : stat ? "text-fg/80" : "text-faint",
                         )}
                       >
@@ -506,7 +506,7 @@ function DayDetail({ dayKey: key, day, onClose }: { dayKey: string | null; day: 
         </div>
         <div className="flex items-center gap-2">
           {day ? <span className={cn("text-lg font-semibold tabular-nums", day.pnl >= 0 ? "text-up" : "text-down")}>{pnl(day.pnl)}</span> : null}
-          <button type="button" onClick={onClose} aria-label="Close day" className="tap grid size-7 place-items-center rounded-full text-muted hover:bg-chip hover:text-fg">
+          <button type="button" onClick={onClose} aria-label="Close day" className="tap grid size-7 place-items-center rounded-md text-muted hover:bg-chip hover:text-fg">
             ×
           </button>
         </div>
@@ -521,7 +521,7 @@ function DayDetail({ dayKey: key, day, onClose }: { dayKey: string | null; day: 
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{trade.symbol}</span>
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide",
+                  "rounded-md px-1.5 py-0.5 text-[0.625rem] font-semibold",
                   trade.source === "wallet" ? "bg-up/15 text-up" : "bg-hot/15 text-hot",
                 )}
               >
@@ -560,7 +560,7 @@ export function Pills<T extends string>({
     refs.current[next]?.focus();
   }
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-line bg-raise/60 p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-line bg-raise/60 p-0.5">
       {options.map((option, index) => {
         const on = option.id === value;
         return (
@@ -576,9 +576,9 @@ export function Pills<T extends string>({
             onClick={() => onChange(option.id)}
             onKeyDown={(event) => onKey(event, index)}
             className={cn(
-              "rounded-full font-medium transition-colors",
+              "rounded-md font-medium transition-colors",
               small ? "h-6 px-2.5 text-[0.6875rem]" : "h-7 px-3 text-xs",
-              on ? "bg-hot text-bg" : "text-muted hover:text-fg",
+              on ? "bg-fg text-bg" : "text-muted hover:text-fg",
             )}
           >
             {option.label}
@@ -596,7 +596,7 @@ function NavButton({ label, onClick, disabled, children }: { label: string; onCl
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="tap grid size-8 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
+      className="tap grid size-8 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
     >
       {children}
     </button>

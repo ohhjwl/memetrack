@@ -9,12 +9,12 @@ export function TagChips({ tags, muted = [] }: { tags: string[]; muted?: string[
   return (
     <span className="mt-1 flex flex-wrap gap-1">
       {tags.map((tag) => (
-        <span key={tag} className="max-w-full truncate rounded-full bg-hot/12 px-2 py-0.5 text-[0.6875rem] font-medium text-hot">
+        <span key={tag} className="max-w-full truncate rounded-md bg-hot/12 px-2 py-0.5 text-[0.6875rem] font-medium text-hot">
           {tag}
         </span>
       ))}
       {muted.map((tag) => (
-        <span key={tag} className="max-w-full truncate rounded-full border border-line px-2 py-0.5 text-[0.6875rem] text-muted">
+        <span key={tag} className="max-w-full truncate rounded-md border border-line px-2 py-0.5 text-[0.6875rem] text-muted">
           {tag}
           <span className="sr-only"> (from the buy)</span>
         </span>
@@ -33,7 +33,7 @@ export function JournalButton({ target, entries, onOpen }: { target: JournalTarg
       onClick={() => onOpen(target)}
       aria-label={label}
       title={label}
-      className={cn("tap grid size-8 shrink-0 place-items-center rounded-full hover:bg-raise", written ? "text-hot" : "text-faint hover:text-fg")}
+      className={cn("tap grid size-8 shrink-0 place-items-center rounded-md hover:bg-raise", written ? "text-hot" : "text-faint hover:text-fg")}
     >
       <NotebookPen className="size-4" aria-hidden />
     </button>
@@ -46,7 +46,7 @@ export function CoinJournal({ targets, entries, onOpen }: { targets: JournalTarg
   const both = new Set(targets.map((target) => target.trade.source)).size > 1;
   return (
     <section aria-label="Trade journal" className="mx-3 mt-3 rounded-xl border border-line">
-      <h3 className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">Trade journal</h3>
+      <h3 className="px-3 py-2 text-xs font-semibold text-muted">Trade journal</h3>
       {targets.map((target) => {
         const entry = entries[target.key];
         const { trade } = target;

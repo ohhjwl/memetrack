@@ -74,11 +74,11 @@ export function LearnDesk({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Learn</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Learn</h2>
         <p className="text-xs text-faint">
           {me.plan === "free" ? `${clock(left)} free left` : me.plan === "starter" ? "Starter · 3 modules" : me.plan === "desk" ? "Desk" : "Unlimited"}
         </p>
-        <button type="button" onClick={onClose} className="ml-auto h-9 rounded-full bg-chip px-3 text-sm text-muted">
+        <button type="button" onClick={onClose} className="ml-auto h-9 rounded-md bg-chip px-3 text-sm text-muted">
           Done
         </button>
       </div>
@@ -200,12 +200,12 @@ function ModuleView({
     <article className="mx-auto max-w-xl">
       <div className="flex flex-wrap gap-1">
         {(["read", "quiz", "cards"] as const).map((id) => (
-          <button key={id} type="button" onClick={() => setMode(id)} className={cn("h-8 rounded-full px-3 text-xs font-medium", mode === id ? "bg-fg text-bg" : "bg-chip text-muted")}>
+          <button key={id} type="button" onClick={() => setMode(id)} className={cn("h-8 rounded-md px-3 text-xs font-medium", mode === id ? "bg-fg text-bg" : "bg-chip text-muted")}>
             {id === "read" ? "Lesson" : id === "quiz" ? "Quiz" : "Cards"}
           </button>
         ))}
         {reviewOn ? (
-          <button type="button" onClick={() => setMode("review")} className={cn("h-8 rounded-full px-3 text-xs font-medium", mode === "review" ? "bg-fg text-bg" : "bg-chip text-muted")}>
+          <button type="button" onClick={() => setMode("review")} className={cn("h-8 rounded-md px-3 text-xs font-medium", mode === "review" ? "bg-fg text-bg" : "bg-chip text-muted")}>
             Review
           </button>
         ) : null}
@@ -218,7 +218,7 @@ function ModuleView({
       {mode === "read" && !locked ? (
         <>
           <p className="mt-4 text-xs text-faint">About {mod.minutes} minutes. This is a process, not a promise of profit.</p>
-          <h3 className="mt-1 font-display text-3xl font-bold tracking-[-0.03em]">{mod.title}</h3>
+          <h3 className="mt-1 font-display text-3xl font-bold">{mod.title}</h3>
           <p className="mt-3 text-sm leading-relaxed text-muted">{mod.lead}</p>
           <div className="mt-4 space-y-3">
             {mod.sections.map((section) => (
@@ -229,11 +229,11 @@ function ModuleView({
             ))}
           </div>
           {drills && mod.paper ? (
-            <button type="button" onClick={() => onPaper(mod.paper!)} className="mt-4 h-10 rounded-full bg-fg px-4 text-sm font-semibold text-bg">
+            <button type="button" onClick={() => onPaper(mod.paper!)} className="mt-4 h-10 rounded-md bg-fg px-4 text-sm font-semibold text-bg">
               Practice this on paper
             </button>
           ) : null}
-          <button type="button" onClick={() => setMode("quiz")} className="mt-3 h-10 rounded-full bg-chip px-4 text-sm font-medium">
+          <button type="button" onClick={() => setMode("quiz")} className="mt-3 h-10 rounded-md bg-chip px-4 text-sm font-medium">
             Take the quiz
           </button>
           <p className="mt-2 text-xs text-faint">Quiz score and the 30-minute clock stay on this account.</p>
@@ -241,7 +241,7 @@ function ModuleView({
       ) : null}
       {mode === "quiz" && !locked ? (
         <div className="mt-4 space-y-4">
-          <h3 className="font-display text-2xl font-bold tracking-[-0.03em]">Quiz · {mod.title}</h3>
+          <h3 className="font-display text-2xl font-bold">Quiz · {mod.title}</h3>
           <p className="text-sm text-muted">Pass is 2 of 3. {passed ? "Passed." : "Not passed yet."}</p>
           {mod.quiz.map((q, qi) => (
             <fieldset key={q.prompt} className="space-y-1">
@@ -273,7 +273,7 @@ function ModuleView({
           {passed && !retakes ? (
             <p className="text-sm text-muted">Passed. Retakes are on Unlimited.</p>
           ) : submitted ? (
-            <button type="button" onClick={() => onPass(score)} className="h-10 rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            <button type="button" onClick={() => onPass(score)} className="h-10 rounded-md bg-hot px-4 text-sm font-semibold text-bg">
               Save {score}/3
             </button>
           ) : (
@@ -302,7 +302,7 @@ function ModuleView({
                 setCard((card + 1) % mod.cards.length);
                 setFlipped(false);
               }}
-              className="h-9 rounded-full bg-chip px-3 text-sm"
+              className="h-9 rounded-md bg-chip px-3 text-sm"
             >
               Again
             </button>
@@ -313,7 +313,7 @@ function ModuleView({
                 setCard((card + 1) % mod.cards.length);
                 setFlipped(false);
               }}
-              className="h-9 rounded-full bg-up px-3 text-sm font-semibold text-bg"
+              className="h-9 rounded-md bg-up px-3 text-sm font-semibold text-bg"
             >
               Known
             </button>
@@ -322,7 +322,7 @@ function ModuleView({
       ) : null}
       {mode === "review" && reviewOn ? (
         <div className="mt-4 space-y-2">
-          <h3 className="font-display text-2xl font-bold tracking-[-0.03em]">Session review</h3>
+          <h3 className="font-display text-2xl font-bold">Session review</h3>
           <p className="text-sm text-muted">Unlimited only. Four lines. The grade is the rule.</p>
           {[
             ["filter", "Filter passed or I skipped"],
@@ -347,7 +347,7 @@ function Paywall({ used, onClose }: { used: number; onClose: () => void }) {
   return (
     <div className="mx-auto max-w-5xl">
       <p className="text-xs font-semibold text-faint">Free 30 minutes used · {clock(used)} on the clock</p>
-      <h3 className="mt-1 font-display text-3xl font-bold tracking-[-0.03em]">Learn stopped</h3>
+      <h3 className="mt-1 font-display text-3xl font-bold">Learn stopped</h3>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
         Paper trading, the rug check, and the tape are still free. Learn needs a plan. Starter is the tight one. Desk opens the full course. Unlimited adds the review log.
       </p>
@@ -361,7 +361,7 @@ function Paywall({ used, onClose }: { used: number; onClose: () => void }) {
         </Link>{" "}
         for billing and refunds.
       </p>
-      <button type="button" onClick={onClose} className="mt-4 h-10 rounded-full bg-chip px-4 text-sm">
+      <button type="button" onClick={onClose} className="mt-4 h-10 rounded-md bg-chip px-4 text-sm">
         Back to the terminal
       </button>
     </div>

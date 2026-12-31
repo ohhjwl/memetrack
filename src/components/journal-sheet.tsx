@@ -65,7 +65,7 @@ export function JournalSheet({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={titleId} className="truncate font-display text-2xl font-bold tracking-[-0.03em]">
+            <h2 id={titleId} className="truncate font-display text-2xl font-bold">
               {trade.symbol} {trade.side}
             </h2>
             <p className="mt-0.5 text-xs tabular-nums text-muted">
@@ -80,7 +80,7 @@ export function JournalSheet({
                 .join(" · ")}
             </p>
           </div>
-          <button data-autofocus type="button" aria-label="Close" onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+          <button data-autofocus type="button" aria-label="Close" onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
             <X className="size-4" aria-hidden />
           </button>
         </div>
@@ -109,8 +109,8 @@ export function JournalSheet({
                     disabled={!on && full}
                     onClick={() => toggle(tag)}
                     className={cn(
-                      "h-9 max-w-full truncate rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-40",
-                      on ? "bg-hot text-bg" : "border border-line text-muted hover:bg-raise hover:text-fg",
+                      "h-9 max-w-full truncate rounded-md px-3.5 text-sm font-medium transition-colors disabled:opacity-40",
+                      on ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise hover:text-fg",
                     )}
                   >
                     {tag}
@@ -134,9 +134,9 @@ export function JournalSheet({
             disabled={full}
             aria-label="Add your own tag"
             placeholder={full ? `${MAX_TAGS} tags is the most per trade` : "Add your own tag"}
-            className="h-10 min-w-0 flex-1 rounded-full border border-line bg-raise px-4 text-sm outline-none focus:border-hot"
+            className="h-10 min-w-0 flex-1 rounded-md border border-line bg-raise px-4 text-sm outline-none focus:border-hot"
           />
-          <button type="submit" disabled={full || !cleanTag(own)} className="h-10 rounded-full bg-chip px-4 text-sm font-medium hover:bg-line disabled:opacity-40">
+          <button type="submit" disabled={full || !cleanTag(own)} className="h-10 rounded-md bg-chip px-4 text-sm font-medium hover:bg-line disabled:opacity-40">
             Add
           </button>
         </form>
@@ -157,11 +157,11 @@ export function JournalSheet({
 
         <div className="pb-safe sticky bottom-0 -mx-5 mt-3 border-t border-line bg-panel px-5">
           <div className="flex items-center gap-2 py-3">
-            <button type="button" onClick={() => save(withTyped(), note)} className="h-11 flex-1 rounded-full bg-hot text-sm font-semibold text-bg">
+            <button type="button" onClick={() => save(withTyped(), note)} className="h-11 flex-1 rounded-md bg-hot text-sm font-semibold text-bg">
             Save
           </button>
           {hasContent(saved) ? (
-            <button type="button" onClick={() => save([], "")} className="h-11 rounded-full border border-line px-4 text-sm font-medium text-muted hover:border-down/50 hover:text-down">
+            <button type="button" onClick={() => save([], "")} className="h-11 rounded-md border border-line px-4 text-sm font-medium text-muted hover:border-down/50 hover:text-down">
               Delete entry
             </button>
           ) : null}

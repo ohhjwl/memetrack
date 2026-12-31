@@ -72,7 +72,7 @@ function useNow(ms = 1000) {
 /* ---------- pieces ---------- */
 
 function KindIcon({ event }: { event: ChainEvent }) {
-  const base = "grid size-7 shrink-0 place-items-center rounded-full";
+  const base = "grid size-7 shrink-0 place-items-center rounded-md";
   switch (event.kind) {
     case "buy":
       return (
@@ -152,7 +152,7 @@ function EventRow({ event, now, fresh, actions, wide }: { event: ChainEvent; now
         <div className={cn("text-[0.8125rem] font-semibold tabular-nums", amountTone, size >= 2 && "text-sm")}>
           {event.kind === "liq-drop" ? "-" : event.kind === "liq-add" ? "+" : ""}
           {usdShort(event.usd)}
-          {size === 3 ? <span className="ml-1 text-[0.625rem] font-bold uppercase text-hot">whale</span> : null}
+          {size === 3 ? <span className="ml-1 text-[0.625rem] font-bold text-hot">whale</span> : null}
         </div>
         <div className="flex items-center justify-end gap-1.5 text-[0.6875rem] text-faint">
           {event.wallet ? (
@@ -200,8 +200,8 @@ function FilterBar({ filters, setFilters, compact }: { filters: ChainFilters; se
             aria-checked={filters.kind === kind}
             onClick={() => setFilters({ kind })}
             className={cn(
-              "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium",
-              filters.kind === kind ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+              "h-7 shrink-0 rounded-md px-2.5 text-xs font-medium",
+              filters.kind === kind ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
             {KIND_LABEL[kind]}
@@ -213,7 +213,7 @@ function FilterBar({ filters, setFilters, compact }: { filters: ChainFilters; se
         <select
           value={filters.minUsd}
           onChange={(e) => setFilters({ minUsd: Number(e.target.value) })}
-          className="h-7 rounded-full border border-line bg-raise px-2 text-xs font-medium text-fg"
+          className="h-7 rounded-md border border-line bg-raise px-2 text-xs font-medium text-fg"
           aria-label="Minimum size in dollars"
         >
           {MIN_USD_STEPS.map((step) => (
@@ -283,7 +283,7 @@ function PauseButton({ paused, waiting, onToggle }: { paused: boolean; waiting: 
       type="button"
       onClick={onToggle}
       aria-pressed={paused}
-      className="tap inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
+      className="tap inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
     >
       {paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
       {paused ? (waiting ? `${waiting} new` : "Resume") : "Pause"}
@@ -315,7 +315,7 @@ export function ChainPanel({ actions, onOpen }: { actions: ChainActions; onOpen:
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <PauseButton paused={paused} waiting={waiting} onToggle={() => setPaused((p) => !p)} />
-          <button type="button" onClick={onOpen} className="h-7 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+          <button type="button" onClick={onOpen} className="h-7 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
             Open
           </button>
         </div>
@@ -340,7 +340,7 @@ export function ChainPanel({ actions, onOpen }: { actions: ChainActions; onOpen:
 function StatCard({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "up" | "down" }) {
   return (
     <div className="rounded-2xl border border-line bg-panel px-3.5 py-3">
-      <div className="text-[0.6875rem] font-medium uppercase tracking-wide text-faint">{label}</div>
+      <div className="text-[0.6875rem] font-medium text-faint">{label}</div>
       <div className={cn("mt-0.5 font-display text-xl font-bold tabular-nums", tone === "up" && "text-up", tone === "down" && "text-down")}>{value}</div>
       {sub ? <div className="truncate text-[0.6875rem] text-faint">{sub}</div> : null}
     </div>
@@ -398,7 +398,7 @@ export function ChainDesk({
       <div className="mx-auto flex max-w-5xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Chain tracker</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight">Chain tracker</h2>
             <p className="text-sm text-muted">
               Live Solana activity: big swaps on trending pools, new pools, and pools whose liquidity jumps or drains. Tap a coin to chart it, or a
               wallet to track it.
@@ -409,13 +409,13 @@ export function ChainDesk({
               type="button"
               onClick={() => onPin(!pinned)}
               aria-pressed={pinned}
-              className="hidden h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg lg:block"
+              className="hidden h-8 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg lg:block"
             >
               {pinned ? "On desk" : "Add to desk"}
             </button>
             <button
               type="button"
-              className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+              className="h-8 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
               onClick={onClose}
             >
               Done
@@ -430,7 +430,7 @@ export function ChainDesk({
         <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
           <section aria-label="Activity" className="flex min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
             <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-              <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-raise px-3">
+              <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-raise px-3">
                 <Search className="size-3.5 shrink-0 text-faint" aria-hidden />
                 <span className="sr-only">Filter by coin or wallet</span>
                 <input

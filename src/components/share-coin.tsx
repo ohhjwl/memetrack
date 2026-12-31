@@ -35,7 +35,7 @@ export function ShareCoinButton({ chain, address, symbol }: { chain: string; add
       onClick={() => void share()}
       aria-label={`Share ${symbol}`}
       title="Share a link to this coin"
-      className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+      className="tap grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg"
     >
       <Share2 className="size-4" aria-hidden="true" />
     </button>

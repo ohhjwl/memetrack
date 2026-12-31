@@ -176,7 +176,7 @@ export function ChartStudio({
         type="button"
         onClick={() => setToolsOpen((open) => !open)}
         aria-expanded={toolsOpen}
-        className="absolute left-2 top-2 z-20 h-8 rounded-full bg-panel px-3 text-xs font-medium lg:hidden"
+        className="absolute left-2 top-2 z-20 h-8 rounded-md bg-panel px-3 text-xs font-medium lg:hidden"
       >
         {toolsOpen ? "Hide tools" : "Tools"}
       </button>
@@ -285,7 +285,7 @@ function Shape({ item, plot, width }: { item: DrawItem; plot: PlotApi | null; wi
   }
   if (item.kind === "text" && ax != null && ay != null) {
     return (
-      <text x={ax} y={ay} fill={ink} fontSize={13} fontFamily="Inter, sans-serif">
+      <text x={ax} y={ay} fill={ink} fontSize={13} fontFamily="Archivo, sans-serif">
         {item.text}
       </text>
     );

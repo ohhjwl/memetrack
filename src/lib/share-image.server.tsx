@@ -1,9 +1,9 @@
 import satori from "satori";
-import inter500 from "@/assets/fonts/inter-latin-500-normal.woff?inline";
-import inter600 from "@/assets/fonts/inter-latin-600-normal.woff?inline";
-import inter700 from "@/assets/fonts/inter-latin-700-normal.woff?inline";
-import bricolage700 from "@/assets/fonts/bricolage-grotesque-latin-700-normal.woff?inline";
-import { DEFAULT_THEME } from "@/lib/themes";
+import archivo500 from "@/assets/fonts/archivo-latin-500-normal.woff?inline";
+import archivo600 from "@/assets/fonts/archivo-latin-600-normal.woff?inline";
+import archivo700 from "@/assets/fonts/archivo-latin-700-normal.woff?inline";
+import narrow700 from "@/assets/fonts/archivo-narrow-latin-700-normal.woff?inline";
+import { PINK_SHEET } from "@/lib/themes";
 import {
   compactUsd,
   multipleText,
@@ -21,17 +21,17 @@ import { CHAIN_LABEL, ageText, compact, pctText, priceText, type CoinPageData } 
 
 /**
  * Server-rendered 1200x630 PNG of a trader's paper results, for X/Telegram link
- * previews and the "Download image" button. Uses the site's default (Ink & Lime)
+ * previews and the "Download image" button. Uses the site's pink sheet
  * colours and the Rising M mark.
  */
 
 export const SHARE_IMAGE_WIDTH = 1200;
 export const SHARE_IMAGE_HEIGHT = 630;
 
-const T = DEFAULT_THEME;
+const T = PINK_SHEET;
 
 const LOGO = `data:image/svg+xml;base64,${Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#07070A"/><path d="M15 47V20l17 17 17-20" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M38.5 15.5H50.5V27.5" fill="none" stroke="#3DDC84" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="47" r="3.6" fill="#3DDC84"/></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="9 9 46 46"><path d="M15 47V20l17 17 17-20" fill="none" stroke="#211718" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M38.5 15.5H50.5V27.5" fill="none" stroke="#211718" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49" cy="47" r="3.6" fill="#211718"/></svg>`,
 ).toString("base64")}`;
 
 function fontData(dataUrl: string) {
@@ -43,10 +43,10 @@ function fontData(dataUrl: string) {
 let fonts: Parameters<typeof satori>[1]["fonts"] | null = null;
 function loadFonts() {
   fonts ??= [
-    { name: "Inter", data: fontData(inter500), weight: 500, style: "normal" },
-    { name: "Inter", data: fontData(inter600), weight: 600, style: "normal" },
-    { name: "Inter", data: fontData(inter700), weight: 700, style: "normal" },
-    { name: "Bricolage Grotesque", data: fontData(bricolage700), weight: 700, style: "normal" },
+    { name: "Archivo", data: fontData(archivo500), weight: 500, style: "normal" },
+    { name: "Archivo", data: fontData(archivo600), weight: 600, style: "normal" },
+    { name: "Archivo", data: fontData(archivo700), weight: 700, style: "normal" },
+    { name: "Archivo Narrow", data: fontData(narrow700), weight: 700, style: "normal" },
   ];
   return fonts;
 }
@@ -59,9 +59,9 @@ function printable(text: string, max: number) {
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, background: T.raise, borderRadius: 22, padding: "22px 26px" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, borderTop: `2px solid ${T.fg}`, padding: "16px 0 0" }}>
       <div style={{ fontSize: 22, fontWeight: 500, color: T.faint }}>{label}</div>
-      <div style={{ fontSize: 40, fontWeight: 700, color: tone ?? T.fg, marginTop: 6, letterSpacing: -1 }}>{value}</div>
+      <div style={{ fontSize: 40, fontWeight: 700, color: tone ?? T.fg, marginTop: 6 }}>{value}</div>
       <div style={{ fontSize: 20, fontWeight: 500, color: T.muted, marginTop: 4 }}>{sub}</div>
     </div>
   );
@@ -88,7 +88,7 @@ function CardTree({ stats }: { stats: ShareStats }) {
         alignItems: "center",
         justifyContent: "center",
         background: T.bg,
-        fontFamily: "Inter",
+        fontFamily: "Archivo",
         color: T.fg,
       }}
     >
@@ -99,16 +99,14 @@ function CardTree({ stats }: { stats: ShareStats }) {
           width: SHARE_IMAGE_WIDTH - 72,
           height: SHARE_IMAGE_HEIGHT - 72,
           boxSizing: "border-box",
-          background: T.panel,
-          borderRadius: 34,
-          border: `2px solid ${T.line}`,
+          background: T.bg,
           padding: "34px 44px 30px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
-            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
-            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 4 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16 }}>MemeTrack</div>
           </div>
           <div
             style={{
@@ -117,10 +115,8 @@ function CardTree({ stats }: { stats: ShareStats }) {
               fontWeight: 600,
               color: T.muted,
               background: T.chip,
-              borderRadius: 999,
+              borderRadius: 4,
               padding: "8px 18px",
-              textTransform: "uppercase",
-              letterSpacing: 2,
             }}
           >
             {allTime ? "Paper trading results" : `Paper results · ${info.label}`}
@@ -128,9 +124,9 @@ function CardTree({ stats }: { stats: ShareStats }) {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 22 }}>
-          <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 44, fontWeight: 700, color: T.fg, letterSpacing: -1.2 }}>{name}</div>
+          <div style={{ fontFamily: "Archivo Narrow", fontSize: 44, fontWeight: 700, color: T.fg }}>{name}</div>
           <div style={{ display: "flex", alignItems: "flex-end", marginTop: 2 }}>
-            <div style={{ fontSize: 104, fontWeight: 700, color: tone, letterSpacing: -4, lineHeight: 1 }}>{signedPct(stats.returnPct)}</div>
+            <div style={{ fontSize: 104, fontWeight: 700, color: tone, lineHeight: 1 }}>{signedPct(stats.returnPct)}</div>
             <div style={{ display: "flex", flexDirection: "column", marginLeft: 26, marginBottom: 12 }}>
               <div style={{ fontSize: 30, fontWeight: 600, color: tone }}>{signedUsd(stats.pnl)}</div>
               <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>
@@ -180,9 +176,9 @@ function CardTree({ stats }: { stats: ShareStats }) {
 
 function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, background: T.raise, borderRadius: 22, padding: "20px 24px" }}>
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, background: T.raise, borderRadius: 4, padding: "20px 24px" }}>
       <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>{label}</div>
-      <div style={{ fontSize: 36, fontWeight: 700, color: T.fg, marginTop: 4, letterSpacing: -1 }}>{value}</div>
+      <div style={{ fontSize: 36, fontWeight: 700, color: T.fg, marginTop: 4 }}>{value}</div>
       <div style={{ fontSize: 19, fontWeight: 500, color: T.muted, marginTop: 2 }}>{sub}</div>
     </div>
   );
@@ -200,7 +196,7 @@ function TradeTree({ trade }: { trade: ShareTrade }) {
   const pctSize = pctText.length > 8 ? 96 : 116;
 
   return (
-    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Inter", color: T.fg }}>
+    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Archivo", color: T.fg }}>
       <div
         style={{
           display: "flex",
@@ -208,16 +204,14 @@ function TradeTree({ trade }: { trade: ShareTrade }) {
           width: SHARE_IMAGE_WIDTH - 72,
           height: SHARE_IMAGE_HEIGHT - 72,
           boxSizing: "border-box",
-          background: T.panel,
-          borderRadius: 34,
-          border: `2px solid ${T.line}`,
+          background: T.bg,
           padding: "34px 44px 30px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
-            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
-            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 4 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16 }}>MemeTrack</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ display: "flex", fontSize: 20, fontWeight: 600, color: T.muted }}>{name}</div>
@@ -228,10 +222,8 @@ function TradeTree({ trade }: { trade: ShareTrade }) {
                 fontWeight: 700,
                 color: trade.open ? T.bg : T.muted,
                 background: trade.open ? T.hot : T.chip,
-                borderRadius: 999,
+                borderRadius: 4,
                 padding: "8px 18px",
-                textTransform: "uppercase",
-                letterSpacing: 2,
               }}
             >
               {trade.open ? "Open · paper" : "Closed · paper"}
@@ -241,9 +233,9 @@ function TradeTree({ trade }: { trade: ShareTrade }) {
 
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 24 }}>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 64, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>${symbol}</div>
+            <div style={{ fontFamily: "Archivo Narrow", fontSize: 64, fontWeight: 700, lineHeight: 1 }}>${symbol}</div>
             <div style={{ display: "flex", alignItems: "flex-end", marginTop: 10 }}>
-              <div style={{ fontSize: pctSize, fontWeight: 700, color: tone, letterSpacing: -4, lineHeight: 1 }}>{pctText}</div>
+              <div style={{ fontSize: pctSize, fontWeight: 700, color: tone, lineHeight: 1 }}>{pctText}</div>
               <div style={{ display: "flex", flexDirection: "column", marginLeft: 24, marginBottom: 10 }}>
                 <div style={{ fontSize: 32, fontWeight: 600, color: tone }}>{signedUsd(trade.pnl)}</div>
                 <div style={{ fontSize: 20, fontWeight: 500, color: T.faint }}>
@@ -256,14 +248,13 @@ function TradeTree({ trade }: { trade: ShareTrade }) {
             <div
               style={{
                 display: "flex",
-                fontFamily: "Bricolage Grotesque",
+                fontFamily: "Archivo Narrow",
                 fontSize: 60,
                 fontWeight: 700,
                 color: T.bg,
                 background: T.hot,
-                borderRadius: 26,
+                borderRadius: 4,
                 padding: "10px 26px",
-                letterSpacing: -1.5,
                 marginBottom: 8,
               }}
             >
@@ -312,7 +303,7 @@ function CoinTree({ coin }: { coin: CoinPageData }) {
   const tone = day > 0 ? T.up : day < 0 ? T.down : T.muted;
   const letter = (symbol[0] ?? "?").toUpperCase();
   return (
-    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Inter", color: T.fg }}>
+    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Archivo", color: T.fg }}>
       <div
         style={{
           display: "flex",
@@ -320,35 +311,33 @@ function CoinTree({ coin }: { coin: CoinPageData }) {
           width: SHARE_IMAGE_WIDTH - 72,
           height: SHARE_IMAGE_HEIGHT - 72,
           boxSizing: "border-box",
-          background: T.panel,
-          borderRadius: 34,
-          border: `2px solid ${T.line}`,
+          background: T.bg,
           padding: "34px 44px 30px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
-            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
-            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 4 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16 }}>MemeTrack</div>
           </div>
-          <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: T.bg, background: T.hot, borderRadius: 999, padding: "8px 18px", textTransform: "uppercase", letterSpacing: 2 }}>
+          <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: T.bg, background: T.hot, borderRadius: 4, padding: "8px 18px" }}>
             {CHAIN_LABEL[coin.chain] ?? coin.chain}
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", marginTop: 22 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 88, height: 88, borderRadius: 28, background: T.raise, fontFamily: "Bricolage Grotesque", fontSize: 52, fontWeight: 700, color: T.hot }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 88, height: 88, borderRadius: 4, background: T.raise, fontFamily: "Archivo Narrow", fontSize: 52, fontWeight: 700, color: T.hot }}>
             {letter}
           </div>
           <div style={{ display: "flex", flexDirection: "column", marginLeft: 26 }}>
-            <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 66, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>${symbol}</div>
+            <div style={{ fontFamily: "Archivo Narrow", fontSize: 66, fontWeight: 700, lineHeight: 1 }}>${symbol}</div>
             <div style={{ fontSize: 24, fontWeight: 500, color: T.muted, marginTop: 6 }}>{name}</div>
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 26 }}>
           <div style={{ display: "flex", alignItems: "flex-end" }}>
-            <div style={{ fontSize: 84, fontWeight: 700, letterSpacing: -3, lineHeight: 1 }}>{priceText(coin.price)}</div>
+            <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1 }}>{priceText(coin.price)}</div>
             <div style={{ fontSize: 36, fontWeight: 700, color: tone, marginLeft: 22, marginBottom: 6 }}>{pctText(day)} 24h</div>
           </div>
           <div style={{ display: "flex", marginBottom: 4 }}>
@@ -384,12 +373,12 @@ function PrivateTree() {
         alignItems: "center",
         justifyContent: "center",
         background: T.bg,
-        fontFamily: "Inter",
+        fontFamily: "Archivo",
         color: T.fg,
       }}
     >
-      <img src={LOGO} width={120} height={120} style={{ borderRadius: 28 }} />
-      <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 64, fontWeight: 700, letterSpacing: -2, marginTop: 30 }}>MemeTrack</div>
+      <img src={LOGO} width={120} height={120} style={{ borderRadius: 4 }} />
+      <div style={{ fontFamily: "Archivo Narrow", fontSize: 64, fontWeight: 700, marginTop: 30 }}>MemeTrack</div>
       <div style={{ fontSize: 28, fontWeight: 500, color: T.muted, marginTop: 8 }}>Track memecoins. Paper trade. Climb the board.</div>
     </div>
   );
@@ -405,7 +394,7 @@ function InviteTree({ name }: { name: string }) {
         height: SHARE_IMAGE_HEIGHT,
         display: "flex",
         background: T.bg,
-        fontFamily: "Inter",
+        fontFamily: "Archivo",
         color: T.fg,
         alignItems: "center",
         justifyContent: "center",
@@ -413,8 +402,8 @@ function InviteTree({ name }: { name: string }) {
     >
       <div style={{ display: "flex", flexDirection: "column", width: SHARE_IMAGE_WIDTH - 144, height: SHARE_IMAGE_HEIGHT - 120 }}>
       <div style={{ display: "flex", alignItems: "center" }}>
-        <img src={LOGO} width={60} height={60} style={{ borderRadius: 14 }} />
-        <div style={{ fontSize: 32, fontWeight: 700, marginLeft: 18, letterSpacing: -0.5 }}>MemeTrack</div>
+        <img src={LOGO} width={60} height={60} style={{ borderRadius: 4 }} />
+        <div style={{ fontSize: 32, fontWeight: 700, marginLeft: 18 }}>MemeTrack</div>
         <div
           style={{
             marginLeft: "auto",
@@ -423,7 +412,7 @@ function InviteTree({ name }: { name: string }) {
             fontWeight: 600,
             color: T.bg,
             background: T.hot,
-            borderRadius: 999,
+            borderRadius: 4,
             padding: "10px 22px",
           }}
         >
@@ -431,7 +420,7 @@ function InviteTree({ name }: { name: string }) {
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 64 }}>
-        <div style={{ fontFamily: "Bricolage Grotesque", fontSize: who ? 76 : 84, fontWeight: 700, letterSpacing: -2.6, lineHeight: 1.02, display: "flex", flexWrap: "wrap" }}>
+        <div style={{ fontFamily: "Archivo Narrow", fontSize: who ? 76 : 84, fontWeight: 700, lineHeight: 1.02, display: "flex", flexWrap: "wrap" }}>
           {who ? (
             <>
               <span style={{ color: T.hot }}>{who}</span>
@@ -455,7 +444,7 @@ function InviteTree({ name }: { name: string }) {
               fontWeight: 600,
               border: `2px solid ${T.line}`,
               background: T.panel,
-              borderRadius: 999,
+              borderRadius: 4,
               padding: "10px 20px",
               marginRight: 12,
             }}
@@ -496,7 +485,7 @@ function SeasonTree({ card }: { card: SeasonCard }) {
   const sub = podium ? `of ${card.entrants.toLocaleString("en-US")} traders` : `of ${card.entrants.toLocaleString("en-US")}${top ? ` · ${top}` : ""}`;
   const pctText = signedPct(card.returnPct);
   return (
-    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Inter", color: T.fg }}>
+    <div style={{ width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT, display: "flex", alignItems: "center", justifyContent: "center", background: T.bg, fontFamily: "Archivo", color: T.fg }}>
       <div
         style={{
           display: "flex",
@@ -504,16 +493,14 @@ function SeasonTree({ card }: { card: SeasonCard }) {
           width: SHARE_IMAGE_WIDTH - 72,
           height: SHARE_IMAGE_HEIGHT - 72,
           boxSizing: "border-box",
-          background: T.panel,
-          borderRadius: 34,
-          border: `2px solid ${T.line}`,
+          background: T.bg,
           padding: "34px 44px 30px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center" }}>
-            <img src={LOGO} width={52} height={52} style={{ borderRadius: 12 }} />
-            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16, letterSpacing: -0.5 }}>MemeTrack</div>
+            <img src={LOGO} width={52} height={52} style={{ borderRadius: 4 }} />
+            <div style={{ fontSize: 30, fontWeight: 700, marginLeft: 16 }}>MemeTrack</div>
           </div>
           <div
             style={{
@@ -522,10 +509,8 @@ function SeasonTree({ card }: { card: SeasonCard }) {
               fontWeight: 700,
               color: podium ? T.bg : T.muted,
               background: podium ? T.hot : T.chip,
-              borderRadius: 999,
+              borderRadius: 4,
               padding: "8px 18px",
-              textTransform: "uppercase",
-              letterSpacing: 2,
             }}
           >
             {`Season ${card.season} · paper`}
@@ -533,9 +518,9 @@ function SeasonTree({ card }: { card: SeasonCard }) {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", marginTop: 22 }}>
-          <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 44, fontWeight: 700, letterSpacing: -1.2 }}>{name}</div>
+          <div style={{ fontFamily: "Archivo Narrow", fontSize: 44, fontWeight: 700 }}>{name}</div>
           <div style={{ display: "flex", alignItems: "flex-end", marginTop: 4 }}>
-            <div style={{ fontFamily: "Bricolage Grotesque", fontSize: 120, fontWeight: 700, color: podium ? T.hot : T.fg, letterSpacing: -4, lineHeight: 1 }}>{headline}</div>
+            <div style={{ fontFamily: "Archivo Narrow", fontSize: 120, fontWeight: 700, color: podium ? T.hot : T.fg, lineHeight: 1 }}>{headline}</div>
             <div style={{ display: "flex", fontSize: 30, fontWeight: 600, color: T.muted, marginLeft: 24, marginBottom: 14 }}>{sub}</div>
           </div>
         </div>

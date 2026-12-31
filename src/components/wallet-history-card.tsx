@@ -75,7 +75,7 @@ export function WalletHistoryCard({
                   </div>
                   <button
                     type="button"
-                    className="tap h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
+                    className="tap h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
                     disabled={busy === row.address}
                     onClick={async () => {
                       setBusy(row.address);

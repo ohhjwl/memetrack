@@ -311,7 +311,7 @@ export function OrderForm({
             {side === "sell" ? (kind === "limit" ? "Sell when it reaches" : "Sell if it falls to") : kind === "limit" ? "Buy if it falls to" : "Buy if it breaks"}
           </label>
           {hasMc ? (
-            <div role="group" aria-label="Trigger unit" className="flex rounded-full border border-line p-0.5">
+            <div role="group" aria-label="Trigger unit" className="flex rounded-md border border-line p-0.5">
               {(["mcap", "price"] as const).map((item) => (
                 <button
                   key={item}
@@ -322,7 +322,7 @@ export function OrderForm({
                     setTrigger("");
                     setStopAt("");
                   }}
-                  className={cn("h-6 rounded-full px-2 text-[0.6875rem] font-semibold", metric === item ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+                  className={cn("h-6 rounded-md px-2 text-[0.6875rem] font-semibold", metric === item ? "bg-fg text-bg" : "text-muted hover:text-fg")}
                 >
                   {item === "mcap" ? "MC" : "Price"}
                 </button>
@@ -566,7 +566,7 @@ export function OrdersList({
                     type="button"
                     disabled={order.status === "sending"}
                     onClick={() => onApproveWatched(order)}
-                    className="h-7 shrink-0 rounded-full bg-hot px-3 text-[0.6875rem] font-semibold text-bg disabled:opacity-60"
+                    className="h-7 shrink-0 rounded-md bg-hot px-3 text-[0.6875rem] font-semibold text-bg disabled:opacity-60"
                   >
                     {order.status === "sending" ? "Sending…" : "Approve"}
                   </button>

@@ -27,14 +27,14 @@ function age(created?: number) {
 
 function Pills<T extends string>({ label, options, value, onChange }: { label: string; options: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex shrink-0 items-center rounded-full bg-raise p-0.5">
+    <div role="group" aria-label={label} className="flex shrink-0 items-center rounded-md bg-raise p-0.5">
       {options.map((item) => (
         <button
           key={item.id}
           type="button"
           aria-pressed={value === item.id}
           onClick={() => onChange(item.id)}
-          className={cn("h-7 rounded-full px-3 text-xs font-medium tabular-nums", value === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
+          className={cn("h-7 rounded-md px-3 text-xs font-medium tabular-nums", value === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
         >
           {item.label}
         </button>
@@ -179,7 +179,7 @@ function Figure({ label, value, hint, valueClass }: { label: string; value: stri
   return (
     <div className="min-w-0">
       <dt className="text-xs text-faint">{label}</dt>
-      <dd className={cn("mt-0.5 truncate font-display text-xl font-bold tracking-tight tabular-nums", valueClass)}>{value}</dd>
+      <dd className={cn("mt-0.5 truncate font-display text-xl font-bold tabular-nums", valueClass)}>{value}</dd>
       {hint ? <dd className="mt-0.5 text-xs text-muted tabular-nums">{hint}</dd> : null}
     </div>
   );
@@ -209,8 +209,8 @@ export function MarketView({ tokens, loading, onPick }: { tokens: Token[]; loadi
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Market</h2>
-          <select value={chain} onChange={(event) => setChain(event.target.value)} aria-label="Chain" className="h-8 rounded-full border border-line bg-raise px-3 text-xs outline-none hover:border-faint">
+          <h2 className="mr-auto font-display text-[1.625rem] font-bold leading-tight">Market</h2>
+          <select value={chain} onChange={(event) => setChain(event.target.value)} aria-label="Chain" className="h-8 rounded-md border border-line bg-raise px-3 text-xs outline-none hover:border-faint">
             <option value="all">All chains</option>
             {chains.map((id) => (
               <option key={id} value={id}>
@@ -281,7 +281,7 @@ function PanelTitle({ title, window, onWindow }: { title: string; window: Window
   return (
     <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
       <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-      <select value={window} onChange={(event) => onWindow(event.target.value as WindowKey)} aria-label={`${title} window`} className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs outline-none hover:border-faint">
+      <select value={window} onChange={(event) => onWindow(event.target.value as WindowKey)} aria-label={`${title} window`} className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs outline-none hover:border-faint">
         {WINDOWS.map((item) => (
           <option key={item.id} value={item.id}>
             {item.label}
@@ -318,7 +318,7 @@ export function MoversPanel({ tokens, onPick }: { tokens: Token[]; onPick: (toke
             type="button"
             aria-pressed={kind === item.kind}
             onClick={() => setKind(item.kind)}
-            className={cn("h-7 shrink-0 rounded-full px-2.5 text-xs font-medium", kind === item.kind ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("h-7 shrink-0 rounded-md px-2.5 text-xs font-medium", kind === item.kind ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             {item.title}
           </button>
@@ -353,7 +353,7 @@ export function CoinCards({ tokens, window, starred, onPick, onStar, badge }: { 
                 aria-pressed={on}
                 aria-label={on ? `Unstar ${token.symbol}` : `Star ${token.symbol}`}
                 onClick={() => onStar(token)}
-                className={cn("tap relative z-10 -mr-1 grid size-7 place-items-center self-start rounded-full text-base leading-none hover:bg-chip", on ? "text-hot" : "text-faint")}
+                className={cn("tap relative z-10 -mr-1 grid size-7 place-items-center self-start rounded-md text-base leading-none hover:bg-chip", on ? "text-hot" : "text-faint")}
               >
                 <span aria-hidden>{on ? "★" : "☆"}</span>
               </button>

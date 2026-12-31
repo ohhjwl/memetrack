@@ -580,11 +580,11 @@ export function CoinChart({
       const fg = cssColor("--color-fg", "#f3f5f7");
       const light = luminance(bg) > 150;
       const palette: Palette = {
-        up: cssColor("--color-up", "#3ee08f"),
-        down: cssColor("--color-down", "#ff5470"),
+        up: cssColor("--color-up", "#4fc98d"),
+        down: cssColor("--color-down", "#ff6b4f"),
         fg,
-        faint: cssColor("--color-faint", "#858d9b"),
-        hot: cssColor("--color-hot", "#c8f169"),
+        faint: cssColor("--color-faint", "#9d9191"),
+        hot: cssColor("--color-hot", "#f5c8c9"),
         pay: cssColor("--color-pay", "#7dd3a8"),
         chip: cssColor("--color-chip", "#1f232b"),
         well: chartWell(bg),
@@ -596,7 +596,7 @@ export function CoinChart({
         layout: {
           background: { type: lib.ColorType.Solid, color: palette.well },
           textColor: palette.faint,
-          fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+          fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif",
           fontSize: 11,
           attributionLogo: false,
         },
@@ -1001,7 +1001,7 @@ export function CoinChart({
   return (
     <div ref={screenRef} role="dialog" aria-modal="true" aria-label={`${token.symbol} chart and trade`} tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <button type="button" onClick={onClose} className="h-9 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={onClose} className="h-9 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           Back
         </button>
         <div className="min-w-0">
@@ -1050,7 +1050,7 @@ export function CoinChart({
                 title={watchlist.starred ? "On your watchlist" : "Add to watchlist"}
                 onClick={watchlist.onStar}
                 className={cn(
-                  "grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg",
+                  "grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg",
                   watchlist.starred && "border-hot/50 text-hot",
                 )}
               >
@@ -1063,7 +1063,7 @@ export function CoinChart({
                   title="Price move and volume spike alerts for this coin"
                   onClick={watchlist.onAlerts}
                   className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg",
+                    "inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg",
                     watchlist.alertOn && "border-hot/50 text-hot",
                   )}
                 >
@@ -1077,7 +1077,7 @@ export function CoinChart({
                   aria-label={`Compare ${token.symbol} with other coins`}
                   title="Compare with other coins"
                   onClick={onCompare}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
                 >
                   <GitCompareArrows className="size-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Compare</span>
@@ -1089,7 +1089,7 @@ export function CoinChart({
             type="button"
             aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
             onClick={onInbox}
-            className="relative grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+            className="relative grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg"
           >
             <Bell className="size-4" aria-hidden="true" />
             {unread > 0 ? <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
@@ -1099,7 +1099,7 @@ export function CoinChart({
               href={href}
               target="_blank"
               rel="noreferrer"
-              className="grid h-9 place-items-center rounded-full bg-fg px-4 text-sm font-semibold text-bg hover:opacity-90"
+              className="grid h-9 place-items-center rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
             >
               Open {label}
             </a>
@@ -1120,8 +1120,8 @@ export function CoinChart({
                     aria-checked={frame === item.id}
                     onClick={() => setFrame(item.id)}
                     className={cn(
-                      "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium tabular-nums",
-                      frame === item.id ? "bg-hot text-bg" : "text-faint hover:bg-raise hover:text-fg",
+                      "h-7 shrink-0 rounded-md px-2.5 text-xs font-medium tabular-nums",
+                      frame === item.id ? "bg-fg text-bg" : "text-faint hover:bg-raise hover:text-fg",
                     )}
                   >
                     {item.label}
@@ -1136,14 +1136,14 @@ export function CoinChart({
                 title="All intervals"
                 onClick={() => setMenu(menu === "frames" ? null : "frames")}
                 className={cn(
-                  "grid h-7 w-7 shrink-0 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg",
+                  "grid h-7 w-7 shrink-0 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg",
                   menu === "frames" && "bg-raise text-fg",
                 )}
               >
                 <ChevronDown className="size-4" aria-hidden="true" />
               </button>
             </div>
-            <div role="radiogroup" aria-label="Right axis" className="flex shrink-0 items-center rounded-full border border-line p-0.5">
+            <div role="radiogroup" aria-label="Right axis" className="flex shrink-0 items-center rounded-md border border-line p-0.5">
               {(["mc", "price"] as const).map((id) => (
                 <button
                   key={id}
@@ -1153,7 +1153,7 @@ export function CoinChart({
                   disabled={id === "mc" && mcScale <= 0}
                   onClick={() => setAxis(id)}
                   className={cn(
-                    "h-6 rounded-full px-2 text-xs font-medium disabled:opacity-40 sm:px-2.5",
+                    "h-6 rounded-md px-2 text-xs font-medium disabled:opacity-40 sm:px-2.5",
                     axis === id ? "bg-fg text-bg" : "text-muted hover:text-fg",
                   )}
                 >
@@ -1168,8 +1168,8 @@ export function CoinChart({
                 aria-expanded={menu === "ind"}
                 onClick={() => setMenu(menu === "ind" ? null : "ind")}
                 className={cn(
-                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium sm:px-2.5",
-                  activeInd.length ? "border-hot bg-hot text-bg" : "border-line text-muted hover:text-fg",
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium sm:px-2.5",
+                  activeInd.length ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg",
                 )}
               >
                 Indicators
@@ -1182,7 +1182,7 @@ export function CoinChart({
                 aria-expanded={menu === "trades"}
                 onClick={() => setMenu(menu === "trades" ? null : "trades")}
                 className={cn(
-                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium sm:px-2.5",
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium sm:px-2.5",
                   showTrades ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg",
                 )}
               >
@@ -1197,7 +1197,7 @@ export function CoinChart({
                 aria-expanded={menu === "calls"}
                 onClick={() => setMenu(menu === "calls" ? null : "calls")}
                 className={cn(
-                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium sm:px-2.5",
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium sm:px-2.5",
                   showCalls && coinCalls.length ? "border-fg bg-fg text-bg" : "border-line text-muted hover:text-fg",
                 )}
               >
@@ -1222,7 +1222,7 @@ export function CoinChart({
                         {CHART_FRAMES.filter((item) => item.group === group).map((item) => {
                           const isPinned = pinned.includes(item.id);
                           return (
-                            <div key={item.id} className={cn("flex items-center rounded-full border", frame === item.id ? "border-hot bg-hot text-bg" : "border-line")}>
+                            <div key={item.id} className={cn("flex items-center rounded-md border", frame === item.id ? "border-fg bg-fg text-bg" : "border-line")}>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1241,7 +1241,7 @@ export function CoinChart({
                                 title={isPinned ? "Pinned to the bar" : "Pin to the bar"}
                                 onClick={() => togglePin(item.id)}
                                 className={cn(
-                                  "grid size-8 shrink-0 place-items-center rounded-full",
+                                  "grid size-8 shrink-0 place-items-center rounded-md",
                                   frame === item.id ? "text-bg" : isPinned ? "text-hot" : "text-faint hover:text-fg",
                                 )}
                               >
@@ -1263,7 +1263,7 @@ export function CoinChart({
               <ChartMenu label="Indicators" onClose={() => setMenu(null)} side="right">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold">Indicators</p>
-                  <button type="button" onClick={() => setInd(DEFAULT_INDICATORS)} className="h-7 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+                  <button type="button" onClick={() => setInd(DEFAULT_INDICATORS)} className="h-7 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
                     Reset
                   </button>
                 </div>
@@ -1321,7 +1321,7 @@ export function CoinChart({
                       <button
                         type="button"
                         onClick={jumpToFirst}
-                        className="mt-2 h-8 w-full rounded-full bg-chip text-xs font-medium hover:bg-line"
+                        className="mt-2 h-8 w-full rounded-md bg-chip text-xs font-medium hover:bg-line"
                       >
                         Jump to first trade
                       </button>
@@ -1416,7 +1416,7 @@ export function CoinChart({
                 </div>
               ) : null}
               {older === "loading" ? (
-                <p className="pointer-events-none absolute bottom-9 left-1/2 z-10 -translate-x-1/2 rounded-full bg-bg/80 px-2.5 py-0.5 text-[0.6875rem] text-faint backdrop-blur">
+                <p className="pointer-events-none absolute bottom-9 left-1/2 z-10 -translate-x-1/2 rounded-md bg-bg/80 px-2.5 py-0.5 text-[0.6875rem] text-faint backdrop-blur">
                   Loading older candles…
                 </p>
               ) : null}
@@ -1479,7 +1479,7 @@ export function CoinChart({
           {flags.length > 0 ? (
             <div className="flex flex-wrap gap-1 px-3">
               {flags.map((flag) => (
-                <span key={flag} className="rounded-full bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
+                <span key={flag} className="rounded-md bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
                   {flag}
                 </span>
               ))}
@@ -1499,9 +1499,9 @@ export function CoinChart({
                 onChange={(event) => setLiqFloor(event.target.value.replace(/[^0-9.]/g, ""))}
                 inputMode="decimal"
                 placeholder="Alert if liq under"
-                className="h-9 min-w-0 flex-1 rounded-full border border-line bg-raise px-3.5 text-xs outline-none"
+                className="h-9 min-w-0 flex-1 rounded-md border border-line bg-raise px-3.5 text-xs outline-none"
               />
-              <button type="submit" className="h-9 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+              <button type="submit" className="h-9 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line">
                 Arm
               </button>
             </form>
@@ -1509,10 +1509,10 @@ export function CoinChart({
           {journal ? <CoinJournal {...journal} /> : null}
           {made ? null : (
             <div className="flex gap-2 px-3 pt-3">
-              <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
+              <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-md border border-line text-sm font-medium hover:bg-raise">
                 DexScreener
               </a>
-              <a href={explorerToken(token.chain, token.address)} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">
+              <a href={explorerToken(token.chain, token.address)} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-md border border-line text-sm font-medium hover:bg-raise">
                 {explorerName(token.chain)}
               </a>
             </div>
@@ -1522,7 +1522,7 @@ export function CoinChart({
               <p className="eyebrow">Similar</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 {similar.map((item) => (
-                  <button key={item.id} type="button" onClick={() => onPick(item)} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise">
+                  <button key={item.id} type="button" onClick={() => onPick(item)} className="h-8 rounded-md border border-line px-3 text-xs font-medium hover:bg-raise">
                     {item.symbol}
                   </button>
                 ))}

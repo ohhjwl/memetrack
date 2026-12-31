@@ -1,23 +1,28 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0a0b0e;
-  --color-panel: #111318;
-  --color-raise: #171a20;
-  --color-chip: #1f232b;
-  --color-line: #22262e;
-  --color-fg: #f3f5f7;
-  --color-muted: #a8afbb;
-  --color-faint: #858d9b;
-  --color-up: #3ee08f;
-  --color-down: #ff5470;
-  --color-hot: #c8f169;
-  --color-pay: color-mix(in oklab, var(--color-up) 72%, var(--color-fg));
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --radius-panel: 1rem;
-  --shadow-panel: 0 1px 0 color-mix(in srgb, var(--color-fg) 4%, transparent) inset, 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 24px -12px rgb(0 0 0 / 0.25);
-  --shadow-pop: 0 1px 0 color-mix(in srgb, var(--color-fg) 6%, transparent) inset, 0 12px 40px -8px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.2);
+  --color-bg: #161415;
+  --color-panel: #1c191a;
+  --color-raise: #252122;
+  --color-chip: #302b2c;
+  --color-line: #363031;
+  --color-fg: #f6f0ef;
+  --color-muted: #c0b5b4;
+  --color-faint: #9d9191;
+  --color-up: #4fc98d;
+  --color-down: #ff6b4f;
+  --color-hot: #f5c8c9;
+  --color-pay: var(--color-up);
+  --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  /* One small corner everywhere. The bigger steps only exist so old class names keep working. */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.1875rem;
+  --radius-lg: 0.1875rem;
+  --radius-xl: 0.25rem;
+  --radius-2xl: 0.25rem;
+  --radius-3xl: 0.375rem;
+  --shadow-pop: 0 12px 32px -12px rgb(0 0 0 / 0.5);
   --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -37,8 +42,7 @@
     background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-feature-settings: "tnum" 1, "ss01" 1, "cv11" 1;
-    letter-spacing: -0.005em;
+    font-feature-settings: "tnum" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -47,8 +51,13 @@
   h1,
   h2,
   h3 {
-    letter-spacing: -0.015em;
     text-wrap: balance;
+  }
+
+  /* Headings and big figures use the same family, set narrower, the way quote sheets are. */
+  .font-display {
+    font-stretch: 78%;
+    letter-spacing: -0.005em;
   }
 
   p {
@@ -139,22 +148,14 @@
   }
 }
 
-/* Elevated surfaces: every bordered panel gets the same soft depth. */
-.bg-panel.border,
-.bg-panel.border-line {
-  box-shadow: var(--shadow-panel);
-}
-
 .shadow-pop {
   box-shadow: var(--shadow-pop);
 }
 
-/* Small uppercase label used for section and column headings. */
+/* Quiet label for table heads and small captions. Sentence case, no tracking. */
 .eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--color-faint);
 }
 
@@ -222,7 +223,7 @@ html[data-spacing="on"] li {
 html[data-targets="on"] button:not(.absolute):not([role="switch"]),
 html[data-targets="on"] select,
 html[data-targets="on"] input:not([type="range"]):not([type="color"]):not([type="checkbox"]):not([type="radio"]):not(.sr-only),
-html[data-targets="on"] a.rounded-full {
+html[data-targets="on"] a[class*="rounded-"] {
   min-height: 2.5rem;
 }
 
@@ -291,131 +292,123 @@ html[data-contrast="more"] :focus-visible {
   outline-offset: 2px;
 }
 
+/* Public pages (home, login, password reset): ink on pink paper, after the pink sheets that
+   over-the-counter stocks were quoted on. Three grounds: paper, the darker ink band, and nothing else. */
 .landing {
-  --color-bg: #08090b;
-  --color-fg: #f3f5f7;
-  --land-muted: rgba(243, 245, 247, 0.66);
-  --land-faint: rgba(243, 245, 247, 0.42);
-  --land-line: rgba(243, 245, 247, 0.09);
-  --land-accent: #c8f169;
-  --land-green: #3ee08f;
-  --land-red: #ff5470;
+  --land-paper: #f5c8c9;
+  --land-ink: #211718;
+  --land-muted: #523c3e;
+  --land-faint: #654b4d;
+  --land-line: rgb(33 23 24 / 0.2);
+  --land-up: #0b5a36;
+  --land-down: #a01f0c;
+  --color-bg: #f5c8c9;
+  --color-panel: #f9d8d8;
+  --color-raise: #f9d8d8;
+  --color-chip: #efbec0;
+  --color-line: #d99fa2;
+  --color-fg: #211718;
+  --color-muted: #4d383a;
+  --color-faint: #5f4648;
+  --color-up: #0b5a36;
+  --color-down: #a01f0c;
+  --color-hot: #211718;
+  --color-pay: #0b5a36;
   position: relative;
   min-height: 100dvh;
-  overflow-x: hidden;
-  background: #08090b;
-  color: #f3f5f7;
-  isolation: isolate;
+  background: var(--land-paper);
+  color: var(--land-ink);
+  color-scheme: light;
 }
 
-.landing-glow {
-  pointer-events: none;
-  position: absolute;
-  inset: -30vh -20vw auto -20vw;
-  height: 110vh;
-  z-index: -1;
-  background:
-    radial-gradient(35% 45% at 70% 35%, rgba(200, 241, 105, 0.16), transparent 70%),
-    radial-gradient(30% 40% at 20% 20%, rgba(62, 224, 143, 0.1), transparent 70%);
-  animation: glow 14s ease-in-out infinite;
-}
-
-.landing-grain {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(rgba(243, 245, 247, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(243, 245, 247, 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(80% 60% at 50% 0%, black, transparent 75%);
-}
-
-.lime-text {
-  background: linear-gradient(100deg, #c8f169 0%, #3ee08f 60%, #7ef0c8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.landing-dark {
+  --land-muted: #cdbdbc;
+  --land-faint: #a89999;
+  --land-line: rgb(245 200 201 / 0.2);
+  --land-up: #6fd3a1;
+  --land-down: #ff8168;
+  --color-hot: #f5c8c9;
+  background: #211718;
+  color: #f9e9e8;
+  color-scheme: dark;
 }
 
 .landing-card {
-  border-radius: 1.5rem;
-  border: 1px solid var(--land-line);
-  background: linear-gradient(180deg, rgba(243, 245, 247, 0.05), rgba(243, 245, 247, 0.015));
-  padding: 1.5rem;
-  box-shadow: 0 1px 0 rgba(243, 245, 247, 0.06) inset, 0 30px 80px -40px rgba(0, 0, 0, 0.8);
+  border-radius: 0.1875rem;
+  background: var(--color-raise);
 }
 
+.landing ::selection {
+  background: #211718;
+  color: #f5c8c9;
+}
+
+.landing-cta,
 .landing-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
   height: 3rem;
-  border-radius: 999px;
-  border: 1px solid rgba(243, 245, 247, 0.16);
-  background: rgba(243, 245, 247, 0.03);
-  padding: 0 1.4rem;
-  font-size: 0.9375rem;
+  border-radius: 0.1875rem;
+  padding: 0 1.25rem;
   font-weight: 600;
-  color: rgba(243, 245, 247, 0.92);
-}
-
-.landing-ghost:hover {
-  border-color: rgba(243, 245, 247, 0.32);
-  background: rgba(243, 245, 247, 0.07);
 }
 
 .landing-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  height: 3rem;
-  border-radius: 999px;
-  background: #c8f169;
-  color: #0b1203;
-  padding: 0 1.5rem;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 10px 40px -10px rgba(200, 241, 105, 0.65);
+  background: #211718;
+  color: #f9e9e8;
 }
 
 .landing-cta:hover {
-  background: #d6f88a;
+  background: #46302f;
+}
+
+.landing-dark .landing-cta {
+  background: #f5c8c9;
+  color: #211718;
+}
+
+.landing-dark .landing-cta:hover {
+  background: #fbdedd;
+}
+
+.landing-ghost {
+  border: 1px solid currentColor;
+}
+
+.landing-ghost:hover {
+  background: rgb(33 23 24 / 0.08);
+}
+
+.landing-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.landing-link:hover {
+  text-decoration-thickness: 2px;
 }
 
 .landing-input {
   height: 3rem;
   width: 100%;
-  border-radius: 0.875rem;
-  border: 1px solid rgba(243, 245, 247, 0.12);
-  background: rgba(243, 245, 247, 0.04);
-  padding: 0 1rem;
-  font-size: 0.9375rem;
-  color: #f3f5f7;
+  border-radius: 0.1875rem;
+  border: 1px solid #8a6668;
+  background: #fdf1f0;
+  padding: 0 0.875rem;
+  font-size: 1rem;
+  color: #211718;
   outline: none;
 }
 
-.landing-input:hover {
-  border-color: rgba(243, 245, 247, 0.22);
+.landing-input::placeholder {
+  color: #755a5c;
 }
 
+.landing-input:hover,
 .landing-input:focus {
-  border-color: rgba(200, 241, 105, 0.7);
-  background: rgba(243, 245, 247, 0.06);
-}
-
-.marquee {
-  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
-}
-
-.marquee-track {
-  display: flex;
-  width: max-content;
-  gap: 3rem;
-  animation: perp 40s linear infinite;
+  border-color: #211718;
 }
 
 .spark {
@@ -445,47 +438,6 @@ html[data-contrast="more"] :focus-visible {
     white-space: nowrap;
     font-size: 0.8125rem;
   }
-}
-
-.rise { animation: rise 0.9s var(--ease-out-soft) both; }
-.d1 { animation-delay: 0.05s; }
-.d2 { animation-delay: 0.16s; }
-.d3 { animation-delay: 0.28s; }
-.d4 { animation-delay: 0.4s; }
-.d5 { animation-delay: 0.52s; }
-.floaty { animation: floaty 7s ease-in-out infinite; }
-.floaty.delay { animation-delay: -2s; }
-
-.candle {
-  flex: 1;
-  border-radius: 3px 3px 1px 1px;
-  background: linear-gradient(#c8f169, rgba(62, 224, 143, 0.2));
-  transform-origin: bottom;
-  animation: candle 2.8s ease-in-out infinite;
-}
-
-.candle:nth-child(3n) { animation-delay: -0.6s; }
-.candle:nth-child(3n + 1) { animation-delay: -1.3s; }
-
-.candle.down {
-  background: linear-gradient(#ff5470, rgba(255, 84, 112, 0.18));
-}
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes floaty {
-  50% { transform: translateY(-6px); }
-}
-
-@keyframes glow {
-  50% { opacity: 0.75; transform: translateY(16px); }
-}
-
-@keyframes candle {
-  50% { transform: scaleY(0.84); }
 }
 
 .perp-mask {
@@ -577,10 +529,6 @@ html[data-motion="reduce"] .perp-mask {
 @keyframes callout-tint {
   from { background-color: color-mix(in srgb, var(--color-hot) 16%, transparent); }
   to { background-color: transparent; }
-}
-/* The pay green is the same in every theme, so text on it is always dark (light themes used to put near-white text on it). */
-.bg-pay.text-bg {
-  color: #08130d;
 }
 
 /* Settings section tabs fade at the edge only while they are a sideways strip on phones. */

@@ -18,10 +18,10 @@ const isLiveFlag = (flag: string) => LIVE_FLAGS.includes(flag) || flag.startsWit
 const TONE_TEXT = { up: "text-up", hot: "text-hot", down: "text-down", faint: "text-faint" } as const;
 const TONE_BG = { up: "bg-up", hot: "bg-hot", down: "bg-down", faint: "bg-faint" } as const;
 const TONE_PILL = {
-  up: "bg-up/12 text-up ring-up/25",
-  hot: "bg-hot/12 text-hot ring-hot/25",
-  down: "bg-down/12 text-down ring-down/25",
-  faint: "bg-chip/60 text-faint ring-line",
+  up: "text-up",
+  hot: "text-hot",
+  down: "bg-down/12 text-down",
+  faint: "text-faint",
 } as const;
 
 /** Breakdown shared by the list popover and the coin page card. */
@@ -208,8 +208,8 @@ export function SafetyBadge({
           if (!pinned) hoverTimer.current = setTimeout(() => setOpen(false), 150);
         }}
         className={cn(
-          "inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full text-[0.625rem] font-bold tabular-nums ring-1 ring-inset transition-colors",
-          compact === "phone" ? "w-6 justify-center sm:w-auto sm:px-1.5" : compact ? "w-6 justify-center" : "px-1.5",
+          "inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md text-[0.625rem] font-semibold tabular-nums transition-colors hover:bg-chip",
+          compact === "phone" ? "w-6 justify-center sm:w-auto sm:px-1.5" : compact ? "w-6 justify-center" : "px-1",
           TONE_PILL[tone],
           !graded && "opacity-60",
           className,
@@ -302,7 +302,7 @@ function FlagChips({ flags, className }: { flags: string[]; className?: string }
         <span
           key={flag}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-inset",
+            "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-inset",
             isLiveFlag(flag) ? "bg-down/20 text-down ring-down/40" : "bg-down/10 text-down ring-down/20",
           )}
         >

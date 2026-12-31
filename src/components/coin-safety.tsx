@@ -12,7 +12,7 @@ const MAX_READS = 3;
 
 type State = { status: "loading" | "ok" | "failed"; data: ApiSafety | null };
 
-const toneOf = (score: number | null) => (score == null ? "text-white/55" : score >= 75 ? "text-up" : score >= 40 ? "text-hot" : "text-down");
+const toneOf = (score: number | null) => (score == null ? "text-faint" : score >= 75 ? "text-up" : score >= 40 ? "text-hot" : "text-down");
 const barOf = (score: number | null) => (score == null ? "" : score >= 75 ? "bg-up" : score >= 40 ? "bg-hot" : "bg-down");
 
 export function CoinSafety({ chain, address }: { chain: string; address: string }) {
@@ -63,7 +63,7 @@ export function CoinSafety({ chain, address }: { chain: string; address: string 
 
   const { data } = state;
   return (
-    <section ref={ref} className="min-w-0 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-inset ring-white/10 sm:p-5">
+    <section ref={ref} className="min-w-0 rounded-2xl bg-raise p-4 ring-1 ring-inset ring-line sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold tracking-tight">Safety score</h2>
         {data?.score != null ? (
@@ -74,24 +74,24 @@ export function CoinSafety({ chain, address }: { chain: string; address: string 
         ) : null}
       </div>
       {!covered ? (
-        <p className="mt-2 text-xs leading-relaxed text-white/70">Open the coin on the desk to see its safety check.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">Open the coin on the desk to see its safety check.</p>
       ) : state.status === "failed" ? (
-        <p className="mt-2 text-xs leading-relaxed text-white/70">The safety check isn&apos;t answering right now. Reload in a minute, or open the coin on the desk.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">The safety check isn&apos;t answering right now. Reload in a minute, or open the coin on the desk.</p>
       ) : !data ? (
         <div role="status" className="mt-3 space-y-3">
           <span className="sr-only">Checking this coin…</span>
           {[0, 1, 2, 3].map((i) => (
-            <span key={i} className="block h-7 animate-pulse rounded-lg bg-white/[0.06]" />
+            <span key={i} className="block h-7 animate-pulse rounded-lg bg-raise" />
           ))}
         </div>
       ) : data.score == null ? (
-        <p className="mt-2 text-xs leading-relaxed text-white/70">There&apos;s no report for this coin yet. Very new coins can take a few minutes.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">There&apos;s no report for this coin yet. Very new coins can take a few minutes.</p>
       ) : (
         <>
           {data.flags.length ? (
             <ul className="mt-2.5 flex flex-wrap gap-1">
               {data.flags.map((flag) => (
-                <li key={flag} className="rounded-full bg-down/15 px-2 py-0.5 text-[0.6875rem] font-medium text-down">
+                <li key={flag} className="rounded-md bg-down/15 px-2 py-0.5 text-[0.6875rem] font-medium text-down">
                   {flag}
                 </li>
               ))}
@@ -104,14 +104,14 @@ export function CoinSafety({ chain, address }: { chain: string; address: string 
                   <span className="font-medium">{part.title}</span>
                   <span className={cn("font-semibold tabular-nums", toneOf(part.score))}>{part.score ?? "—"}</span>
                 </span>
-                <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10">
+                <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-chip">
                   <span className={cn("block h-full rounded-full", barOf(part.score))} style={{ width: `${part.score ?? 0}%` }} />
                 </span>
-                {part.notes.length ? <span className="mt-1 block text-[0.6875rem] leading-snug text-white/60">{part.notes.slice(0, 2).join(" · ")}</span> : null}
+                {part.notes.length ? <span className="mt-1 block text-[0.6875rem] leading-snug text-faint">{part.notes.slice(0, 2).join(" · ")}</span> : null}
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[0.6875rem] text-white/55">{data.pending.length ? "Still reading the launch and early wallets." : "Higher is safer. Information, not a promise."}</p>
+          <p className="mt-3 text-[0.6875rem] text-faint">{data.pending.length ? "Still reading the launch and early wallets." : "Higher is safer. Information, not a promise."}</p>
         </>
       )}
     </section>

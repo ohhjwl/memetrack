@@ -23,7 +23,7 @@ export function InstagramSupport({
       }
     >
       <p className="eyebrow">Show support</p>
-      <h2 className="mt-1 font-display text-2xl font-bold tracking-[-0.03em]">Follow on Instagram</h2>
+      <h2 className="mt-1 font-display text-2xl font-bold">Follow on Instagram</h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">
         MemeTrack stays free. A follow on {INSTAGRAM_HANDLE} is the support that actually helps.
       </p>
@@ -32,11 +32,11 @@ export function InstagramSupport({
         target="_blank"
         rel="noreferrer"
         onClick={onFollow}
-        className="mt-4 grid h-11 place-items-center rounded-full bg-pay text-sm font-semibold text-bg hover:opacity-90"
+        className="mt-4 grid h-11 place-items-center rounded-md bg-pay text-sm font-semibold text-bg hover:opacity-90"
       >
         Follow {INSTAGRAM_HANDLE}
       </a>
-      <button type="button" onClick={onDismiss} className="mt-1 h-10 w-full rounded-full text-sm text-muted hover:text-fg">
+      <button type="button" onClick={onDismiss} className="mt-1 h-10 w-full rounded-md text-sm text-muted hover:text-fg">
         Not now
       </button>
     </aside>

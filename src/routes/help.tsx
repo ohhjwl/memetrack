@@ -26,7 +26,7 @@ function HelpPage() {
   const count = sections.reduce((n, s) => n + s.items.length, 0);
 
   return (
-    <div className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <div className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <main id="main" className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
@@ -38,7 +38,7 @@ function HelpPage() {
           </Link>
         </div>
 
-        <h1 className="mt-8 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">Help &amp; FAQ</h1>
+        <h1 className="mt-8 font-display text-4xl font-bold sm:text-5xl">Help &amp; FAQ</h1>
         <p className="mt-2 text-sm text-muted">Quick answers about fees, wallets, paper trading and safety.</p>
 
         <label className="mt-6 block">
@@ -58,7 +58,7 @@ function HelpPage() {
         {!query ? (
           <nav aria-label="Help topics" className="no-scrollbar mt-4 flex gap-1.5 overflow-x-auto">
             {FAQ.map((s) => (
-              <a key={s.id} href={`#${s.id}`} className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm leading-[30px] text-muted hover:bg-raise hover:text-fg">
+              <a key={s.id} href={`#${s.id}`} className="h-8 shrink-0 rounded-md border border-line px-3.5 text-sm leading-[30px] text-muted hover:bg-raise hover:text-fg">
                 {s.title}
               </a>
             ))}
@@ -77,7 +77,7 @@ function HelpPage() {
 
         {sections.map((section) => (
           <section key={section.id} id={section.id} className="mt-8 scroll-mt-6">
-            <h2 className="font-display text-2xl font-bold tracking-[-0.02em]">{section.title}</h2>
+            <h2 className="font-display text-2xl font-bold">{section.title}</h2>
             <div className="mt-3 flex flex-col gap-2">
               {section.items.map((item) => (
                 <details key={item.id} id={item.id} open={Boolean(query)} className="group rounded-2xl border border-line bg-panel px-4 py-3 open:bg-raise/40">

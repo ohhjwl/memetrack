@@ -75,7 +75,7 @@ function PlansPage() {
   const planName = billing ? (PLANS.find((p) => p.id === billing.plan)?.name ?? "Free") : "";
 
   return (
-    <main id="main" className="min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
+    <main id="main" className="landing min-h-dvh bg-bg px-4 py-8 text-fg sm:px-6 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-3">
           <Link to="/app" className="text-sm text-muted hover:text-fg">
@@ -87,7 +87,7 @@ function PlansPage() {
             </Link>
           ) : null}
         </div>
-        <h1 className="mt-6 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">Plans</h1>
+        <h1 className="mt-6 font-display text-4xl font-bold sm:text-5xl">Plans</h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
           The desk, paper trading, the rug check and the tape are free. Plans unlock the full Learn course: eight modules with quizzes, flashcards and
           paper drills. The first 30 minutes are free.{" "}
@@ -114,7 +114,7 @@ function PlansPage() {
               </p>
             </div>
             {billing.cardSubscription ? (
-              <button type="button" onClick={manage} className="h-10 rounded-full border border-line px-4 text-sm font-medium hover:bg-raise">
+              <button type="button" onClick={manage} className="h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-raise">
                 Manage or cancel card plan
               </button>
             ) : null}

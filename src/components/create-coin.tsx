@@ -286,12 +286,12 @@ export function CreateCoin({
       <div className="mx-auto max-w-5xl px-4 py-5">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="create-title" className="font-display text-2xl font-bold tracking-tight">
+            <h2 id="create-title" className="font-display text-2xl font-bold">
               Create a coin
             </h2>
             <p className="mt-1 max-w-xl text-sm text-muted">Make a pretend coin and trade it on paper, or launch a real one on pump.fun from your own wallet.</p>
           </div>
-          <button type="button" onClick={onClose} className="h-9 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+          <button type="button" onClick={onClose} className="h-9 shrink-0 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
             Back
           </button>
         </header>
@@ -317,7 +317,7 @@ export function CreateCoin({
         {!signedIn ? (
           <div className="mt-5 rounded-2xl border border-line bg-panel p-6 text-center">
             <p className="text-sm text-muted">Sign in to make a coin, so it stays yours on every device.</p>
-            <button type="button" onClick={onSignIn} className="mt-3 h-10 rounded-full bg-hot px-5 text-sm font-semibold text-bg">
+            <button type="button" onClick={onSignIn} className="mt-3 h-10 rounded-md bg-hot px-5 text-sm font-semibold text-bg">
               Sign in
             </button>
           </div>
@@ -336,14 +336,14 @@ export function CreateCoin({
                 { label: "pump.fun", href: `https://pump.fun/coin/${real.mint}` },
                 { label: "Solscan", href: `https://solscan.io/tx/${real.signature}` },
               ].map((item) => (
-                <a key={item.label} href={item.href} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium hover:bg-raise">
+                <a key={item.label} href={item.href} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-line px-4 text-sm font-medium hover:bg-raise">
                   {item.label} <ExternalLink aria-hidden className="size-3.5" />
                 </a>
               ))}
               <button
                 type="button"
                 onClick={() => void navigator.clipboard.writeText(real.mint).then(() => toast("Address copied"), () => undefined)}
-                className="h-10 rounded-full border border-line px-4 text-sm font-medium hover:bg-raise"
+                className="h-10 rounded-md border border-line px-4 text-sm font-medium hover:bg-raise"
               >
                 Copy address
               </button>
@@ -355,7 +355,7 @@ export function CreateCoin({
                   setShowProblems(false);
                   setReal({ step: "form" });
                 }}
-                className="h-10 rounded-full bg-hot px-4 text-sm font-semibold text-bg"
+                className="h-10 rounded-md bg-hot px-4 text-sm font-semibold text-bg"
               >
                 Make another
               </button>
@@ -662,15 +662,15 @@ export function CreateCoin({
                     </button>
                     {asking === coin.id ? (
                       <span className="flex gap-1.5">
-                        <button type="button" onClick={() => void remove(coin)} className="h-8 rounded-full bg-down px-3 text-xs font-semibold text-bg">
+                        <button type="button" onClick={() => void remove(coin)} className="h-8 rounded-md bg-down px-3 text-xs font-semibold text-bg">
                           Take down
                         </button>
-                        <button type="button" onClick={() => setAsking("")} className="h-8 rounded-full border border-line px-3 text-xs font-medium">
+                        <button type="button" onClick={() => setAsking("")} className="h-8 rounded-md border border-line px-3 text-xs font-medium">
                           Keep
                         </button>
                       </span>
                     ) : (
-                      <button type="button" onClick={() => setAsking(coin.id)} aria-label={`Take down ${coin.symbol}`} className="tap grid size-8 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+                      <button type="button" onClick={() => setAsking(coin.id)} aria-label={`Take down ${coin.symbol}`} className="tap grid size-8 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
                         <Trash2 aria-hidden className="size-4" />
                       </button>
                     )}

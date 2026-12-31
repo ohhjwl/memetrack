@@ -144,7 +144,7 @@ export function AlertsCard() {
   if (failed) {
     return (
       <section className="rounded-2xl border border-line bg-panel p-5">
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Phone and Telegram alerts</h2>
         <p className="mt-1 text-sm text-muted">Couldn't load alert settings. Sign in, then reopen Settings.</p>
       </section>
     );
@@ -152,7 +152,7 @@ export function AlertsCard() {
   if (!setup) {
     return (
       <section className="rounded-2xl border border-line bg-panel p-5">
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Phone and Telegram alerts</h2>
         <p className="mt-1 text-sm text-muted">Loading…</p>
       </section>
     );
@@ -174,7 +174,7 @@ export function AlertsCard() {
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-5">
-      <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Phone and Telegram alerts</h2>
+      <h2 className="font-display text-[1.625rem] font-bold leading-tight">Phone and Telegram alerts</h2>
       <p className="mt-1 text-sm text-muted">Sent from our server, so they reach you when the app is closed. Saved to your account.</p>
 
       <Row title="Push on this device" note={pushNote}>
@@ -195,17 +195,17 @@ export function AlertsCard() {
       >
         {!setup.telegramReady ? null : prefs.tgLinked ? (
           <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={() => void unlinkTelegram().then(refresh)} className="h-8 rounded-full px-2.5 text-xs font-medium text-faint hover:text-fg">
+            <button type="button" onClick={() => void unlinkTelegram().then(refresh)} className="h-8 rounded-md px-2.5 text-xs font-medium text-faint hover:text-fg">
               Unlink
             </button>
             <Toggle label="Telegram alerts" on={prefs.tgOn} onClick={() => void save({ tgOn: !prefs.tgOn })} />
           </div>
         ) : tgPending ? (
-          <button type="button" disabled={busy === "tg"} onClick={() => void confirmTelegram()} className="h-8 shrink-0 rounded-full bg-fg px-3.5 text-xs font-semibold text-bg disabled:opacity-60">
+          <button type="button" disabled={busy === "tg"} onClick={() => void confirmTelegram()} className="h-8 shrink-0 rounded-md bg-fg px-3.5 text-xs font-semibold text-bg disabled:opacity-60">
             Done
           </button>
         ) : (
-          <button type="button" disabled={busy === "tg"} onClick={() => void linkTelegram()} className="h-8 shrink-0 rounded-full border border-line px-3.5 text-xs font-semibold text-muted hover:text-fg disabled:opacity-60">
+          <button type="button" disabled={busy === "tg"} onClick={() => void linkTelegram()} className="h-8 shrink-0 rounded-md border border-line px-3.5 text-xs font-semibold text-muted hover:text-fg disabled:opacity-60">
             Link Telegram
           </button>
         )}
@@ -327,7 +327,7 @@ export function AlertsCard() {
                 aria-pressed={prefs.narrThemes.length === 0}
                 onClick={() => void save({ narrThemes: [] })}
                 className={cn(
-                  "h-9 shrink-0 rounded-full px-3 text-xs font-semibold",
+                  "h-9 shrink-0 rounded-md px-3 text-xs font-semibold",
                   prefs.narrThemes.length === 0 ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg",
                 )}
               >
@@ -341,7 +341,7 @@ export function AlertsCard() {
                     type="button"
                     aria-pressed={on}
                     onClick={() => void save({ narrThemes: on ? prefs.narrThemes.filter((id) => id !== theme.id) : [...prefs.narrThemes, theme.id] })}
-                    className={cn("h-9 shrink-0 rounded-full px-3 text-xs font-semibold", on ? "bg-hot text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
+                    className={cn("h-9 shrink-0 rounded-md px-3 text-xs font-semibold", on ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg")}
                   >
                     <span aria-hidden>{theme.emoji}</span> {theme.label}
                   </button>
@@ -418,7 +418,7 @@ export function AlertsCard() {
                   type="button"
                   aria-label={`Remove ${target.symbol} alert`}
                   onClick={() => void removeAlertTarget({ data: { id: target.id } }).then(refresh)}
-                  className="tap ml-auto grid size-8 place-items-center rounded-full text-base leading-none text-faint hover:bg-panel hover:text-fg"
+                  className="tap ml-auto grid size-8 place-items-center rounded-md text-base leading-none text-faint hover:bg-panel hover:text-fg"
                 >
                   <span aria-hidden>×</span>
                 </button>
@@ -442,7 +442,7 @@ export function AlertsCard() {
           type="button"
           disabled={!anyChannel || busy === "test"}
           onClick={() => void test()}
-          className="h-8 shrink-0 rounded-full border border-line px-3.5 text-xs font-semibold text-muted hover:text-fg disabled:opacity-50"
+          className="h-8 shrink-0 rounded-md border border-line px-3.5 text-xs font-semibold text-muted hover:text-fg disabled:opacity-50"
         >
           Send test
         </button>
@@ -481,7 +481,7 @@ function Chips<T extends string | number>({ options, value, onPick, label }: { o
           aria-checked={value === option.id}
           onClick={() => onPick(option.id)}
           className={cn(
-            "h-9 shrink-0 rounded-full px-3 text-xs font-semibold tabular-nums",
+            "h-9 shrink-0 rounded-md px-3 text-xs font-semibold tabular-nums",
             value === option.id ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg",
           )}
         >
@@ -523,7 +523,7 @@ function CoinRules() {
                   setRules((current) => (current ?? []).filter((item) => item.tokenId !== rule.tokenId));
                   removeWatchAlert({ data: { tokenId: rule.tokenId } }).catch(() => setRules((current) => [...(current ?? []), rule]));
                 }}
-                className="tap h-7 shrink-0 rounded-full border border-line px-2.5 text-[0.6875rem] font-medium text-muted hover:text-fg"
+                className="tap h-7 shrink-0 rounded-md border border-line px-2.5 text-[0.6875rem] font-medium text-muted hover:text-fg"
                 aria-label={`Remove ${rule.symbol}'s own alert`}
               >
                 Remove

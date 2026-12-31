@@ -36,7 +36,7 @@ export function BottomNav({
                   type="button"
                   onClick={() => onPick(id)}
                   aria-label="Quick buy"
-                  className="flex h-11 w-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-2xl bg-hot text-[0.6875rem] font-bold text-bg shadow-sm active:scale-95"
+                  className="flex h-11 w-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-md bg-hot text-[0.6875rem] font-bold text-bg"
                 >
                   <Icon className="size-[18px]" aria-hidden />
                   <span className="leading-none">{label}</span>
@@ -56,12 +56,12 @@ export function BottomNav({
                   on ? "text-fg" : "text-faint hover:text-muted",
                 )}
               >
-                <span className={cn("grid h-7 w-12 place-items-center rounded-full", on ? "bg-hot/15" : "")}>
+                <span className="grid h-6 place-items-center">
                   <Icon className={cn("size-[18px]", on ? "text-hot" : "")} aria-hidden />
                 </span>
                 <span className="max-w-full truncate px-1 leading-none">{label}</span>
                 {badge?.[id] ? (
-                  <span className="absolute top-1 left-1/2 ml-2.5 rounded-full bg-chip px-1.5 text-[9px] font-semibold leading-4 tabular-nums text-fg">
+                  <span className="absolute top-1 left-1/2 ml-2.5 rounded-md bg-chip px-1.5 text-[9px] font-semibold leading-4 tabular-nums text-fg">
                     {badge[id]}
                   </span>
                 ) : null}

@@ -47,7 +47,7 @@ export function ReferralCard() {
       .catch(() => setFailed(true));
   }, [load]);
 
-  const title = <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Invite friends</h2>;
+  const title = <h2 className="font-display text-[1.625rem] font-bold leading-tight">Invite friends</h2>;
 
   if (!stats) {
     return (
@@ -89,12 +89,12 @@ export function ReferralCard() {
             type="button"
             aria-label="Share invite link"
             onClick={() => void navigator.share({ title: "MemeTrack", text: "Track memecoins with me on MemeTrack", url }).catch(() => undefined)}
-            className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-panel hover:text-fg"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-panel hover:text-fg"
           >
             <Share2 className="size-4" />
           </button>
         ) : null}
-        <button type="button" onClick={() => void copy()} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-fg px-3.5 text-xs font-semibold text-bg">
+        <button type="button" onClick={() => void copy()} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-fg px-3.5 text-xs font-semibold text-bg">
           <Copy className="size-3.5" />
           Copy
         </button>
@@ -121,7 +121,7 @@ export function ReferralCard() {
               <div className="min-w-0">
                 <p className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-sm font-medium">{friend.name}</span>
-                  {friend.active ? <span className="shrink-0 rounded-full bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold text-hot">Active</span> : null}
+                  {friend.active ? <span className="shrink-0 rounded-md bg-hot/15 px-1.5 py-px text-[0.625rem] font-semibold text-hot">Active</span> : null}
                 </p>
                 <p className="text-xs leading-snug text-faint">
                   Joined {day(friend.joinedAt)}

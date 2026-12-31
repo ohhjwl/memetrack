@@ -15,7 +15,7 @@ const STYLES: Record<InviteBadgeId, string> = {
   recruiter: "bg-hot/15 text-hot ring-1 ring-inset ring-hot/30",
   ambassador: "bg-hot text-bg",
   captain: "bg-hot text-bg shadow-[0_0_12px_rgba(200,241,105,0.55)]",
-  legend: "bg-gradient-to-r from-[#ffd36a] to-[#c8f169] text-bg shadow-[0_0_14px_rgba(255,211,106,0.5)]",
+  legend: "bg-[#ffd36a] text-[#211718]",
 };
 
 /**
@@ -32,7 +32,7 @@ export function InviteBadgeChip({ id, compact = false, className }: { id: Invite
       title={title}
       aria-label={title}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full font-semibold leading-none",
+        "inline-flex shrink-0 items-center gap-1 rounded-md font-semibold leading-none",
         compact ? "size-[1.125rem] justify-center" : "px-1.5 py-[0.1875rem] text-[0.625rem]",
         STYLES[badge.id],
         className,

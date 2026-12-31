@@ -45,8 +45,6 @@ export type ChainMeta = {
    */
   trendingFloor: number;
   explorer: { name: string; token: (address: string) => string; tx: (hash: string) => string; account: (address: string) => string };
-  /** Chip colours (Tailwind classes) so the chain reads at a glance. */
-  tone: string;
 };
 
 function scan(name: string, host: string): ChainMeta["explorer"] {
@@ -80,7 +78,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
       tx: (hash) => `https://solscan.io/tx/${hash}`,
       account: (address) => `https://solscan.io/account/${address}`,
     },
-    tone: "bg-[#9945ff]/15 text-[#c49bff] ring-[#9945ff]/30",
   },
   ethereum: {
     id: "ethereum",
@@ -99,7 +96,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
     buyPresets: [0.01, 0.05, 0.1, 0.5],
     trendingFloor: 12,
     explorer: scan("Etherscan", "etherscan.io"),
-    tone: "bg-[#8a92b2]/15 text-[#c3c9e0] ring-[#8a92b2]/35",
   },
   base: {
     id: "base",
@@ -117,7 +113,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
     buyPresets: [0.005, 0.01, 0.05, 0.1],
     trendingFloor: 14,
     explorer: scan("Basescan", "basescan.org"),
-    tone: "bg-[#0052ff]/15 text-[#7fa6ff] ring-[#0052ff]/35",
   },
   bsc: {
     id: "bsc",
@@ -135,7 +130,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
     buyPresets: [0.02, 0.05, 0.1, 0.5],
     trendingFloor: 14,
     explorer: scan("BscScan", "bscscan.com"),
-    tone: "bg-[#f0b90b]/15 text-[#f3cc54] ring-[#f0b90b]/30",
   },
   arbitrum: {
     id: "arbitrum",
@@ -153,7 +147,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
     buyPresets: [0.005, 0.01, 0.05, 0.1],
     trendingFloor: 0,
     explorer: scan("Arbiscan", "arbiscan.io"),
-    tone: "bg-[#28a0f0]/15 text-[#8ccdf7] ring-[#28a0f0]/35",
   },
   avalanche: {
     id: "avalanche",
@@ -171,7 +164,6 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
     buyPresets: [0.5, 1, 5, 10],
     trendingFloor: 0,
     explorer: scan("Snowtrace", "snowtrace.io"),
-    tone: "bg-[#e84142]/15 text-[#f39192] ring-[#e84142]/35",
   },
 };
 

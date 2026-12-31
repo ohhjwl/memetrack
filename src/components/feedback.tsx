@@ -42,7 +42,7 @@ export function FeedbackCard() {
 
   return (
     <section data-find="Send feedback" className="rounded-2xl border border-line bg-panel p-5">
-      <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">Send feedback</h3>
+      <h3 className="font-display text-[1.5rem] font-bold leading-tight">Send feedback</h3>
       <p className="mt-1 text-sm text-muted">Found a bug, a wrong price, or have an idea? Tell us here. We read every note.</p>
       <div className="mt-4 flex flex-col gap-3">
         <Segmented label="What is it about?" options={FEEDBACK_KINDS.map((k) => ({ id: k.id, label: k.label }))} value={kind} onChange={setKind} columns={2} />
@@ -67,7 +67,7 @@ export function FeedbackCard() {
             type="button"
             disabled={busy || !message.trim()}
             onClick={() => void submit()}
-            className="h-10 shrink-0 rounded-full bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-50"
+            className="h-10 shrink-0 rounded-md bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-50"
           >
             {busy ? "Sending…" : "Send"}
           </button>
@@ -120,10 +120,10 @@ export function FeedbackDesk() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Feedback</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">Feedback</h2>
           <p className="text-sm text-muted">Notes people sent from Settings. Mark them done when handled.</p>
         </div>
-        <div role="tablist" aria-label="Feedback status" className="flex rounded-full border border-line bg-raise p-0.5">
+        <div role="tablist" aria-label="Feedback status" className="flex rounded-md border border-line bg-raise p-0.5">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -131,7 +131,7 @@ export function FeedbackDesk() {
               role="tab"
               aria-selected={status === tab.id}
               onClick={() => setStatus(tab.id)}
-              className={cn("h-7 rounded-full px-3 text-xs font-medium", status === tab.id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
+              className={cn("h-7 rounded-md px-3 text-xs font-medium", status === tab.id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
             >
               {tab.label}
               {inbox ? <span className="ml-1 tabular-nums opacity-70">{inbox.counts[tab.id]}</span> : null}
@@ -146,7 +146,7 @@ export function FeedbackDesk() {
       {inbox?.rows.map((row) => (
         <article key={row.id} className="rounded-2xl border border-line bg-panel p-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-            <span className={cn("rounded-full px-2 py-0.5 font-medium", row.kind === "bug" ? "bg-down/15 text-down" : row.kind === "idea" ? "bg-hot/15 text-hot" : "bg-chip text-fg")}>
+            <span className={cn("rounded-md px-2 py-0.5 font-medium", row.kind === "bug" ? "bg-down/15 text-down" : row.kind === "idea" ? "bg-hot/15 text-hot" : "bg-chip text-fg")}>
               {kindLabel(row.kind)}
             </span>
             <span className="font-medium text-fg">{row.who}</span>
@@ -161,17 +161,17 @@ export function FeedbackDesk() {
             {row.release ? <span>· build {row.release}</span> : null}
             <span className="ml-auto flex gap-2">
               {row.status !== "done" ? (
-                <button type="button" onClick={() => move(row.id, "done")} className="h-8 rounded-full border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
+                <button type="button" onClick={() => move(row.id, "done")} className="h-8 rounded-md border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
                   Mark done
                 </button>
               ) : null}
               {row.status !== "archived" ? (
-                <button type="button" onClick={() => move(row.id, "archived")} className="h-8 rounded-full border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
+                <button type="button" onClick={() => move(row.id, "archived")} className="h-8 rounded-md border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
                   Archive
                 </button>
               ) : null}
               {row.status !== "new" ? (
-                <button type="button" onClick={() => move(row.id, "new")} className="h-8 rounded-full border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
+                <button type="button" onClick={() => move(row.id, "new")} className="h-8 rounded-md border border-line px-3 font-medium text-muted hover:bg-raise hover:text-fg">
                   Move to new
                 </button>
               ) : null}

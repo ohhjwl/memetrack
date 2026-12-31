@@ -8,7 +8,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   return (
     <div className="rounded-2xl border border-line bg-panel p-4">
       <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 font-display text-[1.75rem] font-bold leading-none tracking-[-0.03em] tabular-nums">{value}</p>
+      <p className="mt-1 font-display text-[1.75rem] font-bold leading-none tabular-nums">{value}</p>
       {note ? <p className="mt-2 text-xs text-faint">{note}</p> : null}
     </div>
   );
@@ -74,7 +74,7 @@ export function GrowthDesk() {
   return (
     <>
       <div>
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Growth</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Growth</h2>
         <p className="text-sm text-muted">Sign-ups and who keeps trading. Active means made a paper trade that day (UTC). Only admins can see this.</p>
       </div>
       {failed ? <p className="text-sm text-down">Couldn't load growth numbers.</p> : null}
@@ -88,8 +88,8 @@ export function GrowthDesk() {
             <Stat label="Active 30 days" value={data.mau.toLocaleString()} note={data.users ? `${Math.round((data.mau / data.users) * 100)}% of accounts` : undefined} />
           </div>
           <div className="grid gap-2 lg:grid-cols-2">
-            <Days title="Sign-ups per day" points={data.signupsByDay} color="#c8f169" unit="sign-ups" />
-            <Days title="Active traders per day" points={data.activeByDay} color="#3ee08f" unit="traders" />
+            <Days title="Sign-ups per day" points={data.signupsByDay} color="#f5c8c9" unit="sign-ups" />
+            <Days title="Active traders per day" points={data.activeByDay} color="#4fc98d" unit="traders" />
           </div>
           <section className="rounded-2xl border border-line bg-panel p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

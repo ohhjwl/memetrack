@@ -50,7 +50,7 @@ function Row({ row, rows, platform, onOpen, onWallet }: { row: PlatformRow; rows
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[0.8125rem] font-medium">{row.name}</span>
-          {row.tag ? <span className="shrink-0 rounded-full bg-chip px-1.5 text-[0.625rem] font-medium text-muted">{row.tag}</span> : null}
+          {row.tag ? <span className="shrink-0 rounded-md bg-chip px-1.5 text-[0.625rem] font-medium text-muted">{row.tag}</span> : null}
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
           <span className={cn("font-semibold", row.realized >= 0 ? "text-up" : "text-down")}>{compactPnl(row.realized)}</span>
@@ -63,7 +63,7 @@ function Row({ row, rows, platform, onOpen, onWallet }: { row: PlatformRow; rows
         <button
           type="button"
           onClick={() => onWallet(row.wallet!)}
-          className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-full border border-line text-muted hover:border-faint hover:text-fg"
+          className="tap relative z-10 grid size-7 shrink-0 place-items-center rounded-md border border-line text-muted hover:border-faint hover:text-fg"
           aria-label={`Track ${row.name}'s wallet`}
           title="Open in the wallet tracker"
         >
@@ -181,7 +181,7 @@ export function PlatformPanel({ onOpen, onWallet }: { onOpen: (id: string) => vo
               type="button"
               aria-pressed={range === id}
               onClick={() => setRange(id)}
-              className={cn("h-7 rounded-full px-2.5 text-xs font-medium", range === id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
+              className={cn("h-7 rounded-md px-2.5 text-xs font-medium", range === id ? "bg-chip text-fg" : "text-faint hover:bg-raise hover:text-fg")}
             >
               {label}
             </button>
@@ -196,7 +196,7 @@ export function PlatformPanel({ onOpen, onWallet }: { onOpen: (id: string) => vo
             role="tab"
             aria-selected={platform === id}
             onClick={() => pick(id)}
-            className={cn("h-7 shrink-0 rounded-full px-2 text-xs font-medium", platform === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("h-7 shrink-0 rounded-md px-2 text-xs font-medium", platform === id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             {PLATFORM_LABEL[id]}
           </button>

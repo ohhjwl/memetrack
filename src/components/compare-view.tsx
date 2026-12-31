@@ -124,7 +124,7 @@ function CompareTable({ coins, window, onWindow, onOpen }: { coins: { facts: Coi
           {headlines(groups).map((item) => (
             <div key={item.id} className="min-w-0">
               <dt className="text-xs text-faint">{item.label}</dt>
-              <dd className="mt-0.5 truncate font-display text-lg font-bold tracking-tight">{item.pending ? "…" : item.best == null ? "No clear lead" : names[item.best]}</dd>
+              <dd className="mt-0.5 truncate font-display text-lg font-bold">{item.pending ? "…" : item.best == null ? "No clear lead" : names[item.best]}</dd>
               <dd className="text-xs text-muted tabular-nums">{item.pending ? "Still checking" : item.value}</dd>
             </div>
           ))}
@@ -148,19 +148,19 @@ function CompareTable({ coins, window, onWindow, onOpen }: { coins: { facts: Coi
         {groups.map((group) => (
           <Fragment key={group.id}>
             <div role="row" className="flex flex-wrap items-center justify-between gap-2 px-4 pb-1.5 pt-5">
-              <h3 role="rowheader" className="font-display text-base font-bold tracking-tight">
+              <h3 role="rowheader" className="font-display text-base font-bold">
                 {group.title}
               </h3>
               {group.id === "volume" ? (
                 <span role="cell">
-                  <span role="group" aria-label="Volume window" className="flex items-center rounded-full bg-raise p-0.5">
+                  <span role="group" aria-label="Volume window" className="flex items-center rounded-md bg-raise p-0.5">
                     {WINDOWS.map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         aria-pressed={window === item.id}
                         onClick={() => onWindow(item.id)}
-                        className={cn("h-7 rounded-full px-2.5 text-xs font-medium tabular-nums", window === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
+                        className={cn("h-7 rounded-md px-2.5 text-xs font-medium tabular-nums", window === item.id ? "bg-chip text-fg shadow-sm" : "text-muted hover:text-fg")}
                       >
                         {item.label}
                       </button>
@@ -218,9 +218,9 @@ export function CompareView({ picks, pool, suggestions, onAdd, onRemove, onOpen 
     <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Compare coins</h2>
+          <h2 className="mr-auto font-display text-[1.625rem] font-bold leading-tight">Compare coins</h2>
           {picks.length > 1 ? (
-            <button type="button" onClick={copyLink} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+            <button type="button" onClick={copyLink} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
               <Link2 aria-hidden className="size-4" />
               Copy link
             </button>
@@ -233,11 +233,11 @@ export function CompareView({ picks, pool, suggestions, onAdd, onRemove, onOpen 
               const token = tokens[i];
               const name = token?.symbol ?? `${pick.id.split(":")[1].slice(0, 4)}…`;
               return (
-                <li key={pick.id} className="flex h-10 max-w-full items-center gap-2 rounded-full border border-line bg-panel pl-2.5 pr-1 text-sm">
+                <li key={pick.id} className="flex h-10 max-w-full items-center gap-2 rounded-md border border-line bg-panel pl-2.5 pr-1 text-sm">
                   <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: HUES[pick.hue] }} />
                   <span className="truncate font-semibold">{name}</span>
                   {token ? <ChainChip chain={token.chain} /> : <span className="text-xs text-faint">{loading ? "Loading…" : "No price found"}</span>}
-                  <button type="button" onClick={() => onRemove(pick.id)} aria-label={`Remove ${name}`} className="tap relative grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg">
+                  <button type="button" onClick={() => onRemove(pick.id)} aria-label={`Remove ${name}`} className="tap relative grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg">
                     <X aria-hidden className="size-4" />
                   </button>
                 </li>
@@ -245,7 +245,7 @@ export function CompareView({ picks, pool, suggestions, onAdd, onRemove, onOpen 
             })}
             {room && picks.length >= 2 ? (
               <li>
-                <button type="button" aria-expanded={picking} onClick={() => setAdding((on) => !on)} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-dashed border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+                <button type="button" aria-expanded={picking} onClick={() => setAdding((on) => !on)} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-dashed border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
                   <Plus aria-hidden className="size-4" />
                   Add a third
                 </button>

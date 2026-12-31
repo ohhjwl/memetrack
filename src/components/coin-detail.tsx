@@ -9,7 +9,7 @@ import { cn, money } from "@/lib/utils";
  */
 const SKINS = {
   desk: { card: "rounded-xl border border-line/70 bg-raise/50 p-3", muted: "text-muted", faint: "text-faint", strong: "text-fg", track: "bg-chip", line: "border-line/60" },
-  public: { card: "rounded-2xl bg-white/[0.04] p-4 ring-1 ring-inset ring-white/10 sm:p-5", muted: "text-white/70", faint: "text-white/55", strong: "text-white", track: "bg-white/10", line: "border-white/10" },
+  public: { card: "rounded-2xl bg-raise p-4 ring-1 ring-inset ring-line sm:p-5", muted: "text-muted", faint: "text-faint", strong: "text-fg", track: "bg-chip", line: "border-line" },
 } as const;
 export type DetailSkin = keyof typeof SKINS;
 

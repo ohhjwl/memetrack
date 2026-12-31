@@ -53,7 +53,7 @@ export function WalletBar(props: WalletActions) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={current ? `Wallets. Active: ${current.label || "Wallet"}, ${sol.toFixed(3)} SOL` : "Wallets. Connect a wallet"}
-        className="inline-flex h-8 max-w-[11rem] shrink-0 items-center gap-1.5 rounded-full border border-line bg-raise px-3 text-xs font-semibold text-fg hover:border-faint hover:bg-chip"
+        className="inline-flex h-8 max-w-[11rem] shrink-0 items-center gap-1.5 rounded-md border border-line bg-raise px-3 text-xs font-semibold text-fg hover:border-faint hover:bg-chip"
       >
         <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${current ? "bg-up" : "bg-faint"}`} />
         <span className="truncate tabular-nums">
@@ -72,14 +72,14 @@ export function WalletBar(props: WalletActions) {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 id={titleId} className="font-display font-bold text-2xl tracking-[-0.03em]">
+              <h2 id={titleId} className="font-display font-bold text-2xl">
                 Wallets
               </h2>
               <button
                 type="button"
                 aria-label="Close wallets"
                 onClick={() => setOpen(false)}
-                className="tap grid size-9 place-items-center rounded-full text-lg leading-none text-muted hover:bg-raise hover:text-fg"
+                className="tap grid size-9 place-items-center rounded-md text-lg leading-none text-muted hover:bg-raise hover:text-fg"
               >
                 <span aria-hidden>×</span>
               </button>

@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-new-look",
+    date: "2026-12-31",
+    title: "A new look",
+    points: [
+      "The homepage is rebuilt around live prices. Tick the problems a coin might have and see what they do to its safety score.",
+      "The desk is quieter: charcoal and pale pink, square corners, lines instead of boxes, and one typeface throughout.",
+      "Prefer the old colours? Pick Lime in Settings > Display. There is also a light one called Pink sheet.",
+    ],
+    path: "/app?tab=settings",
+  },
+  {
     id: "2026-12-31-trade-journal",
     date: "2026-12-31",
     title: "Trade journal",

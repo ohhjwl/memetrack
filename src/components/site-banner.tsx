@@ -67,7 +67,7 @@ export function SiteBanner() {
                 // Storage blocked: it stays closed until reload.
               }
             }}
-            className="tap grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-chip hover:text-fg"
+            className="tap grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-chip hover:text-fg"
           >
             <X className="size-4" />
           </button>

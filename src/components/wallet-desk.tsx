@@ -172,12 +172,12 @@ export function WalletDesk({
       <div className="mx-auto flex max-w-4xl flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Wallet tracker</h2>
+            <h2 className="font-display text-[1.625rem] font-bold leading-tight">Wallet tracker</h2>
             <p className="text-sm text-muted">Paste any Solana wallet to see what it holds and trades. Follow it to get an alert when it buys.</p>
           </div>
           <button
             type="button"
-            className="h-8 shrink-0 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+            className="h-8 shrink-0 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
             onClick={onClose}
           >
             Done
@@ -212,7 +212,7 @@ export function WalletDesk({
             spellCheck={false}
             className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-raise px-3 font-mono text-sm outline-none placeholder:font-sans placeholder:text-faint"
           />
-          <button type="submit" className="h-10 shrink-0 rounded-full bg-fg px-4 text-sm font-semibold text-bg disabled:opacity-60" disabled={loading}>
+          <button type="submit" className="h-10 shrink-0 rounded-md bg-fg px-4 text-sm font-semibold text-bg disabled:opacity-60" disabled={loading}>
             {loading ? "Loading…" : "Look up"}
           </button>
         </form>
@@ -226,7 +226,7 @@ export function WalletDesk({
                 onClick={() => open(wallet.address)}
                 aria-current={wallet.address === active ? "true" : undefined}
                 className={cn(
-                  "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold",
+                  "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-semibold",
                   wallet.address === active ? "bg-fg text-bg" : "border border-line bg-panel text-muted hover:text-fg",
                 )}
               >
@@ -245,7 +245,7 @@ export function WalletDesk({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <h3 className="truncate text-lg font-semibold tracking-tight">{followed?.label || shortAddr(active)}</h3>
-                  {followed ? <span className="rounded-full bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">Following</span> : null}
+                  {followed ? <span className="rounded-md bg-chip px-2 py-0.5 text-[0.6875rem] font-semibold text-muted">Following</span> : null}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
                   <button
@@ -275,7 +275,7 @@ export function WalletDesk({
                 type="button"
                 onClick={() => onCopyTrade(active, followed?.label ?? "")}
                 className={cn(
-                  "h-9 rounded-full px-4 text-sm font-semibold",
+                  "h-9 rounded-md px-4 text-sm font-semibold",
                   copying.includes(active) ? "border border-hot/50 text-hot hover:bg-hot/10" : "border border-line text-fg hover:bg-raise",
                 )}
               >
@@ -285,7 +285,7 @@ export function WalletDesk({
                 <button
                   type="button"
                   onClick={() => onUnfollow(active)}
-                  className="h-9 rounded-full border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg"
+                  className="h-9 rounded-md border border-line px-4 text-sm font-semibold text-muted hover:bg-raise hover:text-fg"
                 >
                   Unfollow
                 </button>
@@ -296,7 +296,7 @@ export function WalletDesk({
                     if (book.wallets.length >= MAX_FOLLOWS) toast(`You can follow up to ${MAX_FOLLOWS} wallets`);
                     else onFollow(active, "");
                   }}
-                  className="h-9 rounded-full bg-fg px-4 text-sm font-semibold text-bg"
+                  className="h-9 rounded-md bg-fg px-4 text-sm font-semibold text-bg"
                 >
                   Follow
                 </button>
@@ -331,7 +331,7 @@ export function WalletDesk({
                   aria-selected={tab === id}
                   aria-controls={`wallet-panel-${id}`}
                   onClick={() => setTab(id)}
-                  className={cn("h-8 rounded-full px-3.5 text-xs font-semibold", tab === id ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+                  className={cn("h-8 rounded-md px-3.5 text-xs font-semibold", tab === id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
                 >
                   {id === "holdings" ? "Holdings" : "Trades"}
                   {shown ? <span className="ml-1 tabular-nums opacity-70">{id === "holdings" ? holdings.length : shown.trades.length}</span> : null}
@@ -350,7 +350,7 @@ export function WalletDesk({
                     <p className="px-4 py-6 text-sm text-muted">{shown.holdings.length ? "Only dust here." : "No priced coins in this wallet."}</p>
                   ) : (
                     <div>
-                      <div className="hidden grid-cols-[minmax(0,1fr)_7rem_6rem_6rem] gap-3 px-4 pb-1 text-[0.6875rem] font-medium uppercase tracking-wide text-faint sm:grid">
+                      <div className="hidden grid-cols-[minmax(0,1fr)_7rem_6rem_6rem] gap-3 px-4 pb-1 text-[0.6875rem] font-medium text-faint sm:grid">
                         <span>Coin</span>
                         <span className="text-right">Amount</span>
                         <span className="text-right">MC</span>
@@ -491,7 +491,7 @@ function FollowSettings({
                 aria-checked={minUsd === value}
                 onClick={() => onRule({ minUsd: value })}
                 className={cn(
-                  "h-8 rounded-full px-3 text-xs font-semibold tabular-nums",
+                  "h-8 rounded-md px-3 text-xs font-semibold tabular-nums",
                   minUsd === value ? "bg-fg text-bg" : "border border-line bg-raise text-muted hover:text-fg",
                 )}
               >
@@ -555,7 +555,7 @@ function CoinCell({ image, symbol, name }: { image?: string; symbol: string; nam
       {image ? (
         <img src={image} alt="" loading="lazy" className="size-8 shrink-0 rounded-full bg-raise object-cover" />
       ) : (
-        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold text-muted">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-chip text-xs font-semibold text-muted">
           {symbol.slice(0, 2).toUpperCase()}
         </span>
       )}
@@ -571,7 +571,7 @@ function SidePill({ side }: { side: "buy" | "sell" }) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 w-11 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-bold uppercase",
+        "inline-flex h-6 w-11 shrink-0 items-center justify-center rounded-md text-[0.6875rem] font-bold capitalize",
         side === "buy" ? "bg-up/15 text-up" : "bg-down/15 text-down",
       )}
     >
@@ -583,7 +583,7 @@ function SidePill({ side }: { side: "buy" | "sell" }) {
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="border-r border-line px-4 py-3 last:border-r-0">
-      <div className="text-[0.6875rem] font-medium uppercase tracking-wide text-faint">{label}</div>
+      <div className="text-[0.6875rem] font-medium text-faint">{label}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
       {sub ? <div className="text-xs tabular-nums text-faint">{sub}</div> : null}
     </div>
@@ -600,7 +600,7 @@ function Toggle({ on, disabled, labelledBy, onClick }: { on: boolean; disabled?:
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "h-8 min-w-14 shrink-0 rounded-full px-3 text-xs font-semibold disabled:opacity-50",
+        "h-8 min-w-14 shrink-0 rounded-md px-3 text-xs font-semibold disabled:opacity-50",
         on ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg",
       )}
     >

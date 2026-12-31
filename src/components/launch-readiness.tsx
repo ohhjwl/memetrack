@@ -42,14 +42,14 @@ export function LaunchReadiness() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Launch readiness</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">Launch readiness</h2>
           <p className="text-sm text-muted">Everything the live site needs before real users arrive. Secret values are never shown, only whether they look right.</p>
         </div>
         <button
           type="button"
           onClick={refresh}
           disabled={busy}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
         >
           <RotateCw className={cn("size-3.5", busy && "animate-spin")} aria-hidden="true" /> Check again
         </button>
@@ -87,7 +87,7 @@ export function LaunchReadiness() {
             if (!rows.length) return null;
             return (
               <section key={group} className="rounded-2xl border border-line bg-panel" aria-labelledby={`ready-${group}`}>
-                <h3 id={`ready-${group}`} className="border-b border-line px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-faint">
+                <h3 id={`ready-${group}`} className="border-b border-line px-4 py-2.5 text-xs font-semibold text-faint">
                   {group}
                 </h3>
                 <ul className="divide-y divide-line">
@@ -143,7 +143,7 @@ function TestEmail() {
             .catch(() => setResult({ ok: false, text: "Couldn't send. Wait a minute and try again." }))
             .finally(() => setBusy(false));
         }}
-        className="h-8 rounded-full bg-chip px-3.5 font-medium hover:bg-line disabled:opacity-40"
+        className="h-8 rounded-md bg-chip px-3.5 font-medium hover:bg-line disabled:opacity-40"
       >
         {busy ? "Sending…" : "Send me a test email"}
       </button>

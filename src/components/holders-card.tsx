@@ -105,7 +105,7 @@ function Board({ board, all, onAll, onOpenWallet }: { board: HolderBoard; all: b
           {flags.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {flags.map((flag) => (
-                <span key={flag} className="inline-flex items-center rounded-full bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
+                <span key={flag} className="inline-flex items-center rounded-md bg-down/10 px-2 py-0.5 text-[0.6875rem] font-medium text-down ring-1 ring-inset ring-down/20">
                   {flag}
                 </span>
               ))}
@@ -168,7 +168,7 @@ function DevBox({ board, onOpenWallet }: { board: HolderBoard; onOpenWallet?: (a
             </a>
           ) : null}
         </p>
-        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset", STATE_TONE[dev.state])}>
+        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-semibold ring-1 ring-inset", STATE_TONE[dev.state])}>
           {bad ? <span aria-hidden className="live-dot size-1.5 rounded-full bg-down" /> : null}
           {STATE_TEXT[dev.state]}
         </span>

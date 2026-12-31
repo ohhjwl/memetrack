@@ -50,17 +50,17 @@ export function PnlCurve({ days, label, className }: { days: DayPnl[]; label: st
     void import("lightweight-charts")
       .then((lib) => {
         if (dead) return;
-        const up = cssColor("--color-up", "#3ee08f");
-        const down = cssColor("--color-down", "#ff5470");
+        const up = cssColor("--color-up", "#4fc98d");
+        const down = cssColor("--color-down", "#ff6b4f");
         const fg = cssColor("--color-fg", "#f3f5f7");
-        const faint = cssColor("--color-faint", "#858d9b");
+        const faint = cssColor("--color-faint", "#9d9191");
         const priceFormat = { type: "custom" as const, minMove: 0.01, formatter: (value: number) => money(value) };
         instance = lib.createChart(node, {
           autoSize: true,
           layout: {
             background: { type: lib.ColorType.Solid, color: "transparent" },
             textColor: faint,
-            fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+            fontFamily: "Archivo, ui-sans-serif, system-ui, sans-serif",
             fontSize: 11,
             attributionLogo: false,
             panes: { separatorColor: fade(fg, 0.07), enableResize: false },

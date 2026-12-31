@@ -75,14 +75,14 @@ export function CoinFace({ symbol, image, className }: { symbol: string; image?:
 
 export function Pills<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (id: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex rounded-full border border-line bg-raise p-0.5">
+    <div role="group" aria-label={label} className="flex rounded-md border border-line bg-raise p-0.5">
       {options.map((option) => (
         <button
           key={String(option.id)}
           type="button"
           aria-pressed={value === option.id}
           onClick={() => onChange(option.id)}
-          className={cn("h-8 whitespace-nowrap rounded-full px-3 text-xs font-medium tabular-nums", value === option.id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+          className={cn("h-8 whitespace-nowrap rounded-md px-3 text-xs font-medium tabular-nums", value === option.id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
         >
           {option.label}
         </button>
@@ -161,9 +161,9 @@ export function ProfileHero({
             <PlatformMark platform={platform} className="absolute -bottom-0.5 -right-0.5 size-7 text-sm ring-4 ring-panel" />
           </span>
           <div className="min-w-0">
-            <h1 className={cn("truncate font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl", nameClass)}>{name}</h1>
+            <h1 className={cn("truncate font-display text-3xl font-bold sm:text-4xl", nameClass)}>{name}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-faint tabular-nums">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-chip py-1 pl-1 pr-2.5 font-medium text-fg">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-chip py-1 pl-1 pr-2.5 font-medium text-fg">
                 <PlatformMark platform={platform} />
                 {platformLabel}
               </span>
@@ -182,7 +182,7 @@ export function ProfileHero({
             {ranges.length > 1 ? <Pills label="Range" value={range} options={ranges} onChange={onRange} /> : null}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 md:flex-col md:items-end">
-            <p className={cn("font-display text-4xl font-extrabold leading-none tracking-[-0.04em] tabular-nums sm:text-5xl", toneOf(value))}>
+            <p className={cn("font-display text-4xl font-bold leading-none tabular-nums sm:text-5xl", toneOf(value))}>
               {value == null ? "—" : `${value < 0 ? "-" : ""}$${Math.abs(Math.round(value)).toLocaleString()}`}
             </p>
             <div className="flex flex-wrap items-center gap-2 md:mt-1 md:justify-end">
@@ -191,7 +191,7 @@ export function ProfileHero({
                 <button
                   type="button"
                   onClick={() => document.getElementById(COPY_PANEL_ID)?.scrollIntoView({ block: "start" })}
-                  className="h-9 rounded-full bg-hot px-4 text-sm font-semibold text-bg hover:opacity-90 lg:hidden"
+                  className="h-9 rounded-md bg-hot px-4 text-sm font-semibold text-bg hover:opacity-90 lg:hidden"
                 >
                   Copy
                 </button>
@@ -248,7 +248,7 @@ export function TopTrades({ rows, images, percentOnly, worst, onOpenCoin }: { /*
         const body = (
           <>
             <span className="flex items-center justify-between gap-2">
-              <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", i === 0 && !worst ? "bg-hot text-bg" : "bg-chip text-fg")}>{worst ? "Worst" : "Top"} trade #{i + 1}</span>
+              <span className={cn("shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold", i === 0 && !worst ? "bg-hot text-bg" : "bg-chip text-fg")}>{worst ? "Worst" : "Top"} trade #{i + 1}</span>
               <span className="truncate text-xs text-muted">{row.symbol}</span>
             </span>
             <span className="mt-2.5 flex items-center gap-2.5">
@@ -326,7 +326,7 @@ export function CopyPanel({ source, copy, blocked }: { source: CopySource; copy:
   return (
     <section id={COPY_PANEL_ID} aria-label={`Copy ${source.label}`} className="scroll-mt-3 rounded-2xl border border-line bg-panel p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-bold tracking-tight">Copy</h2>
+        <h2 className="font-display text-lg font-bold">Copy</h2>
         <span className="truncate text-sm font-medium text-muted">{source.label}</span>
       </div>
       {blocked ? (

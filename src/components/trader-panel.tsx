@@ -142,7 +142,7 @@ export function TraderPanel({
   return (
     <div ref={screenRef} role="dialog" aria-modal="true" aria-label="Trader profile" tabIndex={-1} className="pb-safe px-safe fixed inset-0 z-40 flex flex-col bg-bg text-fg outline-none">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1 rounded-full border border-line pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={onClose} className="inline-flex h-9 items-center gap-1 rounded-md border border-line pl-2 pr-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           <ChevronLeft aria-hidden className="size-4" />
           Back
         </button>
@@ -155,7 +155,7 @@ export function TraderPanel({
               aria-current={item === place ? "page" : undefined}
               onClick={() => item !== place && onOpen(`${item}:`)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full pl-2 pr-3.5 text-sm font-medium",
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md pl-2 pr-3.5 text-sm font-medium",
                 item === place ? "bg-fg text-bg" : "bg-raise text-muted hover:bg-chip hover:text-fg",
               )}
             >
@@ -206,7 +206,7 @@ function StepButton({ label, to, onOpen, children }: { label: string; to: string
       title={label}
       disabled={!to}
       onClick={() => to && onOpen(to)}
-      className="tap grid size-9 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
+      className="tap grid size-9 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent"
     >
       {children}
     </button>
@@ -232,7 +232,7 @@ function TraderStrip({ rows, current, label, onOpen }: { rows: StripRow[]; curre
             type="button"
             aria-current={on ? "true" : undefined}
             onClick={() => onOpen(row.id)}
-            className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-xs tabular-nums", on ? "border-hot/60 bg-hot/10" : "border-line hover:bg-raise")}
+            className={cn("inline-flex h-9 shrink-0 items-center gap-2 rounded-md border px-3 text-xs tabular-nums", on ? "border-hot/60 bg-hot/10" : "border-line hover:bg-raise")}
           >
             <span className="text-faint">{i + 1}</span>
             <span className="max-w-32 truncate font-semibold">{row.name}</span>
@@ -309,7 +309,7 @@ function TraderFinder({ onOpen }: { onOpen: (id: string) => void }) {
         onKeyDown={(event) => {
           if (event.key === "Enter" && hits?.[0]) go(hits[0]);
         }}
-        className="h-9 w-full rounded-full border border-line bg-raise pl-9 pr-3 text-sm outline-none placeholder:text-faint focus:border-faint"
+        className="h-9 w-full rounded-md border border-line bg-raise pl-9 pr-3 text-sm outline-none placeholder:text-faint focus:border-faint"
       />
       {open && q.length >= 2 ? (
         <div className="shadow-pop absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-line bg-panel p-1.5">
@@ -509,16 +509,16 @@ function MemeTrackProfile({
           tags={
             <>
               {card.rank ? (
-                <span className="rounded-full bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
+                <span className="rounded-md bg-hot px-2 py-0.5 text-xs font-bold text-bg tabular-nums">
                   #{card.rank}
                   {card.ranked ? <span className="font-medium opacity-70"> of {card.ranked}</span> : null}
                 </span>
               ) : null}
-              {card.me ? <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-semibold text-muted">You</span> : null}
+              {card.me ? <span className="rounded-md bg-chip px-2 py-0.5 text-xs font-semibold text-muted">You</span> : null}
               <InviteBadgeChip id={card.badge} />
               {card.trophies && card.trophies.podiums > 0 ? (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-[#d4af37]/15 px-2 py-0.5 text-xs font-semibold text-[#d4af37]"
+                  className="inline-flex items-center gap-1 rounded-md bg-[#d4af37]/15 px-2 py-0.5 text-xs font-semibold text-[#d4af37]"
                   title={`${card.trophies.gold} gold, ${card.trophies.silver} silver, ${card.trophies.bronze} bronze across ${card.trophies.seasons} seasons`}
                 >
                   <Trophy className="size-3" aria-hidden />
@@ -538,7 +538,7 @@ function MemeTrackProfile({
                   type="button"
                   aria-pressed={followed}
                   onClick={onFollow}
-                  className={cn("h-9 rounded-full px-5 text-sm font-semibold", followed ? "border border-line text-fg hover:bg-raise" : "bg-hot text-bg hover:opacity-90")}
+                  className={cn("h-9 rounded-md px-5 text-sm font-semibold", followed ? "border border-line text-fg hover:bg-raise" : "bg-hot text-bg hover:opacity-90")}
                 >
                   {followed ? "Following" : "Follow"}
                 </button>
@@ -548,7 +548,7 @@ function MemeTrackProfile({
                 onClick={copyLink}
                 aria-label="Copy profile link"
                 title="Copy profile link"
-                className="tap grid size-9 shrink-0 place-items-center rounded-full border border-line text-muted hover:bg-raise hover:text-fg"
+                className="tap grid size-9 shrink-0 place-items-center rounded-md border border-line text-muted hover:bg-raise hover:text-fg"
               >
                 <Link2 aria-hidden className="size-4" />
               </button>
@@ -594,13 +594,13 @@ function MemeTrackProfile({
                         onClick={() => pick(item.id)}
                         onKeyDown={(event) => onTabKey(event, index)}
                         className={cn(
-                          "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium sm:px-4",
-                          selected ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg",
+                          "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium sm:px-4",
+                          selected ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
                         )}
                       >
                         {item.label}
                         {item.count ? (
-                          <span className={cn("rounded-full px-1.5 text-xs tabular-nums", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
+                          <span className={cn("rounded-md px-1.5 text-xs tabular-nums", selected ? "bg-bg/15" : "bg-chip text-faint")}>{item.count}</span>
                         ) : null}
                       </button>
                     );
@@ -735,7 +735,7 @@ function SectionHead({ title, action }: { title: string; action?: { label: strin
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
       {action ? (
-        <button type="button" onClick={action.onClick} className="inline-flex h-8 items-center gap-0.5 rounded-full px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={action.onClick} className="inline-flex h-8 items-center gap-0.5 rounded-md px-2.5 text-xs font-medium text-muted hover:bg-raise hover:text-fg">
           {action.label}
           <ChevronRight aria-hidden className="size-3.5" />
         </button>
@@ -827,10 +827,10 @@ function Trades({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Coin"
-            className="h-8 w-28 rounded-full border border-line bg-raise pl-7 pr-3 text-xs outline-none placeholder:text-faint focus:border-faint sm:w-36"
+            className="h-8 w-28 rounded-md border border-line bg-raise pl-7 pr-3 text-xs outline-none placeholder:text-faint focus:border-faint sm:w-36"
           />
         </label>
-        <div role="radiogroup" aria-label="Trade side" className="flex rounded-full border border-line bg-raise p-0.5">
+        <div role="radiogroup" aria-label="Trade side" className="flex rounded-md border border-line bg-raise p-0.5">
           {(["all", "buy", "sell"] as SideFilter[]).map((value) => (
             <button
               key={value}
@@ -838,7 +838,7 @@ function Trades({
               role="radio"
               aria-checked={side === value}
               onClick={() => setSide(value)}
-              className={cn("h-7 rounded-full px-3 text-xs font-medium", side === value ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+              className={cn("h-7 rounded-md px-3 text-xs font-medium", side === value ? "bg-fg text-bg" : "text-muted hover:text-fg")}
             >
               {value === "all" ? "All" : value === "buy" ? "Buys" : "Sells"}
             </button>
@@ -871,7 +871,7 @@ function Trades({
           type="button"
           onClick={onMore}
           disabled={loading}
-          className="mt-4 h-10 w-full rounded-full border border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
+          className="mt-4 h-10 w-full rounded-md border border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
         >
           {loading ? "Loading…" : "Load older trades"}
         </button>
@@ -927,7 +927,7 @@ function Coins({ coins, onOpenCoin }: { coins: CoinRecord[]; onOpenCoin?: (coin:
     <section className="rounded-2xl border border-line bg-panel p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-sm font-semibold tracking-tight">Coins traded</h2>
-        <div role="radiogroup" aria-label="Sort coins" className="flex rounded-full border border-line bg-raise p-0.5">
+        <div role="radiogroup" aria-label="Sort coins" className="flex rounded-md border border-line bg-raise p-0.5">
           {(
             [
               ["pnl", "P&L"],
@@ -941,7 +941,7 @@ function Coins({ coins, onOpenCoin }: { coins: CoinRecord[]; onOpenCoin?: (coin:
               role="radio"
               aria-checked={sort === value}
               onClick={() => setSort(value)}
-              className={cn("h-7 rounded-full px-3 text-xs font-medium", sort === value ? "bg-fg text-bg" : "text-muted hover:text-fg")}
+              className={cn("h-7 rounded-md px-3 text-xs font-medium", sort === value ? "bg-fg text-bg" : "text-muted hover:text-fg")}
             >
               {label}
             </button>

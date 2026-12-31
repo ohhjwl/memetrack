@@ -8,7 +8,7 @@ import { cn, money, pct, pnl, price } from "@/lib/utils";
 export type CombinedCoinPick = Pick<CombinedCoin, "mint" | "symbol" | "name" | "image" | "price" | "marketCap" | "liquidity" | "pair">;
 
 /** Wallet colours for the share bar and the dots beside each wallet. Ink & Lime, light to deep. */
-const SWATCH = ["#c8f169", "#7dd3c0", "#f2c46d", "#b59cf5", "#f08a8a", "#8ab4f8", "#e6e6a1", "#9aa3b2"];
+const SWATCH = ["#f5c8c9", "#7dd3c0", "#f2c46d", "#b59cf5", "#f08a8a", "#8ab4f8", "#e6e6a1", "#9aa3b2"];
 
 const SHOW = 10;
 
@@ -115,7 +115,7 @@ export function CombinedWallets({
               link.click();
               URL.revokeObjectURL(url);
             }}
-            className="tap h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
+            className="tap h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
           >
             CSV
           </button>
@@ -123,7 +123,7 @@ export function CombinedWallets({
             type="button"
             disabled={book.loading}
             onClick={() => void book.refresh()}
-            className="tap h-8 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
+            className="tap h-8 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
           >
             {book.loading ? "Reading…" : "Refresh"}
           </button>
@@ -144,7 +144,7 @@ export function CombinedWallets({
           <p className="text-sm text-muted">Couldn't read your wallets just now. Try Refresh in a moment.</p>
         ) : (
           <>
-            <p className="font-display text-[2rem] font-bold leading-none tracking-[-0.03em] tabular-nums">{usd(portfolio.totalUsd)}</p>
+            <p className="font-display text-[2rem] font-bold leading-none tabular-nums">{usd(portfolio.totalUsd)}</p>
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
               <Chip tone={portfolio.change24Usd}>
                 {pnl(portfolio.change24Usd)} ({pct(portfolio.change24Pct)}) 24h
@@ -236,7 +236,7 @@ export function CombinedWallets({
                     {coin.image ? (
                       <img src={coin.image} alt="" loading="lazy" className="size-8 shrink-0 rounded-full bg-raise object-cover" />
                     ) : (
-                      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-chip text-xs font-semibold text-muted">
+                      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-chip text-xs font-semibold text-muted">
                         {coin.symbol.slice(0, 2).toUpperCase()}
                       </span>
                     )}
@@ -259,7 +259,7 @@ export function CombinedWallets({
                     onClick={() => setOpen(expanded ? null : coin.mint)}
                     aria-expanded={expanded}
                     aria-label={`${coin.symbol}: ${coin.wallets.length} wallet${coin.wallets.length === 1 ? "" : "s"}. Show split`}
-                    className="tap inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
+                    className="tap inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line px-2 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
                   >
                     <span className="flex -space-x-1" aria-hidden>
                       {coin.wallets.slice(0, 3).map((split) => (
@@ -304,7 +304,7 @@ function Chip({ children, tone, title }: { children: ReactNode; tone?: number; t
     <span
       title={title}
       className={cn(
-        "inline-flex h-7 items-center rounded-full px-2.5 font-medium tabular-nums",
+        "inline-flex h-7 items-center rounded-md px-2.5 font-medium tabular-nums",
         tone === undefined ? "bg-raise text-muted" : tone >= 0 ? "bg-up/10 text-up" : "bg-down/10 text-down",
       )}
     >

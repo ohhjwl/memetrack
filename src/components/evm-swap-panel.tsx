@@ -354,7 +354,7 @@ export function EvmSwapPanel({ token, side, quick }: { token: Token; side: "buy"
                 type="button"
                 aria-pressed={slip === bps}
                 onClick={() => setSlip(bps)}
-                className={cn("h-6 rounded-full px-2 font-medium", slip === bps ? "bg-chip text-fg ring-1 ring-inset ring-faint/40" : "hover:bg-raise hover:text-fg")}
+                className={cn("h-6 rounded-md px-2 font-medium", slip === bps ? "bg-chip text-fg ring-1 ring-inset ring-faint/40" : "hover:bg-raise hover:text-fg")}
               >
                 {bps === 0 ? `Auto ${(evmAutoSlippageBps(token.liquidity, sizeUsd) / 100).toFixed(0)}%` : `${bps / 100}%`}
               </button>

@@ -151,7 +151,7 @@ export function CommandPalette({
                       {row.coin.image ? (
                         <img src={row.coin.image} alt="" loading="lazy" className="size-6 shrink-0 rounded-full bg-chip object-cover" />
                       ) : (
-                        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-chip text-[0.625rem] font-bold text-muted">
+                        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-chip text-[0.625rem] font-bold text-muted">
                           {row.coin.symbol.slice(0, 1)}
                         </span>
                       )}

@@ -74,7 +74,7 @@ export function NewsCard() {
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-5">
-      <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">Announce</h3>
+      <h3 className="font-display text-[1.5rem] font-bold leading-tight">Announce</h3>
       <p className="mt-1 text-sm text-muted">
         A push and Telegram note to everyone with alerts on who kept "MemeTrack news" on
         {status ? ` (${status.audience.toLocaleString("en-US")} ${status.audience === 1 ? "person" : "people"} now)` : ""}. One a day, for real news only.
@@ -91,7 +91,7 @@ export function NewsCard() {
           type="button"
           disabled={Boolean(busy)}
           onClick={() => void go("resume")}
-          className="mt-3 h-10 rounded-full border border-hot px-4 text-sm font-semibold text-hot disabled:opacity-50"
+          className="mt-3 h-10 rounded-md border border-hot px-4 text-sm font-semibold text-hot disabled:opacity-50"
         >
           Finish sending ({status?.lastRemaining} left)
         </button>
@@ -134,7 +134,7 @@ export function NewsCard() {
             type="button"
             disabled={Boolean(busy) || Boolean(problem) || !channelsReady}
             onClick={() => void go("test")}
-            className="h-10 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
+            className="h-10 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-50"
           >
             Send test to me
           </button>
@@ -143,7 +143,7 @@ export function NewsCard() {
               type="button"
               disabled={Boolean(busy)}
               onClick={() => void go("all")}
-              className="h-10 rounded-full bg-down px-4 text-sm font-semibold text-bg disabled:opacity-50"
+              className="h-10 rounded-md bg-down px-4 text-sm font-semibold text-bg disabled:opacity-50"
             >
               Yes, send to {status?.audience ?? 0}
             </button>
@@ -152,7 +152,7 @@ export function NewsCard() {
               type="button"
               disabled={Boolean(busy) || Boolean(problem) || !channelsReady || !status?.audience || (status?.cooldownMs ?? 0) > 0}
               onClick={() => setConfirming(true)}
-              className="h-10 rounded-full bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-50"
+              className="h-10 rounded-md bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-50"
             >
               Send to everyone…
             </button>

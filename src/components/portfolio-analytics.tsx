@@ -234,7 +234,7 @@ function Insight({ stats }: { stats: AnalyticsStats }) {
 function TradeList({ title, trades, showSource, empty }: { title: string; trades: AnalyzedTrade[]; showSource: boolean; empty: string }) {
   return (
     <div className="rounded-xl border border-line">
-      <h4 className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">{title}</h4>
+      <h4 className="px-3 py-2 text-xs font-semibold text-muted">{title}</h4>
       {trades.length === 0 ? <p className="border-t border-line px-3 py-2.5 text-sm text-faint">{empty}</p> : null}
       {trades.map((trade) => (
         <div key={trade.id} className="flex items-center gap-2 border-t border-line px-3 py-2">
@@ -242,7 +242,7 @@ function TradeList({ title, trades, showSource, empty }: { title: string; trades
             <span className="flex items-center gap-1.5">
               <span className="truncate text-sm font-semibold">{trade.symbol}</span>
               {showSource ? (
-                <span className={cn("rounded-full px-1.5 py-px text-[0.625rem] font-semibold uppercase", trade.source === "paper" ? "bg-raise text-muted" : "bg-up/10 text-up")}>
+                <span className={cn("rounded-md px-1.5 py-px text-[0.625rem] font-semibold capitalize", trade.source === "paper" ? "bg-raise text-muted" : "bg-up/10 text-up")}>
                   {trade.source}
                 </span>
               ) : null}
@@ -267,7 +267,7 @@ function HoldTable({ stats }: { stats: AnalyticsStats }) {
   const scale = Math.max(1, ...stats.holds.map((row) => Math.abs(row.pnl)));
   return (
     <div className="rounded-xl border border-line">
-      <h4 className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">By hold time</h4>
+      <h4 className="px-3 py-2 text-xs font-semibold text-muted">By hold time</h4>
       {stats.holds.map((row) => (
         <div key={row.id} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 border-t border-line px-3 py-2 text-sm">
           <span className="truncate text-xs text-muted">{row.label}</span>
@@ -302,7 +302,7 @@ function CoinTable({ stats }: { stats: AnalyticsStats }) {
   const coins = stats.coins.length > 6 ? [...stats.coins.slice(0, 3), ...stats.coins.slice(-3)] : stats.coins;
   return (
     <div className="rounded-xl border border-line">
-      <h4 className="flex items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
+      <h4 className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted">
         <span>By coin</span>
         <span className="font-normal normal-case tracking-normal text-faint">{stats.coins.length} traded</span>
       </h4>

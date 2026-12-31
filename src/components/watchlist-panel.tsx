@@ -90,7 +90,7 @@ export function WatchlistPanel({
           {tokens.length ? <span className="ml-1.5 text-xs font-normal text-faint tabular-nums">{tokens.length}</span> : null}
         </h2>
         {tokens.length > 1 ? (
-          <div role="radiogroup" aria-label="Sort watchlist" className="flex rounded-full border border-line p-0.5 text-[0.6875rem]">
+          <div role="radiogroup" aria-label="Sort watchlist" className="flex rounded-md border border-line p-0.5 text-[0.6875rem]">
             {(["added", "move", "volume"] as const).map((id) => (
               <button
                 key={id}
@@ -98,7 +98,7 @@ export function WatchlistPanel({
                 role="radio"
                 aria-checked={sort === id}
                 onClick={() => pick(id)}
-                className={cn("rounded-full px-2 py-0.5 font-medium text-faint hover:text-fg", sort === id && "bg-chip text-fg")}
+                className={cn("rounded-md px-2 py-0.5 font-medium text-faint hover:text-fg", sort === id && "bg-chip text-fg")}
               >
                 {id === "added" ? "Added" : id === "move" ? "1h move" : "Volume"}
               </button>
@@ -131,7 +131,7 @@ export function WatchlistPanel({
                     <span className="block truncate text-sm font-medium">{token.symbol}</span>
                     <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] text-faint tabular-nums">
                       {hot ? (
-                        <span className="shrink-0 rounded-full bg-hot/15 px-1.5 text-[0.625rem] font-semibold text-hot" title="1h volume vs its 24h pace">
+                        <span className="shrink-0 rounded-md bg-hot/15 px-1.5 text-[0.625rem] font-semibold text-hot" title="1h volume vs its 24h pace">
                           {spike.ratio >= 10 ? Math.round(spike.ratio) : spike.ratio.toFixed(1)}x vol
                         </span>
                       ) : null}
@@ -151,7 +151,7 @@ export function WatchlistPanel({
                   aria-label={`Alerts for ${token.symbol}${rule ? `: ${describeWatchRule(rule)}` : ""}`}
                   title={rule ? describeWatchRule(rule) : signedIn ? "Set alerts for this coin" : "Sign in to set alerts"}
                   className={cn(
-                    "tap -mr-1 grid size-8 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg",
+                    "tap -mr-1 grid size-8 shrink-0 place-items-center rounded-md text-faint hover:bg-chip hover:text-fg",
                     ruleActive(rule) && "text-hot",
                   )}
                 >
@@ -161,7 +161,7 @@ export function WatchlistPanel({
                   type="button"
                   onClick={() => onUnstar(token)}
                   aria-label={`Unstar ${token.symbol}`}
-                  className="tap -mr-1 grid size-8 shrink-0 place-items-center rounded-full text-hot hover:bg-chip"
+                  className="tap -mr-1 grid size-8 shrink-0 place-items-center rounded-md text-hot hover:bg-chip"
                 >
                   <Star className="size-3.5" fill="currentColor" aria-hidden />
                 </button>
@@ -292,7 +292,7 @@ export function WatchAlertSheet({
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden />
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id={titleId} className="font-display text-2xl font-bold tracking-[-0.03em]">
+            <h2 id={titleId} className="font-display text-2xl font-bold">
               {token.symbol} alerts
             </h2>
             <p className="mt-0.5 text-xs text-muted">Push and Telegram, checked every minute, even with MemeTrack closed.</p>
@@ -302,7 +302,7 @@ export function WatchAlertSheet({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="grid size-9 shrink-0 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg"
+            className="grid size-9 shrink-0 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -311,7 +311,7 @@ export function WatchAlertSheet({
         {!signedIn ? (
           <div className="mt-4 rounded-xl border border-line bg-raise px-3.5 py-3">
             <p className="text-sm">Sign in to get alerts on {token.symbol}. Your watchlist and alerts follow you to every device.</p>
-            <button type="button" onClick={onSignIn} className="mt-2.5 h-9 rounded-full bg-fg px-4 text-sm font-semibold text-bg">
+            <button type="button" onClick={onSignIn} className="mt-2.5 h-9 rounded-md bg-fg px-4 text-sm font-semibold text-bg">
               Sign in
             </button>
           </div>
@@ -320,7 +320,7 @@ export function WatchAlertSheet({
             {delivery === "off" ? (
               <div className="mt-4 flex items-center gap-3 rounded-xl border border-hot/40 bg-hot/10 px-3.5 py-3">
                 <p className="min-w-0 flex-1 text-sm">Alerts are off on this account. Turn on push or Telegram so these can reach you.</p>
-                <button type="button" onClick={onOpenAlerts} className="h-9 shrink-0 rounded-full bg-fg px-3.5 text-xs font-semibold text-bg">
+                <button type="button" onClick={onOpenAlerts} className="h-9 shrink-0 rounded-md bg-fg px-3.5 text-xs font-semibold text-bg">
                   Turn on
                 </button>
               </div>
@@ -332,7 +332,7 @@ export function WatchAlertSheet({
                 <button
                   type="button"
                   onClick={() => (canPrompt ? void promptInstall() : setInstallSheet(true))}
-                  className="h-9 shrink-0 rounded-full border border-line px-3.5 text-xs font-semibold hover:bg-chip"
+                  className="h-9 shrink-0 rounded-md border border-line px-3.5 text-xs font-semibold hover:bg-chip"
                 >
                   How
                 </button>
@@ -415,7 +415,7 @@ export function WatchAlertSheet({
                   type="button"
                   disabled={busy}
                   onClick={() => void reset()}
-                  className="h-11 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
+                  className="h-11 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg disabled:opacity-60"
                 >
                   Use default
                 </button>
@@ -424,7 +424,7 @@ export function WatchAlertSheet({
                 type="button"
                 disabled={busy}
                 onClick={() => void save()}
-                className="h-11 flex-1 rounded-full bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-60"
+                className="h-11 flex-1 rounded-md bg-hot px-4 text-sm font-semibold text-bg disabled:opacity-60"
               >
                 {busy ? "Saving…" : "Save alerts"}
               </button>

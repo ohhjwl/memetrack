@@ -15,7 +15,38 @@ export type Theme = {
   hot: string;
 };
 
+/** Carbon: warm charcoal with the pink of the homepage as its one accent. */
 export const DEFAULT_THEME: Theme = {
+  bg: "#161415",
+  panel: "#1c191a",
+  raise: "#252122",
+  chip: "#302b2c",
+  line: "#363031",
+  fg: "#f6f0ef",
+  muted: "#c0b5b4",
+  faint: "#9d9191",
+  up: "#4fc98d",
+  down: "#ff6b4f",
+  hot: "#f5c8c9",
+};
+
+/** The homepage's pink paper, for the whole desk. */
+export const PINK_SHEET: Theme = {
+  bg: "#f0bebf",
+  panel: "#f5c8c9",
+  raise: "#f9d8d8",
+  chip: "#efbec0",
+  line: "#d99fa2",
+  fg: "#211718",
+  muted: "#4d383a",
+  faint: "#644a4c",
+  up: "#0b5a36",
+  down: "#a01f0c",
+  hot: "#211718",
+};
+
+/** The lime-on-black default from December 2026, kept as a preset. */
+export const LIME_INK: Theme = {
   bg: "#0a0b0e",
   panel: "#111318",
   raise: "#171a20",
@@ -44,7 +75,7 @@ export const CLASSIC_GREY: Theme = {
   hot: "#f0b429",
 };
 
-/** Set once a device has been moved from the old grey default to Ink (see readTheme in discover.tsx). */
+/** The newest default a device has been moved to (see readTheme in discover.tsx). */
 export const THEME_VERSION_KEY = "mt-theme-v";
 
 /** True when a saved theme has exactly these colours (case-insensitive). */
@@ -67,7 +98,9 @@ export const THEME_FIELDS: { key: keyof Theme; label: string }[] = [
 ];
 
 export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
-  { id: "ink", label: "Ink", theme: DEFAULT_THEME },
+  { id: "carbon", label: "Carbon", theme: DEFAULT_THEME },
+  { id: "pink", label: "Pink sheet", theme: PINK_SHEET },
+  { id: "ink", label: "Lime", theme: LIME_INK },
   { id: "grey", label: "Grey", theme: CLASSIC_GREY },
   {
     id: "dark",

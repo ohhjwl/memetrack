@@ -1,25 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Activity, BookOpen, Briefcase, ShieldCheck, Copy, GitCompareArrows, LayoutDashboard, TrendingUp, Medal, Megaphone, Plus, Wallet, type LucideIcon } from "lucide-react";
 import type { DeskTabId } from "@/lib/desk-prefs-core";
 import { cn } from "@/lib/utils";
 
 /** The desk's tabs plus the admin desk, which only admins get. */
 export type ViewTab = { id: DeskTabId | "admin"; label: string; blurb: string };
-
-const ICONS: Record<ViewTab["id"], LucideIcon> = {
-  admin: ShieldCheck,
-  discover: LayoutDashboard,
-  market: TrendingUp,
-  callouts: Megaphone,
-  paper: Briefcase,
-  wallets: Wallet,
-  chain: Activity,
-  copy: Copy,
-  contest: Medal,
-  learn: BookOpen,
-  create: Plus,
-  compare: GitCompareArrows,
-};
 
 /** Every section of the site in one strip under the header. Phones scroll it sideways. */
 export function ViewTabs({
@@ -49,7 +33,6 @@ export function ViewTabs({
         <ul ref={strip} className="no-scrollbar relative flex min-w-0 flex-1 overflow-x-auto px-2 sm:px-3">
           {tabs.map((tab) => {
             const on = tab.id === active;
-            const Icon = ICONS[tab.id];
             const waiting = badges?.[tab.id] ?? 0;
             return (
               <li key={tab.id} className="shrink-0">
@@ -63,15 +46,14 @@ export function ViewTabs({
                     on ? "font-semibold text-fg" : "text-muted hover:text-fg",
                   )}
                 >
-                  <Icon aria-hidden className={cn("size-4", on ? "text-hot" : "text-faint")} />
                   {tab.label}
                   {waiting ? (
-                    <span className="rounded-full bg-hot px-1.5 text-[0.6875rem] font-bold tabular-nums text-bg">
+                    <span className="rounded-md bg-hot px-1.5 text-[0.6875rem] font-bold tabular-nums text-bg">
                       {waiting}
                       <span className="sr-only"> waiting</span>
                     </span>
                   ) : null}
-                  <span aria-hidden className={cn("absolute inset-x-3 bottom-0 h-0.5 rounded-full", on ? "bg-hot" : "bg-transparent")} />
+                  <span aria-hidden className={cn("absolute inset-x-3 bottom-0 h-[3px]", on ? "bg-hot" : "bg-transparent")} />
                 </button>
               </li>
             );

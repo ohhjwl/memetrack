@@ -48,7 +48,7 @@ export function ErrorsDesk() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Errors</h2>
+          <h2 className="font-display text-[1.625rem] font-bold leading-tight">Errors</h2>
           <p className="text-sm text-muted">
             Crashes visitors' browsers sent in, grouped by kind. No names, emails, wallet addresses or links with codes are kept.
             {data ? ` ${data.last24h} kind${data.last24h === 1 ? "" : "s"} seen in the last 24 h.` : ""}
@@ -56,7 +56,7 @@ export function ErrorsDesk() {
         </div>
         <div className="flex gap-1">
           {[1, 7, 30].map((d) => (
-            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={cn("h-8 rounded-full px-3 text-xs font-medium", days === d ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise")}>
+            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={cn("h-8 rounded-md px-3 text-xs font-medium", days === d ? "bg-fg text-bg" : "border border-line text-muted hover:bg-raise")}>
               {d === 1 ? "24 h" : `${d} days`}
             </button>
           ))}
@@ -86,7 +86,7 @@ export function ErrorsDesk() {
                   })
                   .catch(() => toast("Could not clear it"))
               }
-              className="h-8 shrink-0 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
+              className="h-8 shrink-0 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
             >
               Mark fixed
             </button>

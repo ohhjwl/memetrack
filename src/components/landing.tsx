@@ -1,259 +1,118 @@
-import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, KeyRound, Wallet, Zap } from "lucide-react";
 import { SignedIn, SignedOut } from "@/lib/auth/gates";
-import { CompareSection, DeskSection, LiveMarket, QuestionsSection, SafetySection, SwapSection } from "@/components/landing-detail";
+import { CompareSection, DeskSection, QuestionsSection, SwapSection } from "@/components/landing-detail";
+import { ScoreSection } from "@/components/landing-score";
+import { QuoteSheet } from "@/components/landing-sheet";
 import { LogoMark } from "@/components/logo";
 import { LegalLinks } from "@/components/legal";
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "@/lib/swap-fee";
-import { loadLandingPreview } from "@/lib/landing-live";
-import type { PreviewRow } from "@/lib/landing-live-core";
 
-/* Illustration rows for the hero preview until live coins load (or if they can't). Made-up tickers, not market data. */
-const PREVIEW = [
-  { sym: "NOODLE", name: "Noodle Cat · $4.2M", ch: 38.4, pts: [6, 8, 7, 11, 10, 14, 13, 18, 17, 22] },
-  { sym: "ZAP", name: "Zapdog · $812K", ch: 12.1, pts: [9, 8, 10, 9, 12, 11, 13, 12, 15, 16] },
-  { sym: "OTTER", name: "Sir Otter · $19.6M", ch: -6.3, pts: [18, 17, 19, 16, 15, 16, 13, 14, 12, 12] },
-  { sym: "MOONPIE", name: "Moon Pie · $2.1M", ch: 74.9, pts: [3, 4, 4, 6, 9, 8, 12, 15, 19, 24] },
-  { sym: "CRAB", name: "Crabwalk · $640K", ch: -14.8, pts: [20, 21, 18, 19, 15, 14, 15, 11, 10, 9] },
-];
-
-const TAPE = ["Paper trading", "Rug check", "Jupiter routing", "Phantom", "Solflare", "Backpack", "Price alerts", "Wallet tracker", "Live tape", "14 themes"];
+/**
+ * The homepage. Memecoins are quoted here the way over-the-counter stocks used to be: on a pink
+ * sheet. The live sheet is the picture, so there is no illustration and nothing made up on it.
+ */
 
 export function Wordmark() {
   return (
-    <span className="flex items-center gap-2.5 text-[0.9375rem] font-bold tracking-tight">
-      <LogoMark size={30} className="shrink-0" />
-      <span className="font-display font-bold text-lg tracking-[-0.03em]">MemeTrack</span>
+    <span className="flex items-center gap-2">
+      <LogoMark size={28} className="shrink-0" />
+      <span className="font-display text-2xl font-bold leading-none">MemeTrack</span>
     </span>
   );
 }
 
-function Spark({ pts, up }: { pts: number[]; up: boolean }) {
-  const max = Math.max(...pts);
-  const min = Math.min(...pts);
-  const d = pts
-    .map((v, i) => `${i === 0 ? "M" : "L"}${(i / (pts.length - 1)) * 64},${22 - ((v - min) / (max - min || 1)) * 20}`)
-    .join(" ");
-  return (
-    <svg viewBox="0 0 64 24" className="h-6 w-12 shrink-0" aria-hidden="true">
-      <path d={d} className="spark" stroke={up ? "#3ee08f" : "#ff5470"} />
-    </svg>
-  );
-}
+const SECTIONS = [
+  ["#score", "Safety score"],
+  ["#trade", "Trading"],
+  ["#desk", "Features"],
+] as const;
 
 function OpenDesk() {
   return (
     <>
       <SignedOut>
         <Link to="/login" className="landing-cta">
-          Open the desk
-          <ArrowRight className="size-4" />
+          Open a free account
         </Link>
       </SignedOut>
       <SignedIn>
         <Link to="/app" className="landing-cta">
           Open the desk
-          <ArrowRight className="size-4" />
         </Link>
       </SignedIn>
     </>
   );
 }
 
-/** Real trending coins for the preview, fetched after the page shows so the landing never waits on market data. */
-function useLiveRows(): PreviewRow[] | null {
-  const [rows, setRows] = useState<PreviewRow[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void loadLandingPreview()
-      .then((next) => {
-        if (live && next.length >= 3) setRows(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return rows;
-}
-
-function DeskPreview() {
-  const live = useLiveRows();
-  const rows: (Omit<PreviewRow, "coin"> & { coin?: string })[] = live ?? PREVIEW;
-  return (
-    <div className="landing-card relative overflow-hidden p-0 text-left" aria-label={live ? "Trending coins right now" : "Illustration of the MemeTrack desk"}>
-      <div className="flex items-center gap-2 border-b border-[var(--land-line)] px-4 py-3">
-        <span className="size-2.5 rounded-full bg-white/10" />
-        <span className="size-2.5 rounded-full bg-white/10" />
-        <span className="size-2.5 rounded-full bg-white/10" />
-        <span className="ml-3 h-7 min-w-0 flex-1 truncate rounded-full border border-[var(--land-line)] bg-white/[0.03] px-3 text-xs leading-7 text-[var(--land-faint)]">
-          Search tokens, perps or traders…
-        </span>
-        {live ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#3ee08f]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#3ee08f]">
-            <span className="size-1.5 animate-pulse rounded-full bg-[#3ee08f]" aria-hidden />
-            Live · 24h
-          </span>
-        ) : (
-          <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--land-faint)]">Preview</span>
-        )}
-      </div>
-      <div className="grid sm:grid-cols-[minmax(0,1fr)_9.5rem]">
-        <ul className="divide-y divide-[var(--land-line)]">
-          {rows.map((row) => (
-            <li key={row.sym} className="relative flex items-center gap-3 px-4 py-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-xs font-bold">{row.sym[0]}</span>
-              <span className="min-w-0 flex-1">
-                {row.coin ? (
-                  <a href={`/app?coin=${encodeURIComponent(row.coin)}`} className="block truncate text-sm font-semibold after:absolute after:inset-0 hover:text-[#c8f169]">
-                    {row.sym}
-                  </a>
-                ) : (
-                  <span className="block truncate text-sm font-semibold">{row.sym}</span>
-                )}
-                <span className="block truncate text-xs text-[var(--land-faint)]">{row.name}</span>
-              </span>
-              <Spark pts={row.pts} up={row.ch >= 0} />
-              <span className={`w-14 text-right text-sm font-semibold tabular-nums ${row.ch >= 0 ? "text-[#3ee08f]" : "text-[#ff5470]"}`}>
-                {row.ch >= 0 ? "+" : ""}
-                {row.ch.toFixed(1)}%
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="hidden flex-col gap-2 border-l border-[var(--land-line)] p-3 sm:flex">
-          <div className="grid grid-cols-2 rounded-lg bg-white/[0.05] p-0.5 text-center text-xs font-bold">
-            <span className="rounded-md bg-[#3ee08f] py-1.5 text-[#04140b]">Buy</span>
-            <span className="py-1.5 text-[var(--land-faint)]">Sell</span>
-          </div>
-          <div className="rounded-lg border border-[var(--land-line)] px-3 py-2.5 text-2xl font-semibold tabular-nums">
-            0.5 <span className="text-xs text-[var(--land-faint)]">SOL</span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5 text-center text-xs tabular-nums">
-            {["0.1", "0.5", "1", "5"].map((v) => (
-              <span key={v} className="rounded-md border border-[var(--land-line)] py-1.5 text-[var(--land-muted)]">
-                {v}
-              </span>
-            ))}
-          </div>
-          <span className="mt-auto truncate rounded-lg bg-[#c8f169] px-1 py-2 text-center text-xs font-bold text-[#0b1203]">Buy {rows[0]?.sym ?? "NOODLE"}</span>
-          <span className="text-center text-[10px] text-[var(--land-faint)]">You sign in your wallet</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function Landing() {
   return (
     <div className="landing">
-      <div className="landing-glow" aria-hidden="true" />
-      <div className="landing-grain" aria-hidden="true" />
-
-      <nav className="relative z-10 mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-5 sm:h-20 sm:px-8">
+      <nav aria-label="Main" className="mx-auto flex h-16 w-full max-w-[84rem] items-center gap-5 px-4 sm:px-8">
         <Wordmark />
-        <div className="ml-8 hidden items-center gap-7 text-sm font-medium text-[var(--land-muted)] sm:flex">
-          {[
-            ["#market", "Market"],
-            ["#safety", "Safety"],
-            ["#trade", "Trading"],
-            ["#desk", "Features"],
-          ].map(([href, label]) => (
-            <a key={href} href={href} className="hover:text-white">
+        <div className="ml-auto flex items-center gap-6 font-medium">
+          {SECTIONS.map(([href, label]) => (
+            <a key={href} href={href} className="hidden hover:underline md:inline">
               {label}
             </a>
           ))}
-          <Link to="/pricing" className="hover:text-white">
+          <Link to="/pricing" className="hidden hover:underline sm:inline">
             Pricing
           </Link>
+          <SignedOut>
+            <Link to="/login" search={{ mode: "login" }} className="landing-link py-2 font-semibold">
+              Log in
+            </Link>
+          </SignedOut>
+          <SignedIn>
+            <Link to="/app" className="landing-link py-2 font-semibold">
+              Open the desk
+            </Link>
+          </SignedIn>
         </div>
-        <SignedOut>
-          <Link to="/login" search={{ mode: "login" }} className="ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-[var(--land-muted)] hover:text-white">
-            Log in
-          </Link>
-          <Link to="/login" className="hidden h-9 items-center gap-1.5 rounded-full bg-[#c8f169] px-4 text-sm font-bold text-[#0b1203] hover:bg-[#d6f88a] sm:inline-flex">
-            Get started
-          </Link>
-        </SignedOut>
-        <SignedIn>
-          <Link to="/app" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-[#c8f169] px-4 text-sm font-bold text-[#0b1203] hover:bg-[#d6f88a]">
-            Open terminal
-            <ArrowRight className="size-3.5" />
-          </Link>
-        </SignedIn>
       </nav>
 
       <main id="main">
-      <header className="relative z-10 mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-12 px-5 pt-10 pb-16 sm:px-8 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:pt-20">
-        <div className="min-w-0 text-center lg:text-left">
-          <p className="rise inline-flex items-center gap-2 rounded-full border border-[var(--land-line)] bg-white/[0.04] px-3 py-1 text-xs font-semibold text-[var(--land-muted)]">
-            <span className="size-1.5 animate-pulse rounded-full bg-[#3ee08f] shadow-[0_0_10px_#3ee08f]" />
-            Paper, rug check, and in-app Solana swaps. Free.
-          </p>
-          <h1 className="mt-6 font-display text-[3.4rem] font-extrabold leading-[0.95] tracking-[-0.045em] sm:text-[5rem] lg:text-[4.6rem] xl:text-[5.25rem]">
-            <span className="rise d1 block">Buy and sell</span>
-            <span className="rise d2 lime-text block pb-2">without leaving.</span>
+        <header className="mx-auto grid max-w-[84rem] gap-x-16 gap-y-6 px-4 pt-8 pb-10 sm:px-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-end">
+          <h1 className="font-display text-[clamp(3.25rem,8.6vw,7.25rem)] font-bold leading-[0.88]">
+            Check the coin before you buy it.
           </h1>
-          <p className="rise d3 mx-auto mt-6 max-w-xl text-base leading-relaxed text-[var(--land-muted)] sm:text-lg lg:mx-0">
-            Connect Phantom, Solflare, or Backpack. Add SOL to that wallet, then buy or sell a Solana coin on the ticket. You sign every swap.{SWAP_FEE_BPS > 0 ? ` A ${SWAP_FEE_LABEL} fee is taken in SOL.` : ""} Paper trading stays free.
-          </p>
-          <div className="rise d4 mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-            <OpenDesk />
-            <a href="#trade" className="landing-ghost">
-              How trading works
-            </a>
+          <div>
+            <p className="text-lg leading-snug">
+              MemeTrack lists the memecoins trading right now, scores each one for rug risk, and lets you buy from your own wallet. Or practice first with
+              $10,000 of paper money.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <OpenDesk />
+              <a href="#trade" className="landing-link py-2 font-semibold">
+                How a trade works
+              </a>
+            </div>
+            <p className="mt-4 text-sm text-[var(--land-muted)]">
+              Free to use. {SWAP_FEE_BPS > 0 ? `Real swaps cost ${SWAP_FEE_LABEL}. ` : ""}You sign every trade, and we never hold your keys.
+            </p>
           </div>
-          <div className="rise d5 mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[var(--land-faint)] lg:justify-start">
-            <span className="inline-flex items-center gap-1.5">
-              <KeyRound className="size-3.5" /> Non-custodial
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Zap className="size-3.5" /> Jupiter routing
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Wallet className="size-3.5" /> $10,000 paper book
-            </span>
-          </div>
-        </div>
-        <div className="rise d4 floaty min-w-0">
-          <DeskPreview />
-        </div>
-      </header>
+        </header>
 
-      <div className="marquee relative z-10 overflow-hidden border-y border-[var(--land-line)] bg-white/[0.02] py-4">
-        <div className="marquee-track font-display text-lg font-bold tracking-[-0.03em] text-[var(--land-faint)]">
-          {[...TAPE, ...TAPE].map((item, index) => (
-            <span key={`${item}-${index}`} className="inline-flex shrink-0 items-center gap-3">
-              <span className="size-1.5 rounded-full bg-[#c8f169]" />
-              {item}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <LiveMarket />
-      <SafetySection />
-      <SwapSection />
-      <CompareSection />
-      <DeskSection />
-      <QuestionsSection />
-
-      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-20 sm:px-8">
-        <div className="relative overflow-hidden rounded-[2rem] border border-[#c8f169]/25 bg-[radial-gradient(80%_120%_at_50%_0%,rgba(200,241,105,0.18),transparent_70%)] px-6 py-16 text-center">
-          <h2 className="font-display text-4xl font-extrabold tracking-[-0.04em] sm:text-6xl">Ready when the chart is.</h2>
-          <p className="mx-auto mt-4 max-w-md text-[var(--land-muted)]">Start with the free paper book, then connect a wallet when you want a real trade.</p>
-          <div className="mt-8 flex justify-center">
-            <OpenDesk />
-          </div>
-        </div>
-      </section>
+        <QuoteSheet />
+        <ScoreSection />
+        <SwapSection />
+        <CompareSection />
+        <DeskSection />
+        <QuestionsSection />
       </main>
 
-      <footer className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-[var(--land-line)] px-5 py-8 text-xs text-[var(--land-faint)] sm:px-8">
-        <Wordmark />
-        <p>Memecoins are high risk. Not financial advice. Paper trading is simulated.</p>
-        <LegalLinks tone="dark" className="justify-center" />
+      <footer className="landing-dark pt-14 pb-10">
+        <div className="mx-auto max-w-[84rem] px-4 sm:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-x-16 gap-y-6">
+            <p className="max-w-3xl font-display text-4xl font-bold leading-[0.95] sm:text-6xl">Start with paper money. Lose some of that first.</p>
+            <OpenDesk />
+          </div>
+          <div className="mt-14 flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-t border-[var(--land-line)] pt-6 text-sm text-[var(--land-muted)]">
+            <Wordmark />
+            <LegalLinks tone="land" />
+          </div>
+          <p className="mt-5 text-sm text-[var(--land-muted)]">Memecoins are high risk. Nothing here is financial advice. Paper trading is simulated.</p>
+        </div>
       </footer>
     </div>
   );

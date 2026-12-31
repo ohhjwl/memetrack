@@ -51,7 +51,7 @@ export function PasswordCard() {
   return (
     <section data-find="Password" className="rounded-2xl border border-line bg-panel p-5">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-display text-[1.5rem] font-bold leading-tight tracking-[-0.03em]">Password</h3>
+        <h3 className="font-display text-[1.5rem] font-bold leading-tight">Password</h3>
         <button
           type="button"
           aria-expanded={open}
@@ -59,7 +59,7 @@ export function PasswordCard() {
             setOpen((value) => !value);
             reset();
           }}
-          className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+          className="h-10 shrink-0 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
         >
           {open ? "Cancel" : "Change"}
         </button>
@@ -88,7 +88,7 @@ export function PasswordCard() {
               {error}
             </p>
           ) : null}
-          <button type="submit" disabled={busy} className="mt-1 h-11 rounded-full bg-fg px-5 text-sm font-semibold text-bg disabled:opacity-40">
+          <button type="submit" disabled={busy} className="mt-1 h-11 rounded-md bg-fg px-5 text-sm font-semibold text-bg disabled:opacity-40">
             {busy ? "Saving…" : "Save new password"}
           </button>
         </form>

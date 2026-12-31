@@ -33,7 +33,7 @@ export function SeasonAdminDesk() {
   return (
     <>
       <div>
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Seasons</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Seasons</h2>
         <p className="text-sm text-muted">
           {seasonTitle(data.week)} runs {weekLabel(data.week)}. Plan days are added automatically when a season ends. Any other reward (for example
           SOL) shows to traders and lands here as owed, for you to send and mark.
@@ -95,7 +95,7 @@ function PrizeEditor({ data, onSaved }: { data: SeasonAdmin; onSaved: () => void
         <h3 id="season-prizes" className="text-sm font-semibold tracking-tight">
           Prizes
         </h3>
-        <div role="radiogroup" aria-label="Applies from" className="flex rounded-full border border-line bg-raise p-0.5">
+        <div role="radiogroup" aria-label="Applies from" className="flex rounded-md border border-line bg-raise p-0.5">
           {(
             [
               ["this", `This season (${data.season})`],
@@ -108,7 +108,7 @@ function PrizeEditor({ data, onSaved }: { data: SeasonAdmin; onSaved: () => void
               role="radio"
               aria-checked={from === id}
               onClick={() => setFrom(id)}
-              className={cn("h-7 rounded-full px-3 text-xs font-medium", from === id ? "bg-hot text-bg" : "text-muted hover:text-fg")}
+              className={cn("h-7 rounded-md px-3 text-xs font-medium", from === id ? "bg-fg text-bg" : "text-muted hover:text-fg")}
             >
               {label}
             </button>
@@ -149,7 +149,7 @@ function PrizeEditor({ data, onSaved }: { data: SeasonAdmin; onSaved: () => void
               type="button"
               onClick={() => setDraft((list) => list.filter((_, at) => at !== index))}
               aria-label={`Remove ${placeLabel(index + 1)} place`}
-              className="tap grid size-9 place-items-center rounded-full text-faint hover:bg-raise hover:text-down"
+              className="tap grid size-9 place-items-center rounded-md text-faint hover:bg-raise hover:text-down"
             >
               <Trash2 className="size-4" aria-hidden />
             </button>
@@ -161,7 +161,7 @@ function PrizeEditor({ data, onSaved }: { data: SeasonAdmin; onSaved: () => void
           <button
             type="button"
             onClick={() => setDraft((list) => [...list, { place: list.length + 1, planDays: 0, reward: "" }])}
-            className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
           >
             <Plus className="size-3.5" aria-hidden />
             Add place
@@ -174,7 +174,7 @@ function PrizeEditor({ data, onSaved }: { data: SeasonAdmin; onSaved: () => void
           type="button"
           disabled={busy}
           onClick={submit}
-          className="h-8 rounded-full bg-hot px-4 text-xs font-semibold text-bg disabled:opacity-50"
+          className="h-8 rounded-md bg-hot px-4 text-xs font-semibold text-bg disabled:opacity-50"
         >
           Save prizes
         </button>
@@ -221,7 +221,7 @@ function AwardRow({ award, onChanged }: { award: AwardRecord; onChanged: () => v
         {award.rewardStatus ? (
           <span
             className={cn(
-              "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+              "ml-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
               award.rewardStatus === "owed" ? "bg-hot/15 text-hot" : award.rewardStatus === "sent" ? "bg-up/10 text-up" : "bg-chip text-faint",
             )}
           >
@@ -235,7 +235,7 @@ function AwardRow({ award, onChanged }: { award: AwardRecord; onChanged: () => v
             <button
               type="button"
               onClick={() => void navigator.clipboard?.writeText(award.wallet).then(() => toast("Wallet copied"))}
-              className="inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-line px-3 font-mono text-[11px] text-muted hover:bg-raise hover:text-fg"
+              className="inline-flex h-8 max-w-full items-center gap-1 rounded-md border border-line px-3 font-mono text-[11px] text-muted hover:bg-raise hover:text-fg"
               title="Copy the winner's first saved wallet"
             >
               <Copy className="size-3 shrink-0" aria-hidden />
@@ -251,7 +251,7 @@ function AwardRow({ award, onChanged }: { award: AwardRecord; onChanged: () => v
             value={tx}
             onChange={(event) => setTx(event.target.value.trim())}
             placeholder="Transaction signature (optional)"
-            className="h-8 min-w-0 flex-1 rounded-full border border-line bg-raise px-3 font-mono text-[11px] text-fg placeholder:font-sans placeholder:text-faint"
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raise px-3 font-mono text-[11px] text-fg placeholder:font-sans placeholder:text-faint"
             aria-label="Transaction signature"
           />
           {award.rewardTx ? (
@@ -260,7 +260,7 @@ function AwardRow({ award, onChanged }: { award: AwardRecord; onChanged: () => v
               target="_blank"
               rel="noreferrer"
               aria-label="Open on Solscan"
-              className="tap grid size-8 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg"
+              className="tap grid size-8 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg"
             >
               <ExternalLink className="size-3.5" aria-hidden />
             </a>
@@ -269,16 +269,16 @@ function AwardRow({ award, onChanged }: { award: AwardRecord; onChanged: () => v
             type="button"
             disabled={busy}
             onClick={() => set("sent")}
-            className="h-8 rounded-full bg-hot px-3 text-xs font-semibold text-bg disabled:opacity-50"
+            className="h-8 rounded-md bg-hot px-3 text-xs font-semibold text-bg disabled:opacity-50"
           >
             Mark sent
           </button>
           {award.rewardStatus !== "owed" ? (
-            <button type="button" disabled={busy} onClick={() => set("owed")} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise">
+            <button type="button" disabled={busy} onClick={() => set("owed")} className="h-8 rounded-md border border-line px-3 text-xs font-medium hover:bg-raise">
               Owed
             </button>
           ) : (
-            <button type="button" disabled={busy} onClick={() => set("void")} className="h-8 rounded-full border border-line px-3 text-xs font-medium hover:bg-raise">
+            <button type="button" disabled={busy} onClick={() => set("void")} className="h-8 rounded-md border border-line px-3 text-xs font-medium hover:bg-raise">
               Void
             </button>
           )}

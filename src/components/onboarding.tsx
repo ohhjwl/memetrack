@@ -38,18 +38,18 @@ export function WelcomeSheet({ open, startCash, onStart, onSkip }: { open: boole
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-3">
           <LogoMark size={40} className="shrink-0 rounded-xl" />
-          <button type="button" aria-label="Close" onClick={onSkip} className="tap grid size-9 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+          <button type="button" aria-label="Close" onClick={onSkip} className="tap grid size-9 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
             <X className="size-4" aria-hidden />
           </button>
         </div>
-        <h2 id={titleId} className="mt-4 font-display text-[2rem] font-bold leading-[1.05] tracking-[-0.03em]">
+        <h2 id={titleId} className="mt-4 font-display text-[2rem] font-bold leading-[1.05]">
           Welcome to MemeTrack
         </h2>
         <p className="mt-1.5 text-sm text-muted">Learn the memecoin desk with practice money, then trade for real when you're ready.</p>
 
         <div className="mt-5 rounded-2xl border border-hot/40 bg-hot/10 p-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-hot">Your starter balance</p>
-          <p className="mt-1 font-display text-[2.75rem] font-bold leading-none tracking-[-0.04em] tabular-nums">{cashLabel}</p>
+          <p className="text-xs font-semibold text-hot">Your starter balance</p>
+          <p className="mt-1 font-display text-[2.75rem] font-bold leading-none tabular-nums">{cashLabel}</p>
           <p className="mt-2 text-sm text-muted">Paper money with live prices. Nothing to deposit, and your trades count on the leaderboard.</p>
         </div>
 
@@ -71,12 +71,12 @@ export function WelcomeSheet({ open, startCash, onStart, onSkip }: { open: boole
           type="button"
           data-autofocus
           onClick={onStart}
-          className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-hot text-[0.9375rem] font-bold text-bg shadow-sm hover:brightness-105"
+          className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-hot text-[0.9375rem] font-bold text-bg shadow-sm hover:brightness-105"
         >
           Claim {cashLabel} and make my first trade
           <ArrowRight className="size-4" aria-hidden />
         </button>
-        <button type="button" onClick={onSkip} className="mt-2 h-11 w-full rounded-full text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={onSkip} className="mt-2 h-11 w-full rounded-md text-sm font-semibold text-muted hover:bg-raise hover:text-fg">
           I'll explore on my own
         </button>
         <p className="mt-2 text-center text-xs text-faint">Guides live under the ? button and in Settings.</p>
@@ -156,7 +156,7 @@ export function FirstTradeGuide({
     return (
       <p
         role="status"
-        className="shadow-pop pointer-events-none fixed z-[45] right-3 bottom-[calc(var(--bottom-nav-h)+0.75rem)] flex h-10 items-center gap-2 rounded-full border border-hot/50 bg-panel pl-2 pr-3.5 text-sm font-semibold"
+        className="shadow-pop pointer-events-none fixed z-[45] right-3 bottom-[calc(var(--bottom-nav-h)+0.75rem)] flex h-10 items-center gap-2 rounded-md border border-hot/50 bg-panel pl-2 pr-3.5 text-sm font-semibold"
       >
         <ProgressRing done={done} total={total} />
         Paper → $100 → Buy
@@ -171,7 +171,7 @@ export function FirstTradeGuide({
         onClick={() => onFold(false)}
         aria-label={`First trade guide, step ${done + 1} of ${total}: ${meta?.title ?? ""}. Open`}
         className={cn(
-          "shadow-pop fixed z-[45] right-3 bottom-[calc(var(--bottom-nav-h)+0.75rem)] flex h-11 items-center gap-2 rounded-full border border-line bg-panel pl-2 pr-3.5 text-sm font-semibold sm:right-auto sm:left-4 sm:bottom-14",
+          "shadow-pop fixed z-[45] right-3 bottom-[calc(var(--bottom-nav-h)+0.75rem)] flex h-11 items-center gap-2 rounded-md border border-line bg-panel pl-2 pr-3.5 text-sm font-semibold sm:right-auto sm:left-4 sm:bottom-14",
           flash && "ring-2 ring-hot",
         )}
       >
@@ -190,7 +190,7 @@ export function FirstTradeGuide({
             <Sparkles className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="font-display text-xl font-bold leading-tight tracking-[-0.02em]">
+            <h2 id={titleId} className="font-display text-xl font-bold leading-tight">
               First trade done
             </h2>
             <p className="mt-1 text-sm text-muted">
@@ -204,11 +204,11 @@ export function FirstTradeGuide({
           </div>
         </div>
         <div className="mt-4 flex gap-2">
-          <button type="button" onClick={onGuides} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-line text-sm font-semibold hover:bg-raise">
+          <button type="button" onClick={onGuides} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-line text-sm font-semibold hover:bg-raise">
             <BookOpen className="size-4" aria-hidden />
             Next guides
           </button>
-          <button type="button" onClick={onFinish} className="h-10 flex-1 rounded-full bg-hot text-sm font-bold text-bg hover:brightness-105">
+          <button type="button" onClick={onFinish} className="h-10 flex-1 rounded-md bg-hot text-sm font-bold text-bg hover:brightness-105">
             Done
           </button>
         </div>
@@ -220,13 +220,13 @@ export function FirstTradeGuide({
     <section aria-labelledby={titleId} className={cn(place, "shadow-pop guide-in rounded-2xl border border-line bg-panel")}>
       <div className="flex items-center gap-2 px-4 pt-2 sm:pt-3">
         <ProgressRing done={done} total={total} />
-        <h2 id={titleId} className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-[0.08em] text-faint">
+        <h2 id={titleId} className="min-w-0 flex-1 text-xs font-semibold text-faint">
           First trade · {done}/{total}
         </h2>
-        <button type="button" aria-label="Fold the guide" onClick={() => onFold(true)} className="tap grid size-8 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+        <button type="button" aria-label="Fold the guide" onClick={() => onFold(true)} className="tap grid size-8 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
           <ChevronDown className="size-4" aria-hidden />
         </button>
-        <button type="button" aria-label="Close the guide" onClick={onHide} className="tap grid size-8 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+        <button type="button" aria-label="Close the guide" onClick={onHide} className="tap grid size-8 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
           <X className="size-4" aria-hidden />
         </button>
       </div>
@@ -236,7 +236,7 @@ export function FirstTradeGuide({
 
       {meta ? (
         <div className="px-4 pb-3 pt-1.5 sm:pb-4 sm:pt-3" aria-live="polite">
-          <p className="font-display text-lg font-bold leading-tight tracking-[-0.02em] sm:text-xl">{meta.title}</p>
+          <p className="font-display text-lg font-bold leading-tight sm:text-xl">{meta.title}</p>
           <p className="mt-1 text-[0.8125rem] leading-snug sm:text-sm">{stepBody(step, coinOpen, meta.body)}</p>
           {/* Phones keep the card short so it doesn't cover the list it points at. */}
           <p className="mt-1 hidden text-xs text-faint sm:block">{meta.why}</p>
@@ -271,7 +271,7 @@ export function FirstTradeGuide({
                 <li key={item.id} className={cn("flex items-center gap-2.5 text-sm", ok ? "text-faint" : now ? "font-semibold text-fg" : "text-muted")}>
                   <span
                     className={cn(
-                      "grid size-5 shrink-0 place-items-center rounded-full text-[0.625rem] font-bold",
+                      "grid size-5 shrink-0 place-items-center rounded-md text-[0.625rem] font-bold",
                       ok ? "bg-hot text-bg" : now ? "ring-2 ring-hot text-hot" : "bg-raise text-faint",
                     )}
                   >
@@ -314,8 +314,8 @@ function StepActions({
   onPortfolio: () => void;
   onSell: (fraction: number) => void;
 }) {
-  const primary = "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-hot px-3 text-sm font-bold text-bg hover:brightness-105";
-  const secondary = "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-line px-3 text-sm font-semibold hover:bg-raise";
+  const primary = "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md bg-hot px-3 text-sm font-bold text-bg hover:brightness-105";
+  const secondary = "flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-3 text-sm font-semibold hover:bg-raise";
   let body: ReactNode = null;
   if (step === "claim") {
     body = (
@@ -436,14 +436,14 @@ export function GuidesSheet({
       >
         <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-panel px-5 py-3.5">
           {guide ? (
-            <button type="button" aria-label="Back to all guides" onClick={() => setOpenId(null)} className="tap -ml-2 grid size-9 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg">
+            <button type="button" aria-label="Back to all guides" onClick={() => setOpenId(null)} className="tap -ml-2 grid size-9 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg">
               <ChevronLeft className="size-5" aria-hidden />
             </button>
           ) : null}
-          <h2 id={titleId} className="min-w-0 flex-1 truncate font-display text-2xl font-bold tracking-[-0.03em]">
+          <h2 id={titleId} className="min-w-0 flex-1 truncate font-display text-2xl font-bold">
             {guide ? guide.title : "Guides"}
           </h2>
-          <button type="button" data-autofocus aria-label="Close guides" onClick={onClose} className="tap grid size-9 place-items-center rounded-full text-faint hover:bg-raise hover:text-fg">
+          <button type="button" data-autofocus aria-label="Close guides" onClick={onClose} className="tap grid size-9 place-items-center rounded-md text-faint hover:bg-raise hover:text-fg">
             <X className="size-4" aria-hidden />
           </button>
         </div>
@@ -458,7 +458,7 @@ export function GuidesSheet({
             <ol className="mt-4 space-y-3">
               {guide.steps.map((text, index) => (
                 <li key={index} className="flex gap-3 text-sm leading-relaxed">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hot/15 text-xs font-bold text-hot">{index + 1}</span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md bg-hot/15 text-xs font-bold text-hot">{index + 1}</span>
                   <span className="min-w-0 pt-0.5">{text}</span>
                 </li>
               ))}
@@ -467,7 +467,7 @@ export function GuidesSheet({
             <button
               type="button"
               onClick={() => onAction(guide.action.kind)}
-              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-hot text-[0.9375rem] font-bold text-bg hover:brightness-105"
+              className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-hot text-[0.9375rem] font-bold text-bg hover:brightness-105"
             >
               {guide.action.kind === "tour" && guideActive ? "Back to the guide" : guide.action.label}
               <ArrowRight className="size-4" aria-hidden />
@@ -479,7 +479,7 @@ export function GuidesSheet({
             <GuideList title="Start here" items={start} read={read} onPick={show} />
             <GuideList title="Next up" items={next} read={read} onPick={show} />
             <section className="mt-5 hidden sm:block" aria-label="Keyboard shortcuts">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-faint">Keyboard shortcuts</h3>
+              <h3 className="text-xs font-semibold text-faint">Keyboard shortcuts</h3>
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-2xl border border-line px-3.5 py-3 text-sm">
                 {SHORTCUTS.map(([keys, what]) => (
                   <div key={keys} className="flex items-center justify-between gap-2">
@@ -512,7 +512,7 @@ const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
 function GuideList({ title, items, read, onPick }: { title: string; items: Guide[]; read: string[]; onPick: (guide: Guide) => void }) {
   return (
     <section className="mt-5">
-      <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-faint">{title}</h3>
+      <h3 className="text-xs font-semibold text-faint">{title}</h3>
       <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-line">
         {items.map((item) => {
           const seen = read.includes(item.id);

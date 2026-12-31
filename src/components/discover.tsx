@@ -84,7 +84,7 @@ import { mirrorTarget, useCoinDeepLink } from "@/lib/alerts/client";
 import { useWatchlistSync } from "@/lib/watchlist-sync";
 import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
-import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
+import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, LIME_INK, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
 import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, clearFillNotes, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
 import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
@@ -204,11 +204,12 @@ function readTheme(): Theme {
   try {
     const parsed = JSON.parse(localStorage.getItem("mt-theme") || "null") as Partial<Theme> | null;
     if (!parsed || typeof parsed !== "object") return DEFAULT_THEME;
-    // The desk used to save the old grey default on every visit. Move those devices to the new
-    // Ink default once; anyone who picks Grey again in Settings > Display keeps it.
-    if (localStorage.getItem(THEME_VERSION_KEY) !== "ink") {
-      localStorage.setItem(THEME_VERSION_KEY, "ink");
-      if (sameTheme(parsed, CLASSIC_GREY)) return DEFAULT_THEME;
+    // The desk saves the theme on every visit, so an old default looks like a choice. Move those
+    // devices to the current default once; anyone who picks Lime or Grey again keeps it.
+    const version = localStorage.getItem(THEME_VERSION_KEY);
+    if (version !== "carbon") {
+      localStorage.setItem(THEME_VERSION_KEY, "carbon");
+      if (sameTheme(parsed, LIME_INK) || (version !== "ink" && sameTheme(parsed, CLASSIC_GREY))) return DEFAULT_THEME;
     }
     const next = { ...DEFAULT_THEME };
     for (const field of THEME_FIELDS) {
@@ -295,7 +296,7 @@ function hueOf(text: string) {
 function tint(text: string) {
   const hue = hueOf(text);
   return {
-    backgroundImage: `linear-gradient(135deg, hsl(${hue} 70% 60% / 0.34), hsl(${(hue + 50) % 360} 60% 50% / 0.16))`,
+    backgroundColor: `hsl(${hue} 32% 50% / 0.32)`,
   };
 }
 
@@ -682,7 +683,7 @@ export function Discover() {
             <span className="block text-sm font-semibold">{title}</span>
             <span className="mt-1 block text-xs text-muted">{body}</span>
           </button>
-          <button type="button" aria-label="Dismiss notification" onClick={() => toast.dismiss(id)} className="tap grid size-7 shrink-0 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
+          <button type="button" aria-label="Dismiss notification" onClick={() => toast.dismiss(id)} className="tap grid size-7 shrink-0 place-items-center rounded-md text-base leading-none text-faint hover:bg-raise hover:text-fg">
             ×
           </button>
         </div>
@@ -3074,7 +3075,7 @@ export function Discover() {
     return (
       <div className="grid h-dvh place-items-center bg-bg px-6 text-center text-fg">
         <div className="max-w-sm">
-          <h1 className="font-display text-3xl font-bold tracking-[-0.03em]">This account is suspended</h1>
+          <h1 className="font-display text-3xl font-bold">This account is suspended</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             An admin turned off this profile. The terminal and profile edits stay closed until that changes.
           </p>
@@ -3096,40 +3097,32 @@ export function Discover() {
             <PanelHead
               title="Hot"
               extra={
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-up/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-up">
-                  <span className="size-1.5 animate-pulse rounded-full bg-up" />
-                  Live
-                </span>
+                <span className="text-xs text-faint">24h value gained</span>
               }
             />
-            <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto px-3 pb-3">
+            <div className="min-h-0 flex-1 overflow-y-auto pb-1">
               {loading && movers.length === 0
                 ? Array.from({ length: 6 }).map((_, index) => (
-                    <div key={index} className="h-[4.5rem] animate-pulse rounded-xl bg-raise" />
+                    <div key={index} className="mx-3 my-2 h-6 animate-pulse rounded-sm bg-raise" />
                   ))
                 : movers.map((token) => {
                     const move = dollarMove(token, "h24");
                     return (
                       <div
                         key={token.id}
-                        className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-line/60 bg-raise p-2.5 text-left hover:border-line hover:bg-chip"
+                        className="relative flex h-10 min-w-0 items-center gap-2.5 px-3 text-left hover:bg-raise"
                       >
                         <RowButton
                           label={`${token.symbol}, ${move >= 0 ? "up" : "down"} ${money(Math.abs(move))} today. Open chart`}
                           onClick={() => setSelected(token)}
-                          className="rounded-xl"
                         />
-                        <span className="flex min-w-0 items-center gap-2">
-                          <Mark token={token} className="size-7" />
-                          <span className="truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
+                        <Mark token={token} className="size-6" />
+                        <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold">{token.symbol}</span>
+                        <span className={cn("shrink-0 text-[0.8125rem] font-medium tabular-nums", move >= 0 ? "text-up" : "text-down")}>
+                          {move >= 0 ? "+" : ""}
+                          {money(move)}
                         </span>
-                        <span className="flex min-w-0 items-center justify-between gap-1">
-                          <span className={cn("truncate text-[0.8125rem] font-semibold tabular-nums", move >= 0 ? "text-up" : "text-down")}>
-                            {move >= 0 ? "+" : ""}
-                            {money(move)}
-                          </span>
-                          <SafetyBadge token={token} compact className="relative z-10" />
-                        </span>
+                        <SafetyBadge token={token} compact className="relative z-10" />
                       </div>
                     );
                   })}
@@ -3170,8 +3163,8 @@ export function Discover() {
                   onClick={() => setFilter(item.id)}
                   aria-pressed={filter === item.id}
                   className={cn(
-                    "h-8 shrink-0 rounded-full px-3 text-xs font-medium",
-                    filter === item.id ? "bg-hot text-bg shadow-sm" : "text-muted hover:bg-raise hover:text-fg",
+                    "h-8 shrink-0 rounded-md px-3 text-xs font-medium",
+                    filter === item.id ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg",
                   )}
                 >
                   {item.label}
@@ -3179,7 +3172,7 @@ export function Discover() {
               ))}
             </div>
             <div className={cn("flex flex-wrap items-center gap-1.5 border-b border-line px-2 py-2", filter === "launches" && "hidden")}>
-              <div role="group" aria-label="Change window" className="flex items-center rounded-full bg-raise p-0.5">
+              <div role="group" aria-label="Change window" className="flex items-center rounded-md bg-raise p-0.5">
               {WINDOWS.map((item) => (
                 <button
                   key={item.id}
@@ -3188,8 +3181,8 @@ export function Discover() {
                   aria-pressed={windowKey === item.id}
                   aria-label={`Change over ${item.label}`}
                   className={cn(
-                    "h-6 rounded-full px-2.5 text-[0.6875rem] font-medium tabular-nums",
-                    windowKey === item.id ? "bg-chip text-fg shadow-sm" : "text-faint hover:text-fg",
+                    "h-6 rounded-md px-2.5 text-[0.6875rem] font-medium tabular-nums",
+                    windowKey === item.id ? "bg-chip text-fg" : "text-faint hover:text-fg",
                   )}
                 >
                   {item.label}
@@ -3203,7 +3196,7 @@ export function Discover() {
                   setSortUp(false);
                 }}
                 aria-label="Sort by"
-                className="ml-auto h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
+                className="ml-auto h-7 rounded-md border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
               >
                 {SORTS.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -3216,7 +3209,7 @@ export function Discover() {
                 onClick={() => savePrefs({ coinView: cards ? "table" : "cards" })}
                 aria-label={cards ? "Show coins as a list" : "Show coins as cards"}
                 title={cards ? "Show as a list" : "Show as cards"}
-                className="tap grid size-7 shrink-0 place-items-center rounded-full border border-line bg-raise text-muted hover:border-faint hover:text-fg"
+                className="tap grid size-7 shrink-0 place-items-center rounded-md border border-line bg-raise text-muted hover:border-faint hover:text-fg"
               >
                 {cards ? <List aria-hidden className="size-3.5" /> : <LayoutGrid aria-hidden className="size-3.5" />}
               </button>
@@ -3227,7 +3220,7 @@ export function Discover() {
                 aria-expanded={moreFilters}
                 aria-controls="coin-more-filters"
                 className={cn(
-                  "h-7 rounded-full border px-2.5 text-xs font-medium sm:hidden",
+                  "h-7 rounded-md border px-2.5 text-xs font-medium sm:hidden",
                   moreFilters || chain !== "all" || mcMin || mcMax ? "border-hot/60 text-fg" : "border-line text-muted",
                 )}
               >
@@ -3238,7 +3231,7 @@ export function Discover() {
                 value={chain}
                 onChange={(event) => pickChain(event.target.value)}
                 aria-label="Chain"
-                className="h-7 rounded-full border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
+                className="h-7 rounded-md border border-line bg-raise px-2.5 text-xs text-fg outline-none hover:border-faint"
               >
                 {chains.map((item) => (
                   <option key={item} value={item}>
@@ -3253,7 +3246,7 @@ export function Discover() {
                 placeholder="Min MC"
                 aria-label="Minimum market cap, like 50k or 1.2m"
                 inputMode="decimal"
-                className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
+                className="h-7 w-20 rounded-md border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
               />
               <input
                 value={mcMax}
@@ -3262,7 +3255,7 @@ export function Discover() {
                 placeholder="Max MC"
                 aria-label="Maximum market cap, like 2b"
                 inputMode="decimal"
-                className="h-7 w-20 rounded-full border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
+                className="h-7 w-20 rounded-md border border-line bg-raise px-2.5 text-xs outline-none placeholder:text-faint hover:border-faint"
               />
               </div>
             </div>
@@ -3272,21 +3265,21 @@ export function Discover() {
                 onChange={(event) => setViewName(event.target.value)}
                 placeholder="Save this view"
                 aria-label="Name for this view"
-                className="h-7 w-32 rounded-full border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint hover:border-faint"
+                className="h-7 w-32 rounded-md border border-line bg-raise px-3 text-xs outline-none placeholder:text-faint hover:border-faint"
               />
-              <button type="button" onClick={saveView} className="h-7 rounded-full bg-chip px-3 text-xs font-medium text-fg hover:bg-line">
+              <button type="button" onClick={saveView} className="h-7 rounded-md bg-chip px-3 text-xs font-medium text-fg hover:bg-line">
                 Save
               </button>
               {views.map((item) => (
-                <span key={item.name} className="flex h-7 items-center rounded-full border border-line text-xs text-muted">
-                  <button type="button" onClick={() => applyView(item)} className="h-full rounded-l-full pl-2.5 pr-1 hover:bg-raise hover:text-fg">
+                <span key={item.name} className="flex h-7 items-center rounded-md border border-line text-xs text-muted">
+                  <button type="button" onClick={() => applyView(item)} className="h-full rounded-l-md pl-2.5 pr-1 hover:bg-raise hover:text-fg">
                     {item.name}
                   </button>
                   <button
                     type="button"
                     onClick={() => setViews((current) => current.filter((row) => row.name !== item.name))}
                     aria-label={`Delete saved view ${item.name}`}
-                    className="grid h-full w-6 place-items-center rounded-r-full text-faint hover:bg-raise hover:text-fg"
+                    className="grid h-full w-6 place-items-center rounded-r-md text-faint hover:bg-raise hover:text-fg"
                   >
                     <X aria-hidden className="size-3" />
                   </button>
@@ -3296,7 +3289,7 @@ export function Discover() {
             {filter === "made" ? (
               <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5 text-xs text-muted">
                 <span>Pretend coins people made here. Trade them with paper dollars.</span>
-                <button type="button" onClick={() => setView("create")} className="h-8 shrink-0 rounded-full bg-hot px-3 font-semibold text-bg">
+                <button type="button" onClick={() => setView("create")} className="h-8 shrink-0 rounded-md bg-hot px-3 font-semibold text-bg">
                   Create one
                 </button>
               </div>
@@ -3370,7 +3363,6 @@ export function Discover() {
               ) : (
                 visible.map((token) => {
                   const change = changeOf(token, windowKey);
-                  const hot = token.change.h24 > 40 || token.volume > 1_000_000;
                   const starred = watch.includes(token.id);
                   return (
                     <div
@@ -3387,7 +3379,7 @@ export function Discover() {
                             event.stopPropagation();
                             toggleWatch(token);
                           }}
-                          className={cn("tap relative z-10 -ml-1 grid size-7 shrink-0 place-items-center rounded-full text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
+                          className={cn("tap relative z-10 -ml-1 grid size-7 shrink-0 place-items-center rounded-md text-faint hover:bg-chip hover:text-hot", starred && "text-hot")}
                         >
                           <Star aria-hidden className="size-3.5" fill={starred ? "currentColor" : "none"} />
                         </button>
@@ -3395,12 +3387,6 @@ export function Discover() {
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className="min-w-[2.25rem] truncate text-sm font-semibold tracking-tight">{token.symbol}</span>
-                            {hot ? (
-                              // A lime dot on phones and narrow panels so the ticker keeps its room; the full pill when there is space.
-                              <span className="size-1.5 shrink-0 rounded-full bg-hot sm:@lg:size-auto sm:@lg:bg-hot/15 sm:@lg:px-1.5 sm:@lg:py-px sm:@lg:text-[0.625rem] sm:@lg:font-semibold sm:@lg:uppercase sm:@lg:tracking-wide sm:@lg:text-hot">
-                                <span className="sr-only sm:@lg:not-sr-only">Hot</span>
-                              </span>
-                            ) : null}
                             {isPaperToken(token) ? null : <SafetyBadge token={token} compact="phone" className="relative z-10" />}
                           </span>
                           <span className="flex min-w-0 items-center gap-1 text-xs text-faint">
@@ -3425,7 +3411,7 @@ export function Discover() {
                             copyCa(token.address);
                           }}
                           aria-label={`Copy CA (contract address) of ${token.symbol}`}
-                          className="relative z-10 inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-[0.6875rem] font-medium text-faint hover:border-faint hover:text-fg"
+                          className="relative z-10 inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[0.6875rem] font-medium text-faint hover:bg-chip hover:text-fg"
                         >
                           <Copy aria-hidden className="size-3" />
                           CA
@@ -3550,10 +3536,10 @@ export function Discover() {
       />
       <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-bg px-3 sm:px-4">
         <div className="flex shrink-0 items-center gap-2.5">
-          <LogoMark size={32} className="shrink-0" />
-          <h1 className="sr-only text-[0.9375rem] font-semibold tracking-tight sm:not-sr-only">MemeTrack</h1>
+          <LogoMark size={28} className="shrink-0" />
+          <h1 className="sr-only font-display text-xl font-bold leading-none sm:not-sr-only">MemeTrack</h1>
           {swapBusy ? (
-            <span className="hidden items-center gap-1.5 rounded-full bg-hot/15 px-2 py-0.5 text-[0.6875rem] font-medium text-hot lg:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-md bg-hot/15 px-2 py-0.5 text-[0.6875rem] font-medium text-hot lg:inline-flex">
               <span className="size-1.5 animate-pulse rounded-full bg-hot" />
               Sending…
             </span>
@@ -3589,16 +3575,16 @@ export function Discover() {
             title={glanceLabel}
             data-tour-target="portfolio"
             className={cn(
-              "hidden h-8 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold tabular-nums sm:flex",
-              view === "paper" ? "bg-hot text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
+              "hidden h-8 items-center whitespace-nowrap rounded-md px-3 text-xs font-semibold tabular-nums sm:flex",
+              view === "paper" ? "bg-fg text-bg" : paperOn ? "border border-line bg-raise text-fg hover:bg-chip" : "text-muted hover:bg-raise hover:text-fg",
             )}
           >
             {paperOn ? (
               <>
-                <span className="text-faint">Book</span>
+                <span className={view === "paper" ? "text-bg/75" : "text-faint"}>Book</span>
                 <span className="ml-1.5">{money(glanceNow.equity)}</span>
                 {glanceNow.dayPct != null ? (
-                  <span className={cn("ml-1.5", pctLabel(glanceNow.dayPct) === "0.0%" ? "text-muted" : glanceNow.dayPct < 0 ? "text-down" : "text-up")}>{pctLabel(glanceNow.dayPct)}</span>
+                  <span className={cn("ml-1.5", view === "paper" ? "text-bg" : pctLabel(glanceNow.dayPct) === "0.0%" ? "text-muted" : glanceNow.dayPct < 0 ? "text-down" : "text-up")}>{pctLabel(glanceNow.dayPct)}</span>
                 ) : null}
               </>
             ) : (
@@ -3613,7 +3599,7 @@ export function Discover() {
             aria-haspopup="dialog"
             title="Command palette (Ctrl K)"
             onClick={() => setPaletteOpen(true)}
-            className="tap hidden size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg sm:grid"
+            className="tap hidden size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg sm:grid"
           >
             <Command aria-hidden className="size-4" />
           </button>
@@ -3624,7 +3610,7 @@ export function Discover() {
             aria-haspopup="dialog"
             title="Guides (?)"
             onClick={() => setGuidesOpen(true)}
-            className="tap grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg"
+            className="tap grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg"
           >
             <CircleHelp aria-hidden className="size-4" />
           </button>
@@ -3637,7 +3623,7 @@ export function Discover() {
             aria-expanded={inboxOpen}
             aria-controls="inbox"
             onClick={() => setInboxOpen((open) => !open)}
-            className={cn("tap relative grid size-8 shrink-0 place-items-center rounded-full", inboxOpen ? "bg-fg text-bg" : alerts ? "bg-raise text-fg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("tap relative grid size-8 shrink-0 place-items-center rounded-md", inboxOpen ? "bg-fg text-bg" : alerts ? "bg-raise text-fg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             <Bell aria-hidden className="size-4" />
             {notes.some((note) => !note.read) ? <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-hot ring-2 ring-bg" /> : null}
@@ -3647,7 +3633,7 @@ export function Discover() {
             aria-label="Settings"
             aria-pressed={view === "settings"}
             onClick={() => setView(view === "settings" ? "discover" : "settings")}
-            className={cn("tap grid size-8 shrink-0 place-items-center rounded-full", view === "settings" ? "bg-hot text-bg" : "text-muted hover:bg-raise hover:text-fg")}
+            className={cn("tap grid size-8 shrink-0 place-items-center rounded-md", view === "settings" ? "bg-fg text-bg" : "text-muted hover:bg-raise hover:text-fg")}
           >
             <Settings aria-hidden className="size-4" />
           </button>
@@ -3661,7 +3647,7 @@ export function Discover() {
         <div className="flex items-center gap-3 border-b border-line bg-hot/10 px-4 py-2 text-xs">
           <span className="shrink-0 font-semibold text-hot">While you were away</span>
           <span className="min-w-0 flex-1 truncate">{recap.join(" · ")}</span>
-          <button type="button" className="rounded-full px-2 py-0.5 text-faint hover:bg-raise hover:text-fg" onClick={() => setRecap([])}>
+          <button type="button" className="rounded-md px-2 py-0.5 text-faint hover:bg-raise hover:text-fg" onClick={() => setRecap([])}>
             Dismiss
           </button>
         </div>
@@ -4434,10 +4420,10 @@ export function Discover() {
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <h2 className="text-sm font-semibold tracking-tight">Notifications</h2>
             <div className="flex items-center gap-1">
-              <button type="button" aria-pressed={alerts} onClick={() => void toggleAlerts()} className="h-8 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
+              <button type="button" aria-pressed={alerts} onClick={() => void toggleAlerts()} className="h-8 rounded-md bg-chip px-3.5 text-xs font-medium hover:bg-line">
                 {alerts ? "Alerts on" : "Alerts off"}
               </button>
-              <button type="button" aria-label="Close notifications" onClick={() => setInboxOpen(false)} className="tap grid size-8 place-items-center rounded-full text-base leading-none text-faint hover:bg-raise hover:text-fg">
+              <button type="button" aria-label="Close notifications" onClick={() => setInboxOpen(false)} className="tap grid size-8 place-items-center rounded-md text-base leading-none text-faint hover:bg-raise hover:text-fg">
                 <span aria-hidden>×</span>
               </button>
             </div>
@@ -4469,7 +4455,7 @@ export function Discover() {
                         return next;
                       });
                     }}
-                    className="tap mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-sm text-faint hover:bg-raise hover:text-fg"
+                    className="tap mt-1.5 grid size-7 shrink-0 place-items-center rounded-md text-sm text-faint hover:bg-raise hover:text-fg"
                   >
                     <span aria-hidden>×</span>
                   </button>
@@ -4492,8 +4478,8 @@ export function Discover() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 id="legal-title" className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
-              <button type="button" className="h-8 rounded-full border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={() => setLegal(null)}>
+              <h2 id="legal-title" className="font-display text-[1.625rem] font-bold leading-tight">{LEGAL_DOCS.find((doc) => doc.id === legal)?.title}</h2>
+              <button type="button" className="h-8 rounded-md border border-line px-3.5 text-sm font-medium text-muted hover:bg-raise hover:text-fg" onClick={() => setLegal(null)}>
                 Close
               </button>
             </div>
@@ -4604,7 +4590,7 @@ function MentionList({ query, onCopy }: { query: string; onCopy: (address: strin
 function PanelHead({ title, extra }: { title: string; extra?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2.5">
-      <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+      <h2 className="text-[0.9375rem] font-bold">{title}</h2>
       {extra}
     </div>
   );
@@ -4647,7 +4633,7 @@ function EmptyCoins({ watch, narrowed, onClear }: { watch: boolean; narrowed: bo
     <div className="px-4 py-10 text-center text-sm text-muted">
       <p>{watch ? "No starred coins yet. Press the star next to any coin to keep it here." : narrowed ? "No coins match your chain and market cap filters." : "Nothing in this filter right now."}</p>
       {narrowed && !watch ? (
-        <button type="button" onClick={onClear} className="mt-3 h-9 rounded-full bg-chip px-4 text-sm font-medium text-fg hover:bg-line">
+        <button type="button" onClick={onClear} className="mt-3 h-9 rounded-md bg-chip px-4 text-sm font-medium text-fg hover:bg-line">
           Clear filters
         </button>
       ) : null}
@@ -4683,8 +4669,8 @@ function CoinRowsSkeleton() {
           className={cn("grid items-center border-b border-line/50 px-3 py-3", COIN_COLUMNS)}
         >
           <span className="flex items-center gap-2">
-            <span className="skeleton size-7 rounded-full" />
-            <span className="skeleton size-8 rounded-full" />
+            <span className="skeleton size-7 rounded-md" />
+            <span className="skeleton size-8 rounded-md" />
             <span className="flex flex-col gap-1.5">
               <span className="skeleton h-3 w-16 rounded" />
               <span className="skeleton h-2.5 w-24 rounded" />
@@ -4790,7 +4776,7 @@ function SearchBox({
         aria-activedescendant={shown && rows[at] ? `${listId}-${at}` : undefined}
         autoComplete="off"
         placeholder="Search coins, addresses or traders"
-        className="desk-search h-9 w-full rounded-full border border-line bg-raise/70 pr-16 pl-9 text-sm outline-none placeholder:text-faint hover:border-faint/60 focus:bg-panel"
+        className="desk-search h-9 w-full rounded-md border border-line bg-raise/70 pr-16 pl-9 text-sm outline-none placeholder:text-faint hover:border-faint/60 focus:bg-panel"
       />
       {query ? (
         <button
@@ -4800,7 +4786,7 @@ function SearchBox({
             setQuery("");
             inputRef.current?.focus();
           }}
-          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-faint hover:bg-chip hover:text-fg"
+          className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-faint hover:bg-chip hover:text-fg"
         >
           <X aria-hidden className="size-3.5" />
         </button>
@@ -4863,20 +4849,20 @@ function LearnSignIn({ ready, onClose }: { ready: boolean; onClose: () => void }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4">
       <div className="mx-auto max-w-lg rounded-2xl border border-line bg-panel p-5">
-        <h2 className="font-display text-[1.625rem] font-bold leading-tight tracking-[-0.03em]">Learn</h2>
+        <h2 className="font-display text-[1.625rem] font-bold leading-tight">Learn</h2>
         <p className="mt-2 text-sm text-muted">
           Eight short modules on sizing, exits and reading a launch, each with a quiz and a paper drill. Your first 30 minutes are free; a plan keeps
           it open.
         </p>
         {ready ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            <a href={SIGN_IN_PATH} className="flex h-10 items-center rounded-full bg-hot px-4 text-sm font-semibold text-bg">
+            <a href={SIGN_IN_PATH} className="flex h-10 items-center rounded-md bg-hot px-4 text-sm font-semibold text-bg">
               Sign in to start
             </a>
-            <Link to="/pricing" className="flex h-10 items-center rounded-full bg-chip px-4 text-sm">
+            <Link to="/pricing" className="flex h-10 items-center rounded-md bg-chip px-4 text-sm">
               See plans
             </Link>
-            <button type="button" onClick={onClose} className="h-10 rounded-full px-4 text-sm text-muted hover:text-fg">
+            <button type="button" onClick={onClose} className="h-10 rounded-md px-4 text-sm text-muted hover:text-fg">
               Back to the desk
             </button>
           </div>

@@ -59,12 +59,12 @@ export function ChartWaiting({
                 : `${symbol} · ${frame}`}
         </p>
         {state === "retrying" ? (
-          <button type="button" onClick={onRetry} className="mt-1 h-9 rounded-full border border-line px-4 text-xs font-medium hover:bg-raise">
+          <button type="button" onClick={onRetry} className="mt-1 h-9 rounded-md border border-line px-4 text-xs font-medium hover:bg-raise">
             Try now
           </button>
         ) : null}
         {state === "empty" && seconds ? (
-          <button type="button" onClick={onMinutes} className="mt-1 h-9 rounded-full border border-line px-4 text-xs font-medium hover:bg-raise">
+          <button type="button" onClick={onMinutes} className="mt-1 h-9 rounded-md border border-line px-4 text-xs font-medium hover:bg-raise">
             Switch to 1m
           </button>
         ) : null}

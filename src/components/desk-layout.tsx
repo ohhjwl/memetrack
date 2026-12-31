@@ -132,7 +132,7 @@ export function DeskGrid({
   return (
     <div
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-2 sm:p-3 lg:flex-row lg:gap-0 lg:overflow-hidden",
+        "flex min-h-0 min-w-0 flex-1 flex-col gap-px lg:flex-row lg:gap-0 lg:overflow-hidden",
         // Phones: a tab with several panels scrolls as a page, so none gets squeezed to a sliver.
         stacked ? "overflow-y-auto overscroll-contain" : "overflow-hidden",
       )}
@@ -194,7 +194,7 @@ export function DeskGrid({
                     <div
                       data-panel={id}
                       className={cn(
-                        "min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel lg:min-h-0 lg:[flex:var(--panel-flex)]",
+                        "min-w-0 flex-col overflow-hidden border-b border-line bg-panel lg:min-h-0 lg:border-0 lg:[flex:var(--panel-flex)]",
                         onPhone.includes(id) ? "flex" : "hidden",
                         hidden ? "lg:hidden" : "lg:flex",
                         !stacked
@@ -295,11 +295,11 @@ function ColumnSplitter({
       onPointerCancel={onUp}
       onDoubleClick={() => onCommit(setWidth(getStart(), side, DEFAULT_WIDTHS[side]))}
       onKeyDown={onKey}
-      className="split-handle group relative hidden w-3 shrink-0 cursor-col-resize touch-none outline-none lg:block"
+      className="split-handle group relative z-20 hidden w-px shrink-0 cursor-col-resize touch-none bg-line outline-none before:absolute before:inset-y-0 before:-inset-x-1.5 lg:block"
     >
       <span
         aria-hidden
-        className="absolute inset-y-6 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-transparent transition-colors group-hover:bg-hot/70 group-focus-visible:bg-hot group-active:bg-hot"
+        className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 bg-transparent transition-colors group-hover:bg-hot/60 group-focus-visible:bg-hot group-active:bg-hot"
       />
     </div>
   );
@@ -398,11 +398,11 @@ function PanelSplitter({
       onPointerCancel={onUp}
       onDoubleClick={reset}
       onKeyDown={onKey}
-      className="split-handle group relative hidden h-3 shrink-0 cursor-row-resize touch-none outline-none lg:block"
+      className="split-handle group relative z-10 hidden h-px shrink-0 cursor-row-resize touch-none bg-line outline-none before:absolute before:inset-x-0 before:-inset-y-1.5 lg:block"
     >
       <span
         aria-hidden
-        className="absolute inset-x-6 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-transparent transition-colors group-hover:bg-hot/70 group-focus-visible:bg-hot group-active:bg-hot"
+        className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-transparent transition-colors group-hover:bg-hot/60 group-focus-visible:bg-hot group-active:bg-hot"
       />
     </div>
   );
@@ -417,8 +417,7 @@ function PanelSplitter({
 export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomize: () => void }) {
   const { layout, setLayout } = api;
   return (
-    <nav aria-label="Desk panels" className="no-scrollbar hidden w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line py-3 lg:flex">
-      <span className="eyebrow mb-1 text-[0.5625rem]">Panels</span>
+    <nav aria-label="Desk panels" className="no-scrollbar hidden w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line py-2 lg:flex">
       {DESK_PANELS.map((panel) => {
         const Icon = iconOf(panel.id);
         const on = isShown(layout, panel.id);
@@ -431,12 +430,11 @@ export function LayoutRail({ api, onCustomize }: { api: DeskLayoutApi; onCustomi
             title={`${on ? "Hide" : "Show"} ${panel.title}`}
             onClick={() => setLayout((current) => setShown(current, panel.id, !on))}
             className={cn(
-              "relative grid size-10 shrink-0 place-items-center rounded-xl transition-colors",
-              on ? "bg-raise text-fg hover:bg-chip" : "text-faint hover:bg-raise hover:text-muted",
+              "grid size-9 shrink-0 place-items-center rounded-md transition-colors",
+              on ? "text-fg hover:bg-raise" : "text-fg/30 hover:bg-raise hover:text-muted",
             )}
           >
             <Icon aria-hidden className="size-[1.125rem]" />
-            <span aria-hidden className={cn("absolute -left-2 top-2.5 h-5 w-1 rounded-full", on ? "bg-hot" : "bg-transparent")} />
           </button>
         );
       })}
@@ -483,12 +481,12 @@ export function LayoutDrawer({ open, onClose, api }: { open: boolean; onClose: (
       >
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 id={titleId} className="font-display text-2xl font-bold tracking-[-0.03em]">
+            <h2 id={titleId} className="font-display text-2xl font-bold">
               Layout
             </h2>
             <p className="text-xs text-muted">Show, hide, move and size the desk panels.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="tap grid size-9 place-items-center rounded-full text-muted hover:bg-raise hover:text-fg">
+          <button type="button" onClick={onClose} aria-label="Close" className="tap grid size-9 place-items-center rounded-md text-muted hover:bg-raise hover:text-fg">
             <X aria-hidden className="size-4" />
           </button>
         </div>
@@ -605,7 +603,7 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
                         value={columnOf(normalized, id) ?? column.id}
                         onChange={(event) => setLayout((current) => movePanel(current, id, event.target.value as ColumnId))}
                         aria-label={`Column for ${panel.title}`}
-                        className="h-7 rounded-full border border-line bg-raise px-2 text-[0.6875rem] text-fg outline-none hover:border-faint"
+                        className="h-7 rounded-md border border-line bg-raise px-2 text-[0.6875rem] text-fg outline-none hover:border-faint"
                       >
                         {COLUMNS.map((option) => (
                           <option key={option.id} value={option.id}>
@@ -629,7 +627,7 @@ export function LayoutEditor({ api, compact }: { api: DeskLayoutApi; compact?: b
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs text-faint">{savedTo === "account" ? "Saved to your account. Follows you to other computers." : "Saved on this device."}</span>
-        <button type="button" onClick={reset} className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
+        <button type="button" onClick={reset} className="inline-flex h-10 items-center gap-2 rounded-md border border-line px-4 text-sm font-medium text-muted hover:bg-raise hover:text-fg">
           <RotateCcw aria-hidden className="size-4" />
           Reset layout
         </button>
@@ -693,7 +691,7 @@ function MyLayouts({ layout, onPick }: { layout: DeskLayout; onPick: (next: Desk
                   type="button"
                   onClick={() => store(list.filter((row) => row.name !== item.name), `Deleted ${item.name}.`)}
                   aria-label={`Delete layout ${item.name}`}
-                  className="grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-chip hover:text-fg"
+                  className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-chip hover:text-fg"
                 >
                   <X aria-hidden className="size-4" />
                 </button>
@@ -714,9 +712,9 @@ function MyLayouts({ layout, onPick }: { layout: DeskLayout; onPick: (next: Desk
           onChange={(event) => setName(event.target.value.slice(0, 24))}
           placeholder="Name this layout"
           aria-label="Name for the current layout"
-          className="h-10 min-w-0 flex-1 rounded-full border border-line bg-raise px-4 text-sm outline-none placeholder:text-faint hover:border-faint"
+          className="h-10 min-w-0 flex-1 rounded-md border border-line bg-raise px-4 text-sm outline-none placeholder:text-faint hover:border-faint"
         />
-        <button type="submit" className="h-10 shrink-0 rounded-full bg-chip px-4 text-sm font-semibold hover:bg-line">
+        <button type="submit" className="h-10 shrink-0 rounded-md bg-chip px-4 text-sm font-semibold hover:bg-line">
           Save current
         </button>
       </form>

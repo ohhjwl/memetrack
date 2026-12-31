@@ -148,7 +148,7 @@ export function TradeTape({
               onChange={(event) => setMinUsd(Math.max(0, Number(event.target.value) || 0))}
               inputMode="numeric"
               placeholder="0"
-              className="h-7 w-16 rounded-full border border-line bg-raise px-2 text-xs text-fg outline-none"
+              className="h-7 w-16 rounded-md border border-line bg-raise px-2 text-xs text-fg outline-none"
             />
           </label>
           <button
@@ -157,7 +157,7 @@ export function TradeTape({
               unlockAudio();
               onToggleSound();
             }}
-            className={cn("h-7 rounded-full px-2.5 text-xs font-medium", sound ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
+            className={cn("h-7 rounded-md px-2.5 text-xs font-medium", sound ? "bg-fg text-bg" : "border border-line text-muted hover:text-fg")}
           >
             {sound ? "Sound on" : "Sound"}
           </button>
@@ -199,12 +199,12 @@ export function TradeTape({
                     type="button"
                     onClick={() => onCopy(print, size)}
                     aria-label={`Buy $${size} of ${print.symbol} on paper`}
-                    className={cn("h-7 items-center rounded-full border border-line px-2.5 text-xs font-medium tabular-nums hover:bg-chip", size === 50 ? "hidden @sm:inline-flex" : "inline-flex")}
+                    className={cn("h-7 items-center rounded-md border border-line px-2.5 text-xs font-medium tabular-nums hover:bg-chip", size === 50 ? "hidden @sm:inline-flex" : "inline-flex")}
                   >
                     ${size}
                   </button>
                 ))}
-                <button type="button" onClick={() => onCopy(print, print.usd || 100)} aria-label={`Match this ${print.symbol} buy on paper`} className="h-7 rounded-full bg-pay px-2.5 text-xs font-semibold text-bg hover:brightness-105">
+                <button type="button" onClick={() => onCopy(print, print.usd || 100)} aria-label={`Match this ${print.symbol} buy on paper`} className="h-7 rounded-md bg-pay px-2.5 text-xs font-semibold text-bg hover:brightness-105">
                   Match
                 </button>
               </span>

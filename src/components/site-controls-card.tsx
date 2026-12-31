@@ -49,7 +49,7 @@ export function SiteControlsCard() {
 
   return (
     <section className="rounded-2xl border border-line bg-panel p-4">
-      <h3 className="font-display text-xl font-bold tracking-[-0.02em]">Site controls</h3>
+      <h3 className="font-display text-xl font-bold">Site controls</h3>
       <p className="mt-0.5 text-xs text-muted">Changes reach open desks within about a minute. No redeploy needed.</p>
 
       <div className="mt-3 rounded-xl border border-line bg-raise/50 p-3">
@@ -118,7 +118,7 @@ export function SiteControlsCard() {
           ]}
         />
         <div className="mt-1 flex flex-wrap gap-2">
-          <button type="button" disabled={!loaded || busy} onClick={() => void commit(current, text.trim() ? "Banner and reason saved" : "Saved. No banner showing.")} className="h-9 rounded-full bg-fg px-4 text-xs font-semibold text-bg disabled:opacity-40">
+          <button type="button" disabled={!loaded || busy} onClick={() => void commit(current, text.trim() ? "Banner and reason saved" : "Saved. No banner showing.")} className="h-9 rounded-md bg-fg px-4 text-xs font-semibold text-bg disabled:opacity-40">
             Save
           </button>
           {text ? (
@@ -129,7 +129,7 @@ export function SiteControlsCard() {
                 setText("");
                 void commit({ ...current, text: "" }, "Banner removed");
               }}
-              className="h-9 rounded-full border border-line px-4 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
+              className="h-9 rounded-md border border-line px-4 text-xs font-medium text-muted hover:bg-raise hover:text-fg"
             >
               Remove banner
             </button>
