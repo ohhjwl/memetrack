@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-recurring-buys",
+    date: "2026-12-31",
+    title: "Recurring buys",
+    points: [
+      "Buy a coin on a schedule: every 4 hours, day, week, 2 weeks or month. Open a coin, press Buy, then Recurring.",
+      "Paper buys fill by themselves. For a real wallet you get an alert and an Approve card when a buy is due, and nothing is bought until your wallet signs.",
+      "Portfolio lists every plan with what you've spent and your average price. Pause, resume or delete them there.",
+    ],
+    path: "/app?tab=portfolio",
+  },
+  {
     id: "2026-12-23-market-callouts",
     date: "2026-12-23",
     title: "Market and Callouts pages, your own layouts, deeper settings",

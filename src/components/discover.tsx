@@ -86,6 +86,9 @@ import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, e
 import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
 import { sellRaw, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
+import { RecurringList, RecurringPrompts, type RecurringInput } from "@/components/recurring-buys";
+import { useRecurring } from "@/lib/recurring-client";
+import { scheduleText, type RecurringRun } from "@/lib/recurring-core";
 import { WalletOrderPrompts } from "@/components/wallet-order-prompts";
 import { orderLabel, type PaperOrder } from "@/lib/orders-core";
 import { OrdersList, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
@@ -117,6 +120,16 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse" | "made";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
 type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts" | "create";
+type SwapOutcome = { signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null;
+type SwapSpec = {
+  token: Token;
+  side: "buy" | "sell";
+  amount: string;
+  sizeUsd: number;
+  send: (opts: SwapOptions) => Promise<SwapResult | null>;
+  /** Called once when an attempt ends, retries from the swap card included. */
+  onEnd?: (outcome: SwapOutcome) => Promise<void>;
+};
 type SavedView = { name: string; filter: FilterId; chain: string; sort: CoinSort; windowKey: WindowKey; up?: boolean; mcMin?: string; mcMax?: string };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -456,6 +469,8 @@ export function Discover() {
   const [sniperOpen, setSniperOpen] = useState(false);
   const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
   const walletOrders = useWalletOrders(stored && me != null);
+  const recurring = useRecurring(stored && me != null, (run) => applyRecurringFill(run));
+  const [recurringBusy, setRecurringBusy] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState<string | null>(null);
   const madeBusy = useRef(false);
   const signedInRef = useRef(false);
@@ -944,7 +959,7 @@ export function Discover() {
   }, [stored]);
 
   /** A coin picked on a trader profile: open it from the desk list, or look it up. */
-  function openProfileCoin(coin: ProfileCoin) {
+  function openProfileCoin(coin: Pick<ProfileCoin, "chain" | "address" | "symbol">) {
     const id = `${coin.chain}:${coin.address}`;
     const known = tokensRef.current.find((item) => item.id === id);
     if (known) {
@@ -1996,6 +2011,95 @@ export function Discover() {
     return true;
   }
 
+  /** Mirror a paper recurring buy the server filled into this device's paper book, under the same fill id. */
+  function applyRecurringFill(run: RecurringRun): boolean {
+    if (!stored) return false;
+    const id = `rec:${run.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = run.price ?? 0;
+    const usd = run.usd ?? 0;
+    if (!(px > 0) || !(usd > 0)) return true;
+    const known = tokensRef.current.find((item) => item.id === run.tokenId);
+    const token = known ?? asToken({ id: run.tokenId, symbol: run.symbol, name: run.symbol, address: run.address, chain: run.chain, price: px, liquidity: 0, marketCap: 0 });
+    const bought = paperBuy(current, { ...token, price: px }, usd, "recurring", { id, time: run.filledAt ?? Date.now() });
+    if (bought.error) {
+      pushNote(`Recurring buy filled on your account: ${run.symbol}`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, run.tokenId);
+      return true;
+    }
+    persistBook(bought.book);
+    pushNote(`Recurring buy filled: ${run.symbol}`, `Bought ${money(usd)} at ${price(px)}`, run.tokenId);
+    toast(`Recurring buy filled: ${run.symbol}`, { description: `${money(usd)} on paper` });
+    return true;
+  }
+
+  async function startRecurring(token: Token, input: RecurringInput) {
+    if (input.mode === "wallet" && !walletAddr) return { ok: false as const, reason: "Connect a wallet first" };
+    const result = await recurring.add({ ...input, wallet: input.mode === "wallet" ? walletAddr : null, chain: token.chain, address: token.address, symbol: token.symbol });
+    if (result.ok) {
+      toast(`Recurring buy set: ${token.symbol}`, {
+        description: `${scheduleText({ every: input.every, startAt: input.startAt ?? Date.now(), tz: input.tz }).replace(/^e/, "E")}. Pause or delete it any time in Portfolio.`,
+      });
+    }
+    return result;
+  }
+
+  function editRecurring(id: string, action: "pause" | "resume" | "delete") {
+    void recurring.edit(id, action).catch(() => toast("Couldn't reach the server. Try again."));
+  }
+
+  /**
+   * Approve a due recurring buy. The run is claimed right before each send, retries from
+   * the swap card included, so one scheduled buy can never go out twice.
+   */
+  async function approveRecurring(run: RecurringRun) {
+    const owner = run.wallet ?? "";
+    if (walletAddr !== owner) {
+      toast(walletAddr ? `This buy is for ${shortAddr(owner)}` : `Connect ${shortAddr(owner)} to approve`, { description: "Pick that wallet in Wallets, then approve." });
+      return;
+    }
+    if (recurringBusy) return;
+    setRecurringBusy(run.id);
+    try {
+      const px = (await mintPrices([run.address])).get(run.address) ?? 0;
+      const known = tokensRef.current.find((item) => item.id === run.tokenId);
+      const base = known ?? asToken({ id: run.tokenId, symbol: run.symbol, name: run.symbol, address: run.address, chain: run.chain, price: px, liquidity: 0, marketCap: 0 });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const usd = run.sol * (solPx || majors.find((major) => major.symbol === "SOL")?.price || 0);
+      let claimed = false;
+      await runSwap({
+        token,
+        side: "buy",
+        amount: `${run.sol} SOL`,
+        sizeUsd: usd,
+        send: async (opts) => {
+          claimed = await recurring.claim(run.id).catch(() => false);
+          if (!claimed) {
+            toast("That buy is being handled elsewhere or has closed");
+            recurring.refresh();
+            return null;
+          }
+          return jupiterBuySol(run.address, run.sol, owner, opts);
+        },
+        onEnd: async (outcome) => {
+          if (!claimed) return;
+          claimed = false;
+          const sent = outcome?.state === "confirmed" || outcome?.state === "unknown";
+          await recurring
+            .answer(
+              run.id,
+              outcome && sent
+                ? { answer: "sent", signature: outcome.signature, price: token.price > 0 ? token.price : undefined, usd: usd > 0 ? usd : undefined }
+                : { answer: "failed", reason: outcome ? (outcome.state === "expired" ? "expired before it landed" : "failed on chain") : "not sent" },
+            )
+            .catch(() => toast("Couldn't save that buy", { description: "Check your wallet before approving it again." }));
+        },
+      });
+    } finally {
+      setRecurringBusy(null);
+    }
+  }
+
   /** Approve a wallet snipe: the connected wallet signs a normal Jupiter buy (with the platform fee). */
   async function approveSnipe(buy: SnipeBuy) {
     if (!walletAddr) {
@@ -2659,13 +2763,13 @@ export function Discover() {
    * approve in wallet, send, confirm. A failure says what went wrong in plain words and, when a
    * retry would help, offers it with more slippage or a faster priority for that one swap.
    */
-  async function runSwap(spec: {
-    token: Token;
-    side: "buy" | "sell";
-    amount: string;
-    sizeUsd: number;
-    send: (opts: SwapOptions) => Promise<SwapResult | null>;
-  }, override: SwapOptions = {}, agreed = false): Promise<{ signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null> {
+  async function runSwap(spec: SwapSpec, override: SwapOptions = {}, agreed = false): Promise<SwapOutcome> {
+    const outcome = await runSwapOnce(spec, override, agreed);
+    await spec.onEnd?.(outcome);
+    return outcome;
+  }
+
+  async function runSwapOnce(spec: SwapSpec, override: SwapOptions, agreed: boolean): Promise<SwapOutcome> {
     const paused = walletPauseMessage();
     if (paused) {
       toast(paused);
@@ -3705,6 +3809,19 @@ export function Discover() {
                 }
               : undefined
           }
+          recurring={
+            me ? (
+              <RecurringList
+                className="rounded-2xl border border-line bg-panel"
+                plans={recurring.plans}
+                runs={recurring.runs}
+                marks={markPrice}
+                showCoin
+                onOpen={openProfileCoin}
+                onEdit={editRecurring}
+              />
+            ) : undefined
+          }
           onReset={() => {
             persistBook({
               ...emptyBook(),
@@ -3955,7 +4072,7 @@ export function Discover() {
           }
           if (id === "desk-settings") return openSettingsTab("desk");
           if (id === "display-settings") return openSettingsTab("display");
-          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", settings: "settings" };
+          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", recurring: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", settings: "settings" };
           if (views[id]) return setView(views[id]);
           setView("discover");
           if (id === "launches") {
@@ -4099,8 +4216,17 @@ export function Discover() {
             signedIn: me != null,
             onPaper: (input) => placePaperOrder(selected, input),
             onWallet: (input) => placeWalletOrder(selected, input),
+            onRecurring: (input) => startRecurring(selected, input),
           }}
           ordersPanel={
+            <>
+            <RecurringList
+              className="border-b border-line"
+              plans={recurring.plans.filter((plan) => plan.tokenId === selected.id)}
+              runs={recurring.runs}
+              marks={() => selected.price}
+              onEdit={editRecurring}
+            />
             <OrdersList
               token={selected}
               paper={paperOrders.orders.filter((order) => order.tokenId === selected.id)}
@@ -4115,6 +4241,7 @@ export function Discover() {
               onCancelWatched={(id) => void walletOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
               onApproveWatched={(order) => void approveWalletOrder(order)}
             />
+            </>
           }
         >
           <MentionList query={`$${selected.symbol}`} onCopy={copyCa} />
@@ -4194,6 +4321,16 @@ export function Discover() {
         offset={Math.min(3, copyTrading.pending.length + sniper.pending.length)}
         onApprove={(order) => void approveWalletOrder(order)}
         onSkip={(order) => void walletOrders.answer(order.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
+
+      <RecurringPrompts
+        awaiting={recurring.awaiting}
+        activeWallet={walletAddr}
+        busyId={recurringBusy}
+        offset={Math.min(3, copyTrading.pending.length + sniper.pending.length + walletOrders.awaiting.length)}
+        onApprove={(run) => void approveRecurring(run)}
+        onSkip={(run) => void recurring.answer(run.id, { answer: "skipped" }).catch(() => toast("Couldn't reach the server. Try again."))}
+        onOpen={openProfileCoin}
       />
 
       {sniperOpen ? (

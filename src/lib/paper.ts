@@ -15,7 +15,7 @@ export type Fill = {
   usd: number;
   qty: number;
   pnl: number;
-  source: "quick" | "copy" | "wallet" | "tp" | "sl" | "limit" | "snipe";
+  source: "quick" | "copy" | "wallet" | "tp" | "sl" | "limit" | "snipe" | "recurring";
   note?: string;
 };
 

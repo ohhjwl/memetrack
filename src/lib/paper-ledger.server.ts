@@ -279,6 +279,8 @@ export async function resetLedger(sql: Sql, userId: string) {
   await sql`delete from paper_positions where user_id = ${userId}`;
   // Open orders belong to the old account.
   await sql`update paper_orders set status = 'cancelled', reason = 'paper account reset', updated_at = now() where user_id = ${userId} and status = 'open'`;
+  // Recurring paper buys wait for the trader to resume them on the new account.
+  await sql`update recurring_buys set status = 'paused', reason = 'paper account reset', updated_at = now() where user_id = ${userId} and mode = 'paper' and status = 'active'`;
   await sql`delete from paper_trades where user_id = ${userId}`;
   await sql`
     insert into paper_accounts (user_id, cash, started_at, updated_at) values (${userId}, ${BOARD_START_CASH}, now(), now())

@@ -109,6 +109,21 @@ export const GUIDES: Guide[] = [
     action: { label: "Open Portfolio", kind: "portfolio" },
   },
   {
+    id: "recurring",
+    title: "Recurring buys",
+    blurb: "Buy a coin a little at a time, on a schedule.",
+    minutes: 1,
+    level: "next",
+    steps: [
+      "Open a coin, press Buy, then Recurring. Pick the amount, how often, and when to start.",
+      "Paper buys fill by themselves on our server, even with MemeTrack closed (sign in needed).",
+      "Wallet buys ask you first: you get an alert and an Approve card, and your wallet signs each one.",
+      "Portfolio lists every plan with your average price. Pause or delete one there any time.",
+    ],
+    tip: "Set Stop after so a plan ends by itself. Buying on a schedule doesn't save a coin that is going to zero.",
+    action: { label: "Open a coin", kind: "coin" },
+  },
+  {
     id: "slippage",
     title: "Slippage and priority fees",
     blurb: "Why real swaps fail, and the two settings that fix most of it.",

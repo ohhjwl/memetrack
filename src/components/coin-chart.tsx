@@ -60,6 +60,7 @@ import { useCallouts } from "@/lib/callouts-store";
 import { CALL_KINDS, type Call } from "@/lib/callouts-core";
 import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
+import type { RecurringInput } from "@/components/recurring-buys";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 import { ActivityCard, DepthCard, FactsCard } from "@/components/coin-detail";
 import { marketFacts, type Fact } from "@/lib/coin-detail-core";
@@ -289,6 +290,7 @@ export function CoinChart({
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
     onWallet: (input: WalletOrderInput) => Promise<boolean>;
+    onRecurring?: (input: RecurringInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
   };
   ordersPanel?: ReactNode;
   /** Opens a Solana wallet in the wallet tracker (top holders, dev wallet). */
