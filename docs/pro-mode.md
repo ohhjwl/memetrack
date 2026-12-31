@@ -40,3 +40,15 @@ Discover (discover.tsx)            state, trades, orders, wallet, sync
 ## Private sending (Jito)
 
 Off by default. The wallet signs a swap that carries the tip, the pre-sign check allows exactly one transfer to a known Jito account for no more than the chosen tip (0.02 SOL at most), and `/api/jito` passes the signed bytes on. If Jito doesn't answer, the app follows the signature and never sends the swap publicly.
+
+## Perps (paper)
+
+The `Spot | Perps` strip at the top of Pro Mode opens a second terminal for long and short positions with leverage. It is practice only: its own $10,000, no wallet, nothing sent to an exchange, and nothing counted on the leaderboard or in contests, where leverage would decide the prizes.
+
+- **Data:** Hyperliquid's public market data (prices, funding, order books, candles, margin tiers). The browser reads it directly and falls back to our server.
+- **Fills:** the server fills every order at its own prices. A market order walks the live order book, so big orders in thin markets pay more. Fees are Hyperliquid's base rates, 0.045% for market orders and 0.015% for limits.
+- **Margin:** isolated only, one position per market. Maintenance margin is half the initial margin at the market's top leverage, with Hyperliquid's size tiers.
+- **While you're away:** `/api/alerts/run` settles every account with something open. It replays the 1-minute candles since the last look, so a liquidation or stop between two checks still happens at its own price and time. If one candle touches both a stop and a take profit, the stop wins.
+- **Simpler than the real thing:** a liquidation takes the whole margin, and the replay uses trade prices where an exchange uses its mark price.
+
+Real-money perps are deliberately not built. A site would have to connect to an exchange that accepts its users, and the ones with memecoin markets bar US users.

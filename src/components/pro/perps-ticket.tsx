@@ -73,7 +73,7 @@ export function PerpsTicket({ market, marks, levels, account, signedIn, onPlace 
           <NumberField label="Margin (the most you can lose)" value={margin} onChange={setMargin} unit="$" placeholder="0" />
           <div className="mt-1.5 grid grid-cols-4 gap-1.5">
             {SHARES.map((share) => (
-              <button key={share} type="button" onClick={() => fill(share)} className={chip(false)}>
+              <button key={share} type="button" onClick={() => fill(share)} className={chip(false, "bg-raise")}>
                 {share === 100 ? "Max" : `${share}%`}
               </button>
             ))}
@@ -98,7 +98,7 @@ export function PerpsTicket({ market, marks, levels, account, signedIn, onPlace 
         </div>
 
         <div>
-          <button type="button" aria-expanded={exits} onClick={() => setExits(!exits)} className={chip(exits)}>
+          <button type="button" aria-expanded={exits} onClick={() => setExits(!exits)} className={chip(exits, "bg-raise")}>
             Take profit / stop loss
           </button>
           {exits ? (

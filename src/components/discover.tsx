@@ -4318,6 +4318,8 @@ export function Discover() {
         }}
       />
       {onboard && onboard.status === "guide" && !welcomeOpen ? (() => {
+        // Its steps are all about buying a coin, and it would sit on top of the positions here.
+        if (proView && pro.desk === "perps") return null;
         const lot = guideLot(onboard, book.fills, book.lots);
         const lotPx = lot ? markPrice(lot.tokenId) : 0;
         const lotValue = lot ? lot.qty * (lotPx || lot.cost / Math.max(lot.qty, 1e-12)) : 0;
