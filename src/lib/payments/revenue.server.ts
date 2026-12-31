@@ -2,6 +2,7 @@ import { getSql } from "@/lib/db";
 import { env } from "@/lib/env.server";
 import { TERMS } from "@/lib/pricing";
 import { TOKEN_PROGRAM, ATA_PROGRAM } from "@/lib/solana-programs";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import type {
   PlanTierRow,
   RefundRow,
@@ -427,7 +428,7 @@ async function readSwapFee(since: Date): Promise<SwapFeeInfo> {
             transaction?: { message?: { accountKeys?: ({ pubkey?: string } | string)[] } };
           } | null>("getTransaction", [
             sig,
-            { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" },
+            TX_READ,
           ]).catch(() => null),
         ),
       );

@@ -8,9 +8,11 @@ import { upstreamFetch } from "@/lib/upstream";
 import { PublicKey } from "@solana/web3.js";
 import { getSql } from "@/lib/db";
 import { rpc } from "@/lib/payments/solana.server";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import { cacheSet } from "@/lib/bounded-cache";
 import {
   MAX_EARLY_TXS,
+  SCAN_VERSION,
   SNIPE_SLOTS,
   devHistory,
   pastMints,
@@ -91,24 +93,25 @@ async function oldestSigs(mint: string): Promise<{ sigs: Sig[]; complete: boolea
   return { sigs: [], complete: false };
 }
 
-async function fetchTxs(sigs: Sig[]): Promise<EarlyTx[]> {
+async function fetchTxs(sigs: Sig[], onMiss: () => void): Promise<EarlyTx[]> {
   const out: EarlyTx[] = [];
   let next = 0;
   const worker = async () => {
     while (next < sigs.length) {
       const row = sigs[next++];
+      const read = () => rpc<Omit<EarlyTx, "slot"> | null>("getTransaction", [row.signature, TX_READ]);
       try {
-        const tx = await rpc<Omit<EarlyTx, "slot"> | null>("getTransaction", [
-          row.signature,
-          { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
-        ]);
+        const tx = await read().catch(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1_500));
+          return read();
+        });
         if (tx) out.push({ ...tx, slot: row.slot });
       } catch {
-        /* one missing transaction only makes the scan a little less complete */
+        onMiss(); // the scan still counts, but is read again later
       }
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all(Array.from({ length: Math.min(8, sigs.length) }, worker));
   return out;
 }
 
@@ -119,6 +122,14 @@ async function supplyOf(mint: string) {
 }
 
 async function scan(mint: string, deployer: string | null): Promise<LaunchScan> {
+  let missed = false;
+  const result = await readLaunch(mint, deployer, () => {
+    missed = true;
+  });
+  return { ...result, v: SCAN_VERSION, ...(missed ? { partial: true } : {}) };
+}
+
+async function readLaunch(mint: string, deployer: string | null, onMiss: () => void): Promise<LaunchScan> {
   const { sigs, complete } = await oldestSigs(mint);
   if (!complete) return scanLaunch({ mint, txs: [], supply: 0, isWallet, deployer, complete: false });
   // Oldest first, successful only, up to the sniping window after the first slot that has trades.
@@ -132,18 +143,18 @@ async function scan(mint: string, deployer: string | null): Promise<LaunchScan> 
     if (early.length >= MAX_EARLY_TXS) break;
     early.push(sig);
   }
-  const [txs, supply] = await Promise.all([fetchTxs(early), supplyOf(mint)]);
+  const [txs, supply] = await Promise.all([fetchTxs(early, onMiss), supplyOf(mint)]);
   const result = scanLaunch({ mint, txs, supply, isWallet, deployer, complete: true });
   // If trading opened late (a pool added hours after the mint), read the window around the open.
   if (result.openSlot == null && ordered.length > early.length) {
-    const later = await fetchTxs(ordered.slice(early.length, early.length + MAX_EARLY_TXS));
+    const later = await fetchTxs(ordered.slice(early.length, early.length + MAX_EARLY_TXS), onMiss);
     return scanLaunch({ mint, txs: [...txs, ...later], supply, isWallet, deployer, complete: true });
   }
   if (result.openSlot != null) {
     const end = result.openSlot + SNIPE_SLOTS;
     const missing = ordered.filter((sig) => sig.slot <= end && !early.includes(sig)).slice(0, MAX_EARLY_TXS);
     if (missing.length > 0) {
-      const more = await fetchTxs(missing);
+      const more = await fetchTxs(missing, onMiss);
       return scanLaunch({ mint, txs: [...txs, ...more], supply, isWallet, deployer, complete: true });
     }
   }
@@ -224,8 +235,9 @@ async function history(mint: string, deployer: string, rug: RugLite | null): Pro
 async function run(mint: string): Promise<LaunchCheck> {
   const launchKey = `launch:${mint}`;
   let saved = await readRow<LaunchScan>(launchKey, Number.POSITIVE_INFINITY);
-  if (saved && saved.status !== "done") {
-    // Busy and empty scans are retried later; finished ones never change.
+  if (saved && saved.v !== SCAN_VERSION) saved = null;
+  if (saved && (saved.status !== "done" || saved.partial)) {
+    // Busy, empty and partial scans are retried later; finished ones never change.
     const fresh = await readRow<LaunchScan>(launchKey, saved.status === "busy" ? BUSY_FRESH_MS : NONE_FRESH_MS);
     if (!fresh) saved = null;
   }

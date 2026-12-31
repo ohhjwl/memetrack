@@ -5,7 +5,7 @@ import type { PlanId, TermId } from "@/lib/pricing";
 import { grantPaidPlan, planPrice } from "./grant.server";
 import { USDC_MINT, type CryptoCurrency } from "./shared";
 import { upstreamFetch } from "@/lib/upstream";
-import { isFinalRpcError, type RpcBody } from "@/lib/solana-rpc-core";
+import { TX_READ, isFinalRpcError, mayMissOlder, type RpcBody } from "@/lib/solana-rpc-core";
 
 /**
  * SOL / USDC plan payments, verified on-chain by the server. Each checkout gets
@@ -26,31 +26,55 @@ export function treasury() {
   return env("PAYMENTS_SOL_WALLET") || env("VITE_JUPITER_FEE_WALLET") || env("VITE_JUPITER_FEE_ACCOUNT") || "";
 }
 
+/** Fast, but only keeps about a day of history (see mayMissOlder). */
+const RECENT_ONLY = "https://solana-rpc.publicnode.com";
+
+/** Has the whole chain, but refuses bursts: 3 calls a second went through without a refusal (2026-12-31). */
+const FULL_HISTORY = "https://api.mainnet-beta.solana.com";
+const FULL_HISTORY_RATE = { perSecond: 3, burst: 5 };
+
 function rpcs() {
   const own = env("SOLANA_RPC_URL");
-  return [own, "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"].filter(Boolean) as string[];
+  return [own, RECENT_ONLY, FULL_HISTORY].filter(Boolean) as string[];
 }
 
-/** Public RPCs are paced and time out after 8 s; a paid SOLANA_RPC_URL is not paced. */
+/** Public RPCs are paced and time out after 8 s (12 s for full history, which often takes 4 to 6); a paid SOLANA_RPC_URL is not paced. */
 const RPC_TIMEOUT_MS = 8_000;
 
-export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+/**
+ * Asks each RPC in turn. An answer that may be missing older history is not taken from publicnode:
+ * the next server decides, and if that one fails this throws rather than pass off a day of history
+ * as all of it. `recent` skips that for frequent checks that only care about the last few minutes.
+ */
+export async function rpc<T>(method: string, params: unknown[], opts: { recent?: boolean } = {}): Promise<T> {
   let last = "Solana RPC did not answer";
   const own = env("SOLANA_RPC_URL");
-  for (const url of rpcs()) {
+  const urls = rpcs();
+  let again = false;
+  for (const url of urls) {
     try {
       const res = await upstreamFetch(url, {
         source: "solana-rpc",
         pace: url !== own,
-        timeoutMs: RPC_TIMEOUT_MS,
-        maxWaitMs: 2_000,
+        rate: url === FULL_HISTORY ? FULL_HISTORY_RATE : undefined,
+        timeoutMs: url === FULL_HISTORY ? 12_000 : RPC_TIMEOUT_MS,
+        maxWaitMs: url === FULL_HISTORY ? 4_000 : 2_000,
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
       });
-      const body = (await res.json()) as { result?: T; error?: { message?: string } };
-      if (res.ok && !body.error) return body.result as T;
+      const body = (await res.json()) as { result?: T; error?: { code?: number; message?: string } };
+      if (res.ok && !body.error) {
+        if (url !== RECENT_ONLY || opts.recent || !mayMissOlder(method, params, body.result)) return body.result as T;
+        last = "Solana's full history is busy, try again in a moment";
+        continue;
+      }
       last = body.error?.message || `RPC ${res.status}`;
+      // "Failed to query long-term storage; please try again": it means it, once is enough.
+      if (body.error?.code === -32019 && !again) {
+        again = true;
+        urls.push(url);
+      }
     } catch {
       /* try the next RPC */
     }
@@ -64,12 +88,13 @@ export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
  */
 export async function relayRpc(method: string, params: unknown[]): Promise<RpcBody | null> {
   const own = env("SOLANA_RPC_URL");
-  for (const url of [own, "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]) {
+  for (const url of [own, FULL_HISTORY, RECENT_ONLY]) {
     if (!url) continue;
     try {
       const res = await upstreamFetch(url, {
         source: "solana-rpc",
         pace: url !== own,
+        rate: url === FULL_HISTORY ? FULL_HISTORY_RATE : undefined,
         timeoutMs: 6_000,
         maxWaitMs: 2_000,
         method: "POST",
@@ -222,18 +247,25 @@ export async function checkCryptoCheckout(userId: string, id: string, signature?
   if (c.status === "paid") return { status: "paid" as const, signature: c.signature };
   let sigs: string[] = [];
   if (signature && /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) sigs.push(signature);
+  // Something could not be read, so "no payment" isn't certain and the checkout must stay open.
+  let unread = false;
   try {
-    const found = await rpc<{ signature: string; err?: unknown }[]>("getSignaturesForAddress", [c.reference, { limit: 10, commitment: "confirmed" }]);
+    const query = [c.reference, { limit: 10, commitment: "confirmed" }];
+    type Found = { signature: string; err?: unknown }[];
+    // A payment made just now is on the fast server; an older one only on a server with full history.
+    const recent = await rpc<Found>("getSignaturesForAddress", query, { recent: true }).catch(() => [] as Found);
+    const found = recent.some((row) => !row.err) ? recent : await rpc<Found>("getSignaturesForAddress", query);
     sigs = [...new Set([...sigs, ...found.filter((row) => !row.err).map((row) => row.signature)])];
   } catch {
-    /* fall back to the signature we were handed */
+    unread = true; // fall back to the signature we were handed
   }
   let problem = "";
   for (const sig of sigs) {
     let tx: ParsedTx | null = null;
     try {
-      tx = await rpc<ParsedTx | null>("getTransaction", [sig, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
+      tx = await rpc<ParsedTx | null>("getTransaction", [sig, TX_READ]);
     } catch {
+      unread = true;
       continue;
     }
     if (!tx) continue;
@@ -254,7 +286,7 @@ export async function checkCryptoCheckout(userId: string, id: string, signature?
     return { status: "paid" as const, signature: sig, until: result.until };
   }
   const expired = new Date(String(c.expires_at)).getTime() < Date.now() - 24 * 3_600_000;
-  if (expired) {
+  if (expired && !unread) {
     await sql`update crypto_checkouts set status = 'expired' where id = ${c.id} and status = 'open'`;
     return { status: "expired" as const, message: "This checkout expired. Start a new one." };
   }

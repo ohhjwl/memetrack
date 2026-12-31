@@ -3,6 +3,25 @@
  * (src/routes/api/solana.ts). Pure, tested in solana-rpc-core.test.ts.
  */
 
+/**
+ * How every transaction is read. Solana has had version 1 transactions since September 2026, and a
+ * server refuses to hand one over unless the request says it accepts them. Swaps on pump.fun,
+ * PumpSwap and Jupiter use both kinds, so asking for less than 1 loses trades.
+ */
+export const TX_READ = { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 1 } as const;
+
+/**
+ * publicnode keeps about one day of history and doesn't say when it left something out. A full page
+ * of signatures is complete (it is the newest ones), but a short page or an unknown transaction may
+ * only mean "older than a day", so a server with the whole chain has to be asked.
+ */
+export function mayMissOlder(method: string, params: unknown[], result: unknown): boolean {
+  if (method === "getTransaction") return result == null;
+  if (method !== "getSignaturesForAddress") return false;
+  const limit = Number((params[1] as { limit?: number } | undefined)?.limit ?? 1000);
+  return !Array.isArray(result) || result.length < limit;
+}
+
 /** The only calls MemeTrack's pages make, so the relay is not an open Solana proxy. */
 export const RELAY_METHODS: ReadonlySet<string> = new Set([
   "getAccountInfo",

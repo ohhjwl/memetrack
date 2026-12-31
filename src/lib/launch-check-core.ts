@@ -14,6 +14,8 @@
 /** Slots after the opening slot that still count as sniping. A slot is about 0.4 s. */
 export const SNIPE_SLOTS = 5;
 /** Early transactions read per coin, oldest first. */
+/** 2: reads version 1 transactions, and history older than a day (2026-12-31). */
+export const SCAN_VERSION = 2;
 export const MAX_EARLY_TXS = 80;
 export const DEAD_MC = 5_000;
 export const DEAD_LIQ = 2_000;
@@ -44,6 +46,10 @@ export type LaunchScan = {
   bundlePct: number;
   snipers: EarlyWallet[];
   sniperPct: number;
+  /** SCAN_VERSION it was read with. Older scans missed trades and are read again. */
+  v?: number;
+  /** Some opening trades couldn't be read; tried again later. */
+  partial?: boolean;
 };
 
 export type PastCoin = { mint: string; marketCap: number; liquidity: number; createdAt: number | null; found: boolean };
