@@ -22,6 +22,17 @@ Discover (discover.tsx)            state, trades, orders, wallet, sync
 - Rules live in tested `*-core.ts` files: `bracket-core`, `fast-dca-core`, `pro-tape-core`, `pro-signals-core`, `ca-detect-core`, `bubble-core`, `jito-core`.
 - Pro's colours are CSS variables on `.pro-mode` in `styles.css`. Shared parts pick them up without knowing which mode they're in.
 
+## Charts
+
+`chart-types-core.ts` (pure, tested) turns the same real candles into the bars each type draws: `shapeBars(type, candles, box)`. `ProChartView` draws them; `ProChart` is the wrapper that reads a coin's candles, so anything else with candles (perps) can use the view on its own. Types the library lacks are drawn in `pro-chart-series.ts`.
+
+- **Candles:** candles, hollow, Heikin Ashi, volume candles, bars, high-low.
+- **Lines:** line, line with markers, step, area, HLC area, baseline, columns.
+- **Price only:** Renko, range bars, line break, Kagi, point & figure. A box is a percent of the price on one fixed grid, so a coin that does 50x still reads and drawn bricks never move. They are built from candles, so moves inside one candle are a best guess at the order.
+- **Order flow:** volume footprint, for the open coin only. It comes from the swap feed (about the last 300 swaps), so older candles show no numbers.
+
+Each chart keeps its own type. Indicators (EMA 9 / 21, Bollinger, VWAP, volume profile) apply to every chart; the panes (delta, cumulative delta, RSI, MACD, depth) sit under the main one. The volume profile spreads each candle's volume over its range, so it's an estimate. The dotted line is always the live price, whatever the bars show.
+
 ## What can't work as the spec asked, and what it does instead
 
 | Asked for | Why not | What Pro does |

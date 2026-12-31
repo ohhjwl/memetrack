@@ -8,7 +8,7 @@ import { Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { fetchCandles, frameQuery, peekCandles } from "@/lib/candle-client";
 import { bollinger, candleIndexAt, ema, frameSpec, macd, mergeLive, mergeRefresh, retryDelay, rsi, vwap, type Candle, type FrameId, type Series } from "@/lib/chart-core";
 import { autoBox, BOX_CHOICES, CHART_TYPES, footprint, isPriceOnly, ontoBars, sameButLast, shapeBars, usesBoxes, type ChartType, type ChartTypeGroup, type ShapedBar } from "@/lib/chart-types-core";
-import type { LowerPane, Overlay } from "@/lib/desk-mode-core";
+import { LOWER_PANES, type LowerPane, type Overlay } from "@/lib/desk-mode-core";
 import type { Token } from "@/lib/market";
 import type { DeltaBar, TapeRow } from "@/lib/pro-tape-core";
 import { cn, money, pct, price } from "@/lib/utils";
@@ -280,7 +280,11 @@ export function ProChartView({
         extra.macdSignal = chart.addSeries(lib.LineSeries, { ...base, lastValueVisible: false, color: VWAP, priceFormat }, pane);
       }
     });
-    chart.panes().forEach((item, i) => item.setStretchFactor(i === 0 ? 4 : 1));
+    chart.panes().forEach((item, i) => {
+      item.setStretchFactor(i === 0 ? 4 : 1);
+      const label = i ? LOWER_PANES.find((row) => row.id === wantPanes[i - 1])?.label : null;
+      if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }] });
+    });
     const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: "#0b0e11", title: "" });
     drawn.current = { chart, main: series, volume, profile, extra, now, marks: lib.createSeriesMarkers(series, []), lines: [] };
     shown.current = [];
@@ -486,7 +490,7 @@ export function ProChartView({
       <div className="relative min-h-0 flex-1">
         <div ref={host} className="absolute inset-0" />
         {picked && !failed ? (
-          <dl className="pointer-events-none absolute left-3 top-1.5 z-10 flex max-w-[calc(100%-5rem)] flex-wrap gap-x-2.5 text-[0.6875rem] tabular-nums">
+          <dl className="pointer-events-none absolute left-2 top-1.5 z-10 flex max-w-[calc(100%-5rem)] rounded bg-panel/75 px-1 flex-wrap gap-x-2.5 text-[0.6875rem] tabular-nums">
             {(main ? (["open", "high", "low", "close"] as const) : (["close"] as const)).map((key) => (
               <div key={key} className="flex gap-1">
                 <dt className="text-faint">{key[0].toUpperCase()}</dt>
