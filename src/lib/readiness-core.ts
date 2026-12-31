@@ -4,6 +4,8 @@
  * a value is set and looks right.
  */
 
+import { isFromAddress } from "./email/email-core.ts";
+
 export type Level = "ok" | "warn" | "fail" | "info";
 export type Group = "Core" | "Money" | "Alerts" | "Data" | "Legal";
 
@@ -85,6 +87,20 @@ export function envChecks(env: Env, origin = ""): Check[] {
       ? { id: "auth-on", group: "Core", label: "Accounts switched on", level: "ok", detail: "VITE_AUTH_ENABLED is true." }
       : { id: "auth-on", group: "Core", label: "Accounts switched on", level: "fail", detail: "VITE_AUTH_ENABLED is not true.", fix: "Set VITE_AUTH_ENABLED=true and redeploy." },
   );
+
+  const mailKey = val(env, "RESEND_API_KEY");
+  const mailFrom = val(env, "EMAIL_FROM");
+  if (!mailKey && !mailFrom) {
+    add({ id: "email", group: "Core", label: "Password reset emails", level: "warn", detail: "Off, so people who forget their password have to message you.", fix: "Follow EMAIL-SETUP.md: verify memetrack.lol in Resend, then add RESEND_API_KEY and EMAIL_FROM in Vercel and redeploy." });
+  } else if (!mailKey || !mailFrom) {
+    add({ id: "email", group: "Core", label: "Password reset emails", level: "fail", detail: `${mailKey ? "EMAIL_FROM" : "RESEND_API_KEY"} is missing, so nothing is sent.`, fix: "Both RESEND_API_KEY and EMAIL_FROM are needed. Redeploy after adding them." });
+  } else if (!mailKey.startsWith("re_")) {
+    add({ id: "email", group: "Core", label: "Password reset emails", level: "fail", detail: "RESEND_API_KEY doesn't look like a Resend key.", fix: "Paste the key that starts with re_." });
+  } else if (!isFromAddress(mailFrom)) {
+    add({ id: "email", group: "Core", label: "Password reset emails", level: "fail", detail: "EMAIL_FROM isn't an email address.", fix: "Use: MemeTrack <hello@memetrack.lol>" });
+  } else {
+    add({ id: "email", group: "Core", label: "Password reset emails", level: "ok", detail: "Resend is set up. Send yourself a test to be sure." });
+  }
 
   // Money
   const feeBpsRaw = val(env, "VITE_SWAP_FEE_BPS");

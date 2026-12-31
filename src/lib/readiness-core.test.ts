@@ -17,6 +17,8 @@ const good = {
   VAPID_PUBLIC_KEY: "BPubKeyValue123",
   VAPID_PRIVATE_KEY: "privKeyValue456",
   CRON_SECRET: "c".repeat(24),
+  RESEND_API_KEY: "re_secret777",
+  EMAIL_FROM: "MemeTrack <hello@memetrack.lol>",
   TELEGRAM_BOT_TOKEN: "t",
   SOLANA_RPC_URL: "https://rpc",
   JUPITER_API_KEY: "j",
@@ -33,7 +35,7 @@ test("a fully set env has no problems", () => {
 
 test("checks never echo secret values", () => {
   const text = JSON.stringify(envChecks(good));
-  for (const key of ["DATABASE_URL", "BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CRON_SECRET", "VAPID_PRIVATE_KEY"] as const) {
+  for (const key of ["DATABASE_URL", "BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "CRON_SECRET", "RESEND_API_KEY", "VAPID_PRIVATE_KEY"] as const) {
     assert.ok(!text.includes(good[key]), key);
   }
 });
@@ -47,6 +49,15 @@ test("empty env fails the core checks", () => {
   assert.equal(c["evm-fee"].level, "warn");
   assert.equal(c["cron-secret"].level, "fail");
   assert.ok(summary(envChecks({})).fail > 0);
+});
+
+test("password reset emails need both keys and a real sender", () => {
+  const level = (extra: Record<string, string>) => byId(envChecks({ ...good, ...extra })).email.level;
+  assert.equal(level({}), "ok");
+  assert.equal(level({ RESEND_API_KEY: "", EMAIL_FROM: "" }), "warn");
+  assert.equal(level({ EMAIL_FROM: "" }), "fail");
+  assert.equal(level({ RESEND_API_KEY: "nope" }), "fail");
+  assert.equal(level({ EMAIL_FROM: "memetrack" }), "fail");
 });
 
 test("site address rules", () => {

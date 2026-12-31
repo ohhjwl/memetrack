@@ -50,7 +50,7 @@ export const RATE_LIMITS: Record<LimitName, RateLimitOptions> = {
   heavy: { capacity: 60, refillPerSec: 1, maxKeys: 20_000 },
   /** Opening or checking a plan checkout. */
   checkout: { capacity: 20, refillPerSec: 0.2, maxKeys: 5_000 },
-  /** Test alerts and Telegram links (they send messages). */
+  /** Test alerts, Telegram links and reset emails (they send messages). */
   notify: { capacity: 5, refillPerSec: 1 / 60, maxKeys: 5_000 },
   /** Outer cap on /api/auth/* (Better Auth also limits sign-in per address in the database). */
   auth: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
@@ -99,7 +99,7 @@ export const CHECKOUT_FUNCTIONS: ReadonlySet<string> = new Set([
   "checkCryptoPayment",
 ]);
 
-export const NOTIFY_FUNCTIONS: ReadonlySet<string> = new Set(["sendTestAlert", "startTelegramLink"]);
+export const NOTIFY_FUNCTIONS: ReadonlySet<string> = new Set(["sendTestAlert", "startTelegramLink", "requestResetLink", "sendTestEmail"]);
 
 export type LimitCheck = { name: LimitName; scope: string };
 

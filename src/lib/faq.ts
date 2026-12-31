@@ -47,6 +47,13 @@ export const FAQ: FaqSection[] = [
           "Yes, a free account (email and password) opens the desk. It saves your wallets, starred coins and desk layout across devices, and turns on the trader board, server-side orders, contests and phone alerts. Shared trader profiles and the status page are public.",
         ],
       },
+      {
+        id: "forgot-password",
+        q: "I forgot my password. What do I do?",
+        a: [
+          "On the login page press Forgot password? and follow the steps there. You'll get a link that works once and signs you out on every device. If you use an authenticator app, you still need its code or a backup code to log in.",
+        ],
+      },
     ],
   },
   {

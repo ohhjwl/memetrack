@@ -23,7 +23,8 @@ v3 pieces in one build:
   - Starred coins synced to your account
   - Weekly paper-trading contests with plan-day prizes
 
-No Sentry and no email in this build.
+No Sentry in this build. Password reset emails go through Resend
+(EMAIL-SETUP.md), and stay off until you add its two keys.
 
 Never paste keys or secrets into a chat. Type them only into Vercel.
 
@@ -92,6 +93,11 @@ Alerts (phone push + Telegram):
   CRON_SECRET               any long random string                     Sensitive
   TELEGRAM_BOT_TOKEN        optional, from @BotFather → /newbot         Sensitive
   TELEGRAM_BOT_USERNAME     optional, bot name without @
+
+Password reset emails (steps in EMAIL-SETUP.md):
+  RESEND_API_KEY            Resend key with Sending access, re_…       Sensitive
+  EMAIL_FROM                MemeTrack <hello@memetrack.lol>
+  EMAIL_REPLY_TO            optional, an inbox you read
 
 Optional extras:
   VITE_JUPITER_API_BASE     other Jupiter host (default: the site relay if
@@ -175,11 +181,10 @@ Use https://www.memetrack.lol (a ….vercel.app link fails login).
 ------------------------------------------------------------------------------
 5. CLEAN-UP AND BEFORE GOING LIVE
 ------------------------------------------------------------------------------
-Sentry and Resend email are NOT in this build. If you added any of these in
+Sentry is NOT in this build. If you added any of these in
 Vercel, they do nothing and you can delete them:
   VITE_SENTRY_DSN, SENTRY_DSN, SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT,
-  VITE_VERCEL_ANALYTICS, RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
-  EMAIL_SITE_URL
+  VITE_VERCEL_ANALYTICS, EMAIL_SITE_URL
 
 Sign-in is email and password only. Google/X buttons went through Grok's
 login server and are gone for good.
