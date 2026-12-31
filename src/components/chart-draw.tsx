@@ -13,6 +13,7 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
+import { drawKey, measureText, readDrawings, type DrawColor, type DrawItem, type DrawKind, type DrawPoint } from "@/lib/draw-core";
 import { cn } from "@/lib/utils";
 
 export type PlotApi = {
@@ -20,21 +21,6 @@ export type PlotApi = {
   priceToY: (price: number) => number | null;
   xToTime: (x: number) => number | null;
   yToPrice: (y: number) => number | null;
-};
-
-type DrawColor = "up" | "down" | "hot" | "fg" | "pay";
-type DrawPoint = { time: number; price: number };
-type DrawKind = "line" | "ray" | "rect" | "arrow" | "fib" | "hline" | "brush" | "text" | "emoji";
-
-type DrawItem = {
-  id: string;
-  kind: DrawKind;
-  color: DrawColor;
-  a: DrawPoint;
-  b?: DrawPoint;
-  pts?: DrawPoint[];
-  text?: string;
-  emoji?: string;
 };
 
 const TOOLS: { id: DrawKind | "cursor"; label: string; icon: typeof MousePointer2 }[] = [
@@ -54,8 +40,10 @@ const COLORS: DrawColor[] = ["up", "down", "hot", "fg", "pay"];
 const EMOJIS = ["🚀", "🔥", "💎", "👀", "😭", "🤡", "🧠", "💰", "📈", "📉", "🎯", "⚠️"];
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
+const OWN_INKS: Partial<Record<DrawColor, string>> = { blue: "#5aa9ff", violet: "#b58cff", amber: "#f0b429" };
+
 function paint(color: DrawColor) {
-  return `var(--color-${color})`;
+  return OWN_INKS[color] ?? `var(--color-${color})`;
 }
 
 function freshId() {
@@ -85,17 +73,12 @@ export function ChartStudio({
   const drag = useRef<DrawItem | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem(`mt-draw:${tokenId}`) || "[]") as DrawItem[];
-      setItems(Array.isArray(raw) ? raw.slice(-80) : []);
-    } catch {
-      setItems([]);
-    }
+    setItems(readDrawings(localStorage.getItem(drawKey(tokenId))));
     setLive(null);
   }, [tokenId]);
 
   useEffect(() => {
-    localStorage.setItem(`mt-draw:${tokenId}`, JSON.stringify(items.slice(-80)));
+    localStorage.setItem(drawKey(tokenId), JSON.stringify(items.slice(-80)));
   }, [items, tokenId]);
 
   useEffect(() => {
@@ -268,13 +251,19 @@ export function ChartStudio({
   );
 }
 
-function Shape({ item, plot, width }: { item: DrawItem; plot: PlotApi | null; width: number }) {
+/** One drawing. Lite and Pro both draw with this, so a drawing looks the same in either. */
+export function Shape({ item, plot, width, height = 0 }: { item: DrawItem; plot: PlotApi | null; width: number; height?: number }) {
   if (!plot) return null;
   const ink = paint(item.color);
+  const wide = (own: number) => item.w ?? own;
+  const dash = item.dash ? "6 4" : undefined;
   const ax = plot.timeToX(item.a.time);
   const ay = plot.priceToY(item.a.price);
   if (item.kind === "hline" && ay != null) {
-    return <line x1={0} x2={width || 2000} y1={ay} y2={ay} stroke={ink} strokeWidth={1.5} strokeDasharray="4 4" />;
+    return <line x1={0} x2={width || 2000} y1={ay} y2={ay} stroke={ink} strokeWidth={wide(1.5)} strokeDasharray={item.dash === false ? undefined : "4 4"} />;
+  }
+  if (item.kind === "vline") {
+    return ax == null ? null : <line x1={ax} x2={ax} y1={0} y2={height || 2000} stroke={ink} strokeWidth={wide(1.5)} strokeDasharray={item.dash === false ? undefined : "4 4"} />;
   }
   if (item.kind === "emoji" && ax != null && ay != null) {
     return (
@@ -300,14 +289,29 @@ function Shape({ item, plot, width }: { item: DrawItem; plot: PlotApi | null; wi
       .filter(Boolean)
       .join(" ");
     if (!line) return null;
-    return <polyline points={line} fill="none" stroke={ink} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />;
+    return <polyline points={line} fill="none" stroke={ink} strokeWidth={wide(2)} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" />;
   }
   if (!item.b || ax == null || ay == null) return null;
   const bx = plot.timeToX(item.b.time);
   const by = plot.priceToY(item.b.price);
   if (bx == null || by == null) return null;
   if (item.kind === "rect") {
-    return <rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={ink} fillOpacity={0.12} stroke={ink} strokeWidth={1.5} />;
+    return <rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={ink} fillOpacity={0.12} stroke={ink} strokeWidth={wide(1.5)} strokeDasharray={dash} />;
+  }
+  if (item.kind === "ellipse") {
+    return <ellipse cx={(ax + bx) / 2} cy={(ay + by) / 2} rx={Math.abs(bx - ax) / 2} ry={Math.abs(by - ay) / 2} fill={ink} fillOpacity={0.12} stroke={ink} strokeWidth={wide(1.5)} strokeDasharray={dash} />;
+  }
+  if (item.kind === "measure") {
+    const tone = paint(item.b.price >= item.a.price ? "up" : "down");
+    const top = Math.min(ay, by);
+    return (
+      <g>
+        <rect x={Math.min(ax, bx)} y={top} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={tone} fillOpacity={0.12} stroke={tone} strokeWidth={1} />
+        <text x={(ax + bx) / 2} y={top > 18 ? top - 6 : Math.max(ay, by) + 14} textAnchor="middle" fill={tone} fontSize={12} fontWeight={600}>
+          {measureText(item.a, item.b)}
+        </text>
+      </g>
+    );
   }
   if (item.kind === "fib") {
     return (
@@ -316,7 +320,7 @@ function Shape({ item, plot, width }: { item: DrawItem; plot: PlotApi | null; wi
           const y = ay + (by - ay) * level;
           return (
             <g key={level}>
-              <line x1={Math.min(ax, bx)} x2={Math.max(ax, bx)} y1={y} y2={y} stroke={ink} strokeWidth={1} />
+              <line x1={Math.min(ax, bx)} x2={Math.max(ax, bx)} y1={y} y2={y} stroke={ink} strokeWidth={wide(1)} strokeDasharray={dash} />
               <text x={Math.max(ax, bx) + 4} y={y - 2} fill={ink} fontSize={10}>
                 {level.toFixed(3)}
               </text>
@@ -330,7 +334,7 @@ function Shape({ item, plot, width }: { item: DrawItem; plot: PlotApi | null; wi
   const tip = arrowHead(ax, ay, end.x, end.y);
   return (
     <g>
-      <line x1={ax} y1={ay} x2={end.x} y2={end.y} stroke={ink} strokeWidth={1.75} />
+      <line x1={ax} y1={ay} x2={end.x} y2={end.y} stroke={ink} strokeWidth={wide(1.75)} strokeDasharray={dash} />
       {item.kind === "arrow" ? <polygon points={tip} fill={ink} /> : null}
     </g>
   );

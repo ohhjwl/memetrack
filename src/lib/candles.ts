@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { SAFE_ID, cacheSet } from "@/lib/bounded-cache";
 import { isPaperAddress } from "@/lib/coin-maker-core";
 import { NET, readCandles, type FrameQuery, type FrameResult } from "@/lib/candle-read";
-import { frameSpec, isFrameId, type Candle, type FrameSpec } from "@/lib/chart-core";
+import { frameSpec, isAnyFrame, type Candle, type FrameSpec } from "@/lib/chart-core";
 
 const cache = new Map<string, { at: number; candles: Candle[] }>();
 const inflight = new Map<string, Promise<FrameResult>>();
@@ -26,7 +26,7 @@ export const loadCandles = createServerFn({ method: "GET" })
     const frame = String(input?.frame ?? "5m");
     const before = Math.floor(Number(input?.before ?? 0));
     if (!NET[chain] && !(chain === "paper" && isPaperAddress(address))) throw new Error("Unsupported chain");
-    if (!isFrameId(frame)) throw new Error("Bad frame");
+    if (!isAnyFrame(frame)) throw new Error("Bad frame");
     if (!pair && !address) throw new Error("Missing pool");
     if ((pair && !SAFE_ID.test(pair)) || (address && !SAFE_ID.test(address))) throw new Error("Bad pool");
     return { chain, pair, address, frame, before: Number.isFinite(before) && before > 0 ? before : 0 };

@@ -7,7 +7,7 @@ import { LiveTabs, type LiveTab } from "@/components/pro/live-tabs";
 import { ProChart, type ProMark } from "@/components/pro/pro-chart";
 import { chip, Menu, MenuItem, MenuTitle } from "@/components/pro/pro-parts";
 import { TokenBar } from "@/components/pro/token-bar";
-import { bucketStart, frameSpec, type FrameId } from "@/lib/chart-core";
+import { bucketStart, frameSpec, type AnyFrame } from "@/lib/chart-core";
 import type { ChartType } from "@/lib/chart-types-core";
 import { sizeWithin, tradeDepth } from "@/lib/coin-detail-core";
 import { gridCells, LOWER_PANES, OVERLAYS, swapCell, type ChartGrid, type ProPrefs } from "@/lib/desk-mode-core";
@@ -111,7 +111,7 @@ export function ProTerminal(props: ProTerminalProps) {
   const [pane, setPane] = useState<Pane>("chart");
   const [liveTab, setLiveTab] = useState<LiveTab>("tape");
   const [execTab, setExecTab] = useState<ExecTab>("market");
-  const [sideFrame, setSideFrame] = useState<FrameId>("5m");
+  const [sideFrame, setSideFrame] = useState<AnyFrame>("5m");
   // Between tablet and wide desktop there isn't room for three columns, so the feed starts closed there.
   const [narrowRail, setNarrowRail] = useState(false);
 

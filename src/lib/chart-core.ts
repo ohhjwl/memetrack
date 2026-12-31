@@ -78,7 +78,56 @@ const NATIVE_SECONDS: Record<string, number> = {
 };
 
 export function frameSpec(id: string | null | undefined): FrameSpec {
-  return CHART_FRAMES.find((frame) => frame.id === id) ?? CHART_FRAMES[3];
+  return CHART_FRAMES.find((frame) => frame.id === id) ?? madeFrame(id) ?? CHART_FRAMES[3];
+}
+
+/** How big a candle can be in each unit. "m" is minutes and "M" months, as on every chart. */
+export const FRAME_UNITS = [
+  { id: "s", label: "Seconds", max: 59 },
+  { id: "m", label: "Minutes", max: 59 },
+  { id: "H", label: "Hours", max: 23 },
+  { id: "D", label: "Days", max: 30 },
+  { id: "W", label: "Weeks", max: 8 },
+  { id: "M", label: "Months", max: 12 },
+  { id: "Y", label: "Years", max: 10 },
+] as const;
+export type FrameUnit = (typeof FRAME_UNITS)[number]["id"];
+/** Any interval Pro Mode's chart can draw, such as "7m" or "2Y". Every `FrameId` is one. */
+export type AnyFrame = `${number}${FrameUnit}`;
+
+const UNIT_SECONDS: Record<FrameUnit, number> = { s: 1, m: MIN, H: HOUR, D: DAY, W: WEEK, M: 30 * DAY, Y: 365 * DAY };
+/** GeckoTerminal's candle sizes to build from, biggest first. */
+const NATIVE: [FrameSpec["timeframe"], number, number][] = [
+  ["day", 1, DAY],
+  ["hour", 12, 12 * HOUR],
+  ["hour", 4, 4 * HOUR],
+  ["hour", 1, HOUR],
+  ["minute", 15, 15 * MIN],
+  ["minute", 5, 5 * MIN],
+  ["minute", 1, MIN],
+];
+
+export function splitFrame(id: unknown): { n: number; unit: FrameUnit } | null {
+  const hit = typeof id === "string" ? /^([1-9]\d?)([smHDWMY])$/.exec(id) : null;
+  const unit = FRAME_UNITS.find((row) => row.id === hit?.[2]);
+  return hit && unit && Number(hit[1]) <= unit.max ? { n: Number(hit[1]), unit: unit.id } : null;
+}
+
+export function isAnyFrame(id: unknown): id is AnyFrame {
+  return splitFrame(id) !== null;
+}
+
+/** An interval that isn't in `CHART_FRAMES`: swaps for seconds, else the biggest candles that fit into it. */
+function madeFrame(id: string | null | undefined): FrameSpec | null {
+  const at = splitFrame(id);
+  if (!at || !id) return null;
+  const { n, unit } = at;
+  const bucket = n * UNIT_SECONDS[unit];
+  if (unit === "s") return { id, label: id, group: "Seconds", source: "trades", timeframe: "second", aggregate: n, bucket, limit: 300, refreshMs: 8_000 };
+  // Months and years follow the calendar, so only whole days fit into them.
+  const [timeframe, aggregate, seconds] = unit === "M" || unit === "Y" ? NATIVE[0] : NATIVE.find((row) => bucket % row[2] === 0)!;
+  const group = unit === "m" ? "Minutes" : unit === "H" ? "Hours" : "Days";
+  return { id, label: id, group, source: "ohlcv", timeframe, aggregate, bucket, limit: Math.min(1_000, Math.ceil((400 * bucket) / seconds)), refreshMs: unit === "m" ? 30_000 : unit === "H" ? 60_000 : 120_000 };
 }
 
 export function isFrameId(id: unknown): id is FrameId {
@@ -93,11 +142,15 @@ export function needsRollup(frame: FrameSpec) {
 
 /** Start of the candle a moment falls in. Weeks start Monday, months on the 1st (UTC). */
 export function bucketStart(seconds: number, frame: FrameSpec): number {
-  if (frame.id === "1M") {
+  const at = splitFrame(frame.id);
+  if (at?.unit === "M" || at?.unit === "Y") {
     const date = new Date(seconds * 1000);
-    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000;
+    const months = at.n * (at.unit === "Y" ? 12 : 1);
+    // Counted from January 1970, so 3 months are quarters and 12 months start in January.
+    const month = Math.floor(((date.getUTCFullYear() - 1970) * 12 + date.getUTCMonth()) / months) * months;
+    return Date.UTC(1970, month, 1) / 1000;
   }
-  if (frame.id === "1W") return Math.floor((seconds - MONDAY_OFFSET) / WEEK) * WEEK + MONDAY_OFFSET;
+  if (at?.unit === "W") return Math.floor((seconds - MONDAY_OFFSET) / frame.bucket) * frame.bucket + MONDAY_OFFSET;
   return Math.floor(seconds / frame.bucket) * frame.bucket;
 }
 

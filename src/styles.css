@@ -626,6 +626,24 @@ html:not([data-safecolors="on"]) .pro-mode {
   --color-pay: var(--color-up);
 }
 
+/* What the pointer grabs on a drawing: the same shape again, fat and unseen. */
+.draw-hit {
+  cursor: move;
+  opacity: 0;
+}
+.draw-hit * {
+  stroke-width: 14px;
+  pointer-events: stroke;
+}
+.draw-hit text {
+  stroke-width: 0;
+  pointer-events: all;
+}
+.draw-hit:hover,
+.draw-picked {
+  opacity: 0.22;
+}
+
 /* A swap that just landed. The colour fades with Reduce motion on too; nothing moves. */
 @keyframes tape-in {
   from { background-color: color-mix(in srgb, var(--tape-tone) 16%, transparent); }
