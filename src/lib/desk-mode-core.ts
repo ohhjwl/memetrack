@@ -7,12 +7,17 @@
 import { isFrameId, type FrameId } from "./chart-core.ts";
 
 export type DeskMode = "lite" | "pro";
+export type ProDesk = "spot" | "perps";
 export type ChartGrid = 1 | 2 | 4;
 export type LowerPane = "delta" | "rsi" | "depth";
 export type ProFill = "paper" | "wallet";
 
 export type ProPrefs = {
   mode: DeskMode;
+  /** Pro's two terminals: coins, or paper perps. */
+  desk: ProDesk;
+  /** The perp market that was open last. */
+  perp: string;
   grid: ChartGrid;
   /** The callout and signal rail is open. */
   rail: boolean;
@@ -36,6 +41,8 @@ export const DESK_MODE_KEY = "mt-desk-mode";
 
 export const DEFAULT_PRO: ProPrefs = {
   mode: "lite",
+  desk: "spot",
+  perp: "BTC",
   grid: 1,
   rail: true,
   railSide: "left",
@@ -70,6 +77,8 @@ export function readPro(raw: string | null): ProPrefs {
   const lower = Array.isArray(row.lower) ? LOWER_PANES.map((pane) => pane.id).filter((id) => (row.lower as unknown[]).includes(id)) : DEFAULT_PRO.lower;
   return {
     mode: row.mode === "pro" ? "pro" : "lite",
+    desk: row.desk === "perps" ? "perps" : "spot",
+    perp: typeof row.perp === "string" && /^[A-Za-z0-9]{1,20}$/.test(row.perp) ? row.perp : DEFAULT_PRO.perp,
     grid: row.grid === 2 || row.grid === 4 ? row.grid : 1,
     rail: row.rail !== false,
     railSide: row.railSide === "right" ? "right" : "left",
