@@ -31,7 +31,7 @@ import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CalloutsView, CoinChart, CreateCoin, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -61,6 +61,9 @@ import { parseRecent, pushRecent } from "@/lib/command-palette-core";
 import { useSavedWallets } from "@/lib/use-saved-wallets";
 import { useWalletHistory } from "@/lib/use-wallet-history";
 import { mergeWalletFills } from "@/lib/wallet-history-core";
+import { fillKey, paperTrades, walletTrades } from "@/lib/portfolio-analytics-core";
+import { fillTargets, type JournalTarget } from "@/lib/trade-journal-core";
+import { useTradeJournal } from "@/lib/use-trade-journal";
 import type { ProfileCoin } from "@/components/trader-panel";
 import { isPublicId } from "@/lib/leaderboard-core";
 import { parseRef } from "@/lib/platform-profile-core";
@@ -82,10 +85,13 @@ import { useWatchlistSync } from "@/lib/watchlist-sync";
 import { isVenueId, type VenueId } from "@/lib/venues";
 import { INSTAGRAM_URL } from "@/lib/instagram";
 import { applyTheme, CLASSIC_GREY, DEFAULT_THEME, sameTheme, THEME_FIELDS, THEME_VERSION_KEY, type Theme } from "@/lib/themes";
-import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, setFillNote, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
+import { applyCopies, armAlert, armLiqAlert, asToken, checkSafety, copyPasses, emptyBook, emptyFilter, paperBuy, paperSell, readBook, clearFillNotes, setStops, summarize, START_CASH, type Book } from "@/lib/paper";
 import { availableWallets, cancelTriggerOrder, connectWallet, createTriggerOrder, disconnectWallet, jupiterBuy, jupiterBuySol, jupiterSell, listTriggerOrders, mintDecimals, previewSwap, reconnectTrusted, setPrioritySetting, setSlippageBps, SOL_MINT, swapFill, watchSignature, type SwapOptions, type SwapResult, solBalance, solPriceUsd, tokenHolding, uiToRaw, PLATFORM_FEE_BPS, PLATFORM_FEE_LABEL, type TriggerOrder, type WalletKind } from "@/lib/jupiter";
 import { mintPrices, readWalletStops, usePaperOrders, useWalletOrders, writeWalletStops, type WalletStop } from "@/lib/orders-client";
 import { sellRaw, type NewWalletOrder, type WalletOrder } from "@/lib/wallet-orders-core";
+import { RecurringList, RecurringPrompts, type RecurringInput } from "@/components/recurring-buys";
+import { useRecurring } from "@/lib/recurring-client";
+import { scheduleText, type RecurringRun } from "@/lib/recurring-core";
 import { WalletOrderPrompts } from "@/components/wallet-order-prompts";
 import { orderLabel, type PaperOrder } from "@/lib/orders-core";
 import { OrdersList, type PaperOrderInput, type WalletOrderInput } from "@/components/order-ticket";
@@ -105,6 +111,8 @@ import { walletPauseMessage } from "@/lib/site-controls";
 import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboarding";
 import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
 import type { GuideAction } from "@/lib/guides";
+import { isComparable } from "@/lib/coin-compare-core";
+import { takeCompareLink, useComparePicks } from "@/lib/use-coin-compare";
 import { useBackClose } from "@/lib/back-close";
 import { WatchAlertSheet, WatchlistPanel } from "@/components/watchlist-panel";
 import { useTokensById, useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
@@ -116,7 +124,17 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse" | "made";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts" | "create";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts" | "create" | "compare";
+type SwapOutcome = { signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null;
+type SwapSpec = {
+  token: Token;
+  side: "buy" | "sell";
+  amount: string;
+  sizeUsd: number;
+  send: (opts: SwapOptions) => Promise<SwapResult | null>;
+  /** Called once when an attempt ends, retries from the swap card included. */
+  onEnd?: (outcome: SwapOutcome) => Promise<void>;
+};
 type SavedView = { name: string; filter: FilterId; chain: string; sort: CoinSort; windowKey: WindowKey; up?: boolean; mcMin?: string; mcMax?: string };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -245,6 +263,13 @@ function contractIn(text: string) {
 }
 
 type DeskNote = { id: string; title: string; body: string; at: number; tokenId?: string; read: boolean };
+
+/** Bring the journal into view once Portfolio (loaded on demand) has drawn it. */
+function scrollToJournal(tries = 30) {
+  const card = document.getElementById("trade-journal");
+  if (card) card.scrollIntoView({ block: "start" });
+  else if (tries > 0) window.setTimeout(() => scrollToJournal(tries - 1), 100);
+}
 
 function ago(ts?: number) {
   if (!ts) return "now";
@@ -440,6 +465,8 @@ export function Discover() {
     () => mergeWalletFills(deviceFills, walletHistory.fills, new Set(readWallets ? readWallets.split(",") : [])),
     [deviceFills, walletHistory.fills, readWallets],
   );
+  const journal = useTradeJournal(me?.userId ?? null, meReady);
+  const [journalOn, setJournalOn] = useState<JournalTarget | null>(null);
   const contest = useContest(me != null);
   const contestRefresh = contest.refresh;
   const leadersRefresh = leaders.refresh;
@@ -456,6 +483,8 @@ export function Discover() {
   const [sniperOpen, setSniperOpen] = useState(false);
   const [snipeBusy, setSnipeBusy] = useState<string | null>(null);
   const walletOrders = useWalletOrders(stored && me != null);
+  const recurring = useRecurring(stored && me != null, (run) => applyRecurringFill(run));
+  const [recurringBusy, setRecurringBusy] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState<string | null>(null);
   const madeBusy = useRef(false);
   const signedInRef = useRef(false);
@@ -506,8 +535,9 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyReady, me?.userId, stored]);
 
+  const compare = useComparePicks();
   const startRead = useRef(false);
-  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain|market|callouts.
+  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain|market|callouts|compare.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -524,7 +554,7 @@ export function Discover() {
     startRead.current = true;
     if (first && ![...params.keys()].some((key) => key !== "source")) {
       const chosen = readDeskPrefs();
-      setView(chosen.start);
+      setView(takeCompareLink() ? "compare" : chosen.start);
       setFilter(chosen.startFilter);
       setWindowKey(chosen.startWindow);
     }
@@ -539,7 +569,10 @@ export function Discover() {
     else if (tab === "create") setView("create");
     else if (tab === "market") setView("market");
     else if (tab === "callouts") setView("callouts");
+    else if (tab === "compare") setView("compare");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
+    // Read by useComparePicks, whose effect runs before this one.
+    if (tab === "compare") params.delete("coins");
     params.delete("tab");
     params.delete("source");
     const rest = params.toString();
@@ -944,7 +977,7 @@ export function Discover() {
   }, [stored]);
 
   /** A coin picked on a trader profile: open it from the desk list, or look it up. */
-  function openProfileCoin(coin: ProfileCoin) {
+  function openProfileCoin(coin: Pick<ProfileCoin, "chain" | "address" | "symbol">) {
     const id = `${coin.chain}:${coin.address}`;
     const known = tokensRef.current.find((item) => item.id === id);
     if (known) {
@@ -1361,6 +1394,14 @@ export function Discover() {
     const have = new Set(deskTokens.map((token) => token.id));
     return [...deskTokens, ...watchedTokens.list.filter((token) => !have.has(token.id))];
   }, [deskTokens, watchedTokens.list]);
+
+  // Coins the Compare tab offers before you type: opened lately, starred, then trending.
+  const compareIdeas = useMemo(() => {
+    if (view !== "compare") return [];
+    const byId = new Map(paletteCoins.map((token) => [token.id, token]));
+    const first = [...recentCoins.slice(0, 4), ...watch.slice(0, 4)].flatMap((id) => byId.get(id) ?? []);
+    return [...new Set([...first, ...deskTokens.slice(0, 20)])];
+  }, [view, paletteCoins, recentCoins, watch, deskTokens]);
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
@@ -1996,6 +2037,95 @@ export function Discover() {
     return true;
   }
 
+  /** Mirror a paper recurring buy the server filled into this device's paper book, under the same fill id. */
+  function applyRecurringFill(run: RecurringRun): boolean {
+    if (!stored) return false;
+    const id = `rec:${run.id}`;
+    const current = bookRef.current;
+    if (current.fills.some((fill) => fill.id === id)) return true;
+    const px = run.price ?? 0;
+    const usd = run.usd ?? 0;
+    if (!(px > 0) || !(usd > 0)) return true;
+    const known = tokensRef.current.find((item) => item.id === run.tokenId);
+    const token = known ?? asToken({ id: run.tokenId, symbol: run.symbol, name: run.symbol, address: run.address, chain: run.chain, price: px, liquidity: 0, marketCap: 0 });
+    const bought = paperBuy(current, { ...token, price: px }, usd, "recurring", { id, time: run.filledAt ?? Date.now() });
+    if (bought.error) {
+      pushNote(`Recurring buy filled on your account: ${run.symbol}`, `This device's paper book couldn't mirror it (${bought.error.toLowerCase()}).`, run.tokenId);
+      return true;
+    }
+    persistBook(bought.book);
+    pushNote(`Recurring buy filled: ${run.symbol}`, `Bought ${money(usd)} at ${price(px)}`, run.tokenId);
+    toast(`Recurring buy filled: ${run.symbol}`, { description: `${money(usd)} on paper` });
+    return true;
+  }
+
+  async function startRecurring(token: Token, input: RecurringInput) {
+    if (input.mode === "wallet" && !walletAddr) return { ok: false as const, reason: "Connect a wallet first" };
+    const result = await recurring.add({ ...input, wallet: input.mode === "wallet" ? walletAddr : null, chain: token.chain, address: token.address, symbol: token.symbol });
+    if (result.ok) {
+      toast(`Recurring buy set: ${token.symbol}`, {
+        description: `${scheduleText({ every: input.every, startAt: input.startAt ?? Date.now(), tz: input.tz }).replace(/^e/, "E")}. Pause or delete it any time in Portfolio.`,
+      });
+    }
+    return result;
+  }
+
+  function editRecurring(id: string, action: "pause" | "resume" | "delete") {
+    void recurring.edit(id, action).catch(() => toast("Couldn't reach the server. Try again."));
+  }
+
+  /**
+   * Approve a due recurring buy. The run is claimed right before each send, retries from
+   * the swap card included, so one scheduled buy can never go out twice.
+   */
+  async function approveRecurring(run: RecurringRun) {
+    const owner = run.wallet ?? "";
+    if (walletAddr !== owner) {
+      toast(walletAddr ? `This buy is for ${shortAddr(owner)}` : `Connect ${shortAddr(owner)} to approve`, { description: "Pick that wallet in Wallets, then approve." });
+      return;
+    }
+    if (recurringBusy) return;
+    setRecurringBusy(run.id);
+    try {
+      const px = (await mintPrices([run.address])).get(run.address) ?? 0;
+      const known = tokensRef.current.find((item) => item.id === run.tokenId);
+      const base = known ?? asToken({ id: run.tokenId, symbol: run.symbol, name: run.symbol, address: run.address, chain: run.chain, price: px, liquidity: 0, marketCap: 0 });
+      const token = { ...base, price: px > 0 ? px : base.price };
+      const usd = run.sol * (solPx || majors.find((major) => major.symbol === "SOL")?.price || 0);
+      let claimed = false;
+      await runSwap({
+        token,
+        side: "buy",
+        amount: `${run.sol} SOL`,
+        sizeUsd: usd,
+        send: async (opts) => {
+          claimed = await recurring.claim(run.id).catch(() => false);
+          if (!claimed) {
+            toast("That buy is being handled elsewhere or has closed");
+            recurring.refresh();
+            return null;
+          }
+          return jupiterBuySol(run.address, run.sol, owner, opts);
+        },
+        onEnd: async (outcome) => {
+          if (!claimed) return;
+          claimed = false;
+          const sent = outcome?.state === "confirmed" || outcome?.state === "unknown";
+          await recurring
+            .answer(
+              run.id,
+              outcome && sent
+                ? { answer: "sent", signature: outcome.signature, price: token.price > 0 ? token.price : undefined, usd: usd > 0 ? usd : undefined }
+                : { answer: "failed", reason: outcome ? (outcome.state === "expired" ? "expired before it landed" : "failed on chain") : "not sent" },
+            )
+            .catch(() => toast("Couldn't save that buy", { description: "Check your wallet before approving it again." }));
+        },
+      });
+    } finally {
+      setRecurringBusy(null);
+    }
+  }
+
   /** Approve a wallet snipe: the connected wallet signs a normal Jupiter buy (with the platform fee). */
   async function approveSnipe(buy: SnipeBuy) {
     if (!walletAddr) {
@@ -2537,10 +2667,21 @@ export function Discover() {
     pushNote(`${token.symbol} liquidity alert`, `Fires if the pool drops under ${money(floor)}`, token.id);
   }
 
-  function tradeNote(fillId: string, note: string) {
-    persistBook(setFillNote(bookRef.current, fillId, note));
-    toast("Note saved on that fill");
-  }
+  // Notes from before the journal sat on the device's paper fills: move them over once.
+  const { ready: journalReady, entries: journalEntries, put: putJournal } = journal;
+  useEffect(() => {
+    if (!stored || !journalReady) return;
+    const fills = bookRef.current.fills;
+    if (!fills.some((fill) => fill.note)) return;
+    const targets = fillTargets("paper", fills, paperTrades(fills));
+    putJournal(
+      fills.flatMap((fill, index) =>
+        fill.note && !journalEntries[fillKey("paper", fill)] ? [{ key: targets[index].key, tags: [], note: fill.note, trade: targets[index].trade, at: fill.time }] : [],
+      ),
+    );
+    persistBook(clearFillNotes(bookRef.current));
+  }, [stored, journalReady, journalEntries, putJournal]);
+
 
   async function connectAndSave(kind: WalletKind, name: string) {
     const address = await connectWallet(kind);
@@ -2600,6 +2741,17 @@ export function Discover() {
   }, [selected?.id]);
 
   const selId = selected?.id ?? null;
+
+  // The open coin's latest fills, for the journal on its page.
+  const coinJournal = useMemo(() => {
+    if (!selId) return [];
+    const paperFills = book.fills.filter((fill) => fill.tokenId === selId);
+    const walletFills = liveFills.filter((fill) => fill.tokenId === selId);
+    return [...fillTargets("paper", paperFills, paperTrades(paperFills)), ...fillTargets("wallet", walletFills, walletTrades(walletFills))]
+      .sort((a, b) => b.trade.time - a.trade.time)
+      .slice(0, 4);
+  }, [selId, book.fills, liveFills]);
+
   const chartTrades = useMemo<ChartTrade[]>(() => {
     if (!selId) return [];
     const paperRows: ChartTrade[] = paperOn
@@ -2659,13 +2811,13 @@ export function Discover() {
    * approve in wallet, send, confirm. A failure says what went wrong in plain words and, when a
    * retry would help, offers it with more slippage or a faster priority for that one swap.
    */
-  async function runSwap(spec: {
-    token: Token;
-    side: "buy" | "sell";
-    amount: string;
-    sizeUsd: number;
-    send: (opts: SwapOptions) => Promise<SwapResult | null>;
-  }, override: SwapOptions = {}, agreed = false): Promise<{ signature: string; state: "confirmed" | "failed" | "expired" | "unknown" } | null> {
+  async function runSwap(spec: SwapSpec, override: SwapOptions = {}, agreed = false): Promise<SwapOutcome> {
+    const outcome = await runSwapOnce(spec, override, agreed);
+    await spec.onEnd?.(outcome);
+    return outcome;
+  }
+
+  async function runSwapOnce(spec: SwapSpec, override: SwapOptions, agreed: boolean): Promise<SwapOutcome> {
     const paused = walletPauseMessage();
     if (paused) {
       toast(paused);
@@ -3672,6 +3824,8 @@ export function Discover() {
           onPaperBuy={paperOn ? (token, usd) => tradeBuy(token, usd, "quick") : null}
           sizes={quickUsd}
         />
+      ) : view === "compare" ? (
+        <CompareView picks={compare.picks} pool={priced} suggestions={compareIdeas} onAdd={(token) => compare.add(token.id)} onRemove={compare.remove} onOpen={setSelected} />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
       ) : view === "paper" ? (
@@ -3705,6 +3859,19 @@ export function Discover() {
                 }
               : undefined
           }
+          recurring={
+            me ? (
+              <RecurringList
+                className="rounded-2xl border border-line bg-panel"
+                plans={recurring.plans}
+                runs={recurring.runs}
+                marks={markPrice}
+                showCoin
+                onOpen={openProfileCoin}
+                onEdit={editRecurring}
+              />
+            ) : undefined
+          }
           onReset={() => {
             persistBook({
               ...emptyBook(),
@@ -3718,6 +3885,8 @@ export function Discover() {
             void paperSync.reset().catch(() => toast("Couldn't reset your leaderboard record. Try again."));
             toast("Paper account reset");
           }}
+          journal={journal}
+          onJournal={setJournalOn}
           onCopySize={(usd) => setBook((current) => ({ ...current, copySize: Math.min(5000, Math.max(5, usd || 5)) }))}
         />
       ) : view === "create" ? (
@@ -3955,8 +4124,12 @@ export function Discover() {
           }
           if (id === "desk-settings") return openSettingsTab("desk");
           if (id === "display-settings") return openSettingsTab("display");
-          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", settings: "settings" };
+          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", recurring: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", compare: "compare", settings: "settings" };
           if (views[id]) return setView(views[id]);
+          if (id === "journal") {
+            setView("paper");
+            return scrollToJournal();
+          }
           setView("discover");
           if (id === "launches") {
             setFilter("launches");
@@ -3966,6 +4139,19 @@ export function Discover() {
         }}
       />
       <LayoutDrawer open={layoutOpen} onClose={() => setLayoutOpen(false)} api={deskLayout} />
+
+      {journalOn ? (
+        <JournalSheet
+          key={journalOn.key}
+          target={journalOn}
+          entries={journal.entries}
+          onSave={(entry) => {
+            journal.put([entry]);
+            toast(entry.tags.length || entry.note ? "Saved to your journal" : "Journal entry deleted");
+          }}
+          onClose={() => setJournalOn(null)}
+        />
+      ) : null}
 
       {alertFor ? (
         <WatchAlertSheet
@@ -4069,8 +4255,7 @@ export function Discover() {
             },
           }}
           flags={coinFlags}
-          journal={book.fills.filter((fill) => fill.tokenId === selected.id).slice(0, 6)}
-          onNote={tradeNote}
+          journal={{ targets: coinJournal, entries: journal.entries, onOpen: setJournalOn }}
           onLiq={(floor) => tradeLiq(selected, floor)}
           quick={quick}
           onQuick={setQuick}
@@ -4084,6 +4269,20 @@ export function Discover() {
             onStar: () => toggleWatch(selected),
             onAlerts: () => setAlertFor(selected),
           }}
+          onCompare={
+            isComparable(selected.id)
+              ? () => {
+                  const dropped = compare.add(selected.id);
+                  if (dropped) {
+                    const name = priced.find((token) => token.id === dropped)?.symbol;
+                    toast(`${selected.symbol} replaced ${name ?? "the oldest coin"}`, { description: "Compare holds three coins at a time." });
+                  }
+                  setSelected(null);
+                  setTrader(null);
+                  setView("compare");
+                }
+              : undefined
+          }
           madeCoin={{
             onTrader: (id) => {
               setSelected(null);
@@ -4099,8 +4298,17 @@ export function Discover() {
             signedIn: me != null,
             onPaper: (input) => placePaperOrder(selected, input),
             onWallet: (input) => placeWalletOrder(selected, input),
+            onRecurring: (input) => startRecurring(selected, input),
           }}
           ordersPanel={
+            <>
+            <RecurringList
+              className="border-b border-line"
+              plans={recurring.plans.filter((plan) => plan.tokenId === selected.id)}
+              runs={recurring.runs}
+              marks={() => selected.price}
+              onEdit={editRecurring}
+            />
             <OrdersList
               token={selected}
               paper={paperOrders.orders.filter((order) => order.tokenId === selected.id)}
@@ -4115,6 +4323,7 @@ export function Discover() {
               onCancelWatched={(id) => void walletOrders.cancel(id).catch(() => toast("Couldn't cancel. Try again."))}
               onApproveWatched={(order) => void approveWalletOrder(order)}
             />
+            </>
           }
         >
           <MentionList query={`$${selected.symbol}`} onCopy={copyCa} />
@@ -4194,6 +4403,16 @@ export function Discover() {
         offset={Math.min(3, copyTrading.pending.length + sniper.pending.length)}
         onApprove={(order) => void approveWalletOrder(order)}
         onSkip={(order) => void walletOrders.answer(order.id, { answer: "dismissed" }).catch(() => toast("Couldn't reach the server. Try again."))}
+      />
+
+      <RecurringPrompts
+        awaiting={recurring.awaiting}
+        activeWallet={walletAddr}
+        busyId={recurringBusy}
+        offset={Math.min(3, copyTrading.pending.length + sniper.pending.length + walletOrders.awaiting.length)}
+        onApprove={(run) => void approveRecurring(run)}
+        onSkip={(run) => void recurring.answer(run.id, { answer: "skipped" }).catch(() => toast("Couldn't reach the server. Try again."))}
+        onOpen={openProfileCoin}
       />
 
       {sniperOpen ? (

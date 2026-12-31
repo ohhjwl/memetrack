@@ -16,6 +16,39 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-trade-journal",
+    date: "2026-12-31",
+    title: "Trade journal",
+    points: [
+      "Put tags and a note on any paper trade or wallet swap, from the coin page or Portfolio. Tag a buy and the sell carries it.",
+      "Portfolio shows which of your habits make money and which cost you: your own tags, plus patterns it spots by itself, like buying right after a loss or averaging down.",
+      "Your journal is private and follows your account to every device.",
+    ],
+    path: "/app?tab=portfolio",
+  },
+  {
+    id: "2026-12-31-recurring-buys",
+    date: "2026-12-31",
+    title: "Recurring buys",
+    points: [
+      "Buy a coin on a schedule: every 4 hours, day, week, 2 weeks or month. Open a coin, press Buy, then Recurring.",
+      "Paper buys fill by themselves. For a real wallet you get an alert and an Approve card when a buy is due, and nothing is bought until your wallet signs.",
+      "Portfolio lists every plan with what you've spent and your average price. Pause, resume or delete them there.",
+    ],
+    path: "/app?tab=portfolio",
+  },
+  {
+    id: "2026-12-31-compare-coins",
+    date: "2026-12-31",
+    title: "Compare coins side by side",
+    points: [
+      "The new Compare page puts two or three coins next to each other on safety, holders, volume and size, and marks which one is ahead on each figure.",
+      "One chart draws them all from the same starting point, over 1 hour to 30 days, so a $50K coin and a $500M coin can be compared fairly.",
+      "Start from the Compare button on any coin page, or search for coins by name, ticker or address. Copy link shares the comparison.",
+    ],
+    path: "/app?tab=compare",
+  },
+  {
     id: "2026-12-23-market-callouts",
     date: "2026-12-23",
     title: "Market and Callouts pages, your own layouts, deeper settings",

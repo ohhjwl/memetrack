@@ -13,6 +13,17 @@
 
 export type AnalyticsSource = "paper" | "wallet";
 
+/** A buy that a sell used up. `fill` is the buy's journal key (see `fillKey`). */
+export type TradeBuy = { fill: string; time: number; price: number; usd: number; via?: string };
+
+/**
+ * One stable name per fill, used to attach journal notes. A wallet swap goes by its signature,
+ * because its fill id changes when the chain copy replaces the device copy.
+ */
+export function fillKey(source: AnalyticsSource, fill: { id: string; signature?: string }) {
+  return source === "paper" ? `p:${fill.id}` : `w:${fill.signature || fill.id}`;
+}
+
 export type AnalyzedTrade = {
   id: string;
   source: AnalyticsSource;
@@ -31,6 +42,12 @@ export type AnalyzedTrade = {
   pnl: number;
   /** Return on cost, in %. */
   pct: number;
+  /** The sell's own fill key. */
+  fill: string;
+  /** The buys it sold, oldest first. Empty when no buy is known. */
+  buys: TradeBuy[];
+  /** How a paper sell was placed (tp, sl, copy...). */
+  via?: string;
 };
 
 export type PaperFillInput = {
@@ -43,6 +60,8 @@ export type PaperFillInput = {
   usd: number;
   qty: number;
   pnl: number;
+  /** How it was placed: quick, copy, snipe, tp, sl, limit... */
+  source?: string;
 };
 
 export type WalletFillInput = {
@@ -59,10 +78,11 @@ export type WalletFillInput = {
   networkFeeUsd?: number;
 };
 
-type Lot = { qty: number; time: number };
+type Lot = { qty: number; full: number; time: number; buy: TradeBuy };
 
-/** Take `qty` off the oldest lots and return the size-weighted buy time, or null if none matched. */
-function consumeFifo(lots: Lot[], qty: number): number | null {
+/** Take `qty` off the oldest lots: the size-weighted buy time (null if none matched) and the buys used. */
+function consumeFifo(lots: Lot[], qty: number): { openedAt: number | null; buys: TradeBuy[] } {
+  const buys: TradeBuy[] = [];
   let left = qty;
   let weighted = 0;
   let matched = 0;
@@ -71,11 +91,13 @@ function consumeFifo(lots: Lot[], qty: number): number | null {
     const take = Math.min(lot.qty, left);
     weighted += take * lot.time;
     matched += take;
+    buys.push(lot.buy);
     lot.qty -= take;
     left -= take;
-    if (lot.qty <= 0) lots.shift();
+    // Rounding can leave a speck of a sold buy behind; it must not count in the next trade.
+    if (lot.qty <= lot.full * 0.005) lots.shift();
   }
-  return matched > 0 ? weighted / matched : null;
+  return { openedAt: matched > 0 ? weighted / matched : null, buys };
 }
 
 const units = (fill: { qty?: number; usd: number; price: number }) =>
@@ -90,11 +112,11 @@ export function paperTrades(fills: PaperFillInput[]): AnalyzedTrade[] {
     const lots = queues.get(fill.tokenId) ?? [];
     queues.set(fill.tokenId, lots);
     if (fill.side === "buy") {
-      if (qty > 0) lots.push({ qty, time: fill.time });
+      if (qty > 0) lots.push({ qty, full: qty, time: fill.time, buy: { fill: fillKey("paper", fill), time: fill.time, price: fill.price, usd: fill.usd, via: fill.source } });
       continue;
     }
     if (!Number.isFinite(fill.pnl) || !(fill.usd >= 0)) continue;
-    const openedAt = qty > 0 ? consumeFifo(lots, qty) : null;
+    const { openedAt, buys } = consumeFifo(lots, qty);
     const cost = fill.usd - fill.pnl;
     out.push({
       id: `p:${fill.id}`,
@@ -108,6 +130,9 @@ export function paperTrades(fills: PaperFillInput[]): AnalyzedTrade[] {
       proceeds: fill.usd,
       pnl: fill.pnl,
       pct: cost > 0 ? (fill.pnl / cost) * 100 : 0,
+      fill: fillKey("paper", fill),
+      buys,
+      via: fill.source,
     });
   }
   return out;
@@ -125,7 +150,7 @@ export function walletTrades(fills: WalletFillInput[]): AnalyzedTrade[] {
     if (fill.side === "buy") {
       book.qty += qty;
       book.cost += fill.usd;
-      book.lots.push({ qty, time: fill.time });
+      book.lots.push({ qty, full: qty, time: fill.time, buy: { fill: fillKey("wallet", fill), time: fill.time, price: fill.price, usd: fill.usd } });
       continue;
     }
     if (book.qty <= 0) continue;
@@ -133,7 +158,7 @@ export function walletTrades(fills: WalletFillInput[]): AnalyzedTrade[] {
     const avg = book.cost / book.qty;
     const proceeds = fill.usd * (matched / qty);
     const cost = avg * matched;
-    const openedAt = consumeFifo(book.lots, matched);
+    const { openedAt, buys } = consumeFifo(book.lots, matched);
     out.push({
       id: `w:${fill.id}`,
       source: "wallet",
@@ -147,6 +172,8 @@ export function walletTrades(fills: WalletFillInput[]): AnalyzedTrade[] {
       proceeds,
       pnl: proceeds - cost,
       pct: cost > 0 ? ((proceeds - cost) / cost) * 100 : 0,
+      fill: fillKey("wallet", fill),
+      buys,
     });
     // Same dust rule as the calendar: a sell of (almost) everything closes the position.
     if (matched >= book.qty * 0.995) {

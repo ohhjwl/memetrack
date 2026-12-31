@@ -15,7 +15,8 @@ export type Fill = {
   usd: number;
   qty: number;
   pnl: number;
-  source: "quick" | "copy" | "wallet" | "tp" | "sl" | "limit" | "snipe";
+  source: "quick" | "copy" | "wallet" | "tp" | "sl" | "limit" | "snipe" | "recurring";
+  /** Old on-device note. New ones live in the trade journal; see clearFillNotes. */
   note?: string;
 };
 
@@ -383,9 +384,9 @@ export function armLiqAlert(book: Book, token: Pick<Token, "id" | "symbol">, flo
   return { ...book, liqAlerts };
 }
 
-export function setFillNote(book: Book, fillId: string, note: string): Book {
-  const text = note.trim().slice(0, 140);
-  return { ...book, fills: book.fills.map((fill) => (fill.id === fillId ? { ...fill, note: text || undefined } : fill)) };
+/** Drops the old on-device fill notes once the trade journal has taken them over. */
+export function clearFillNotes(book: Book): Book {
+  return { ...book, fills: book.fills.map((fill) => (fill.note ? { ...fill, note: undefined } : fill)) };
 }
 
 export function applyCopies(book: Book, buys: CopiedBuy[], allow: (buy: CopiedBuy) => boolean): Book {

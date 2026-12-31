@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useModal } from "@/lib/a11y";
-import { Bell, BellRing, ChevronDown, Pin, Star } from "lucide-react";
+import { Bell, BellRing, ChevronDown, Pin, Star, GitCompareArrows } from "lucide-react";
 import type {
   CandlestickData,
   HistogramData,
@@ -60,8 +60,10 @@ import { useCallouts } from "@/lib/callouts-store";
 import { CALL_KINDS, type Call } from "@/lib/callouts-core";
 import { TradeTicket, type TicketLive } from "@/components/trade-ticket";
 import type { PaperOrderInput, WalletOrderInput } from "@/components/order-ticket";
+import type { RecurringInput } from "@/components/recurring-buys";
 import { SafetyBadge, SafetyCard } from "@/components/safety-badge";
 import { ActivityCard, DepthCard, FactsCard } from "@/components/coin-detail";
+import { CoinJournal } from "@/components/journal-parts";
 import { marketFacts, type Fact } from "@/lib/coin-detail-core";
 import { HoldersCard } from "@/components/holders-card";
 import { ChainChip } from "@/components/chain-chip";
@@ -226,8 +228,7 @@ export function CoinChart({
   positions = [],
   orders = [],
   flags = [],
-  journal = [],
-  onNote,
+  journal,
   onLiq,
   quick,
   onQuick,
@@ -239,7 +240,10 @@ export function CoinChart({
   ordersPanel,
   watchlist,
   onOpenWallet,
+  onCompare,
 }: {
+  /** Put this coin in the Compare tab and open it. */
+  onCompare?: () => void;
   /** Star this coin and open its own alert rule (Watchlist). */
   watchlist?: { starred: boolean; alertOn: boolean; onStar: () => void; onAlerts: () => void };
   token: Token;
@@ -274,8 +278,8 @@ export function CoinChart({
   positions?: ChartPosition[];
   orders?: ChartOrderLine[];
   flags?: string[];
-  journal?: { id: string; side: string; note?: string }[];
-  onNote?: (fillId: string, note: string) => void;
+  /** Your latest fills on this coin with their journal entries. */
+  journal?: ComponentProps<typeof CoinJournal>;
   onLiq?: (floor: number) => void;
   quick?: boolean;
   onQuick?: (on: boolean) => void;
@@ -289,6 +293,7 @@ export function CoinChart({
     signedIn: boolean;
     onPaper: (input: PaperOrderInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
     onWallet: (input: WalletOrderInput) => Promise<boolean>;
+    onRecurring?: (input: RecurringInput) => Promise<{ ok: true } | { ok: false; reason: string }>;
   };
   ordersPanel?: ReactNode;
   /** Opens a Solana wallet in the wallet tracker (top holders, dev wallet). */
@@ -349,7 +354,6 @@ export function CoinChart({
   const label = token.chain === "solana" ? venueLabel(venue) : "DexScreener";
   const href = buyUrl(venue, token);
   const [liqFloor, setLiqFloor] = useState("");
-  const [noteDraft, setNoteDraft] = useState("");
   const bond = bondingEstimate(token);
   const topTen = rug && rug.holders.length > 0 ? rug.holders.slice(0, 10).reduce((sum, holder) => sum + holder.pct, 0) : null;
   const last = candles[candles.length - 1];
@@ -1067,6 +1071,18 @@ export function CoinChart({
                   <span className="hidden sm:inline">Alerts</span>
                 </button>
               )}
+              {onCompare && !made ? (
+                <button
+                  type="button"
+                  aria-label={`Compare ${token.symbol} with other coins`}
+                  title="Compare with other coins"
+                  onClick={onCompare}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-medium text-muted hover:bg-raise hover:text-fg"
+                >
+                  <GitCompareArrows className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Compare</span>
+                </button>
+              ) : null}
             </>
           ) : null}
           <button
@@ -1490,30 +1506,7 @@ export function CoinChart({
               </button>
             </form>
           ) : null}
-          {journal.length > 0 && onNote ? (
-            <form
-              className="px-3 pt-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const latest = journal[0];
-                if (latest && noteDraft.trim()) onNote(latest.id, noteDraft);
-                setNoteDraft("");
-              }}
-            >
-              <p className="text-xs text-faint">Journal · last fill {journal[0]?.side}{journal[0]?.note ? ` · ${journal[0].note}` : ""}</p>
-              <div className="mt-1 flex gap-2">
-                <input
-                  value={noteDraft}
-                  onChange={(event) => setNoteDraft(event.target.value.slice(0, 140))}
-                  placeholder="Note this fill"
-                  className="h-9 min-w-0 flex-1 rounded-full border border-line bg-raise px-3.5 text-xs outline-none"
-                />
-                <button type="submit" className="h-9 rounded-full bg-chip px-3.5 text-xs font-medium hover:bg-line">
-                  Save
-                </button>
-              </div>
-            </form>
-          ) : null}
+          {journal ? <CoinJournal {...journal} /> : null}
           {made ? null : (
             <div className="flex gap-2 px-3 pt-3">
               <a href={token.url} target="_blank" rel="noreferrer" className="grid h-10 flex-1 place-items-center rounded-full border border-line text-sm font-medium hover:bg-raise">

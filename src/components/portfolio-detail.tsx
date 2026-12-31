@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { JournalButton, TagChips } from "@/components/journal-parts";
 import { Pills } from "@/components/pnl-calendar";
 import { ShareCardButton } from "@/components/share-card";
 import { chainLabel } from "@/lib/chains";
 import type { EquityPoint, Fill } from "@/lib/paper";
 import { downloadPnlCard } from "@/lib/pnl-card";
 import { bookRisk, equityStats, spanText, type PositionDetail, type StopAt } from "@/lib/position-detail-core";
+import type { JournalEntries, JournalTarget } from "@/lib/trade-journal-core";
 import { cn, money, pct, pnl, price } from "@/lib/utils";
 
 /** The detailed parts of Portfolio: where the paper book sits, each position's make-up, and the fill log. */
@@ -120,11 +122,13 @@ export function PositionFacts({ row, chain }: { row: PositionDetail; chain: stri
   );
 }
 
-const SOURCE_TEXT: Record<Fill["source"], string> = { quick: "", copy: "Copy trade", wallet: "Wallet copy", tp: "Take profit", sl: "Stop loss", limit: "Limit order", snipe: "Sniper" };
+const SOURCE_TEXT: Record<Fill["source"], string> = { quick: "", copy: "Copy trade", wallet: "Wallet copy", tp: "Take profit", sl: "Stop loss", limit: "Limit order", snipe: "Sniper", recurring: "Recurring buy" };
 const PAGE = 12;
 
 /** Every saved paper fill, newest first, with price, time and how it was placed. */
-export function FillLog({ fills }: { fills: Fill[] }) {
+export type FillJournal = { entries: JournalEntries; targets: Map<string, JournalTarget>; onOpen: (target: JournalTarget) => void };
+
+export function FillLog({ fills, journal }: { fills: Fill[]; journal: FillJournal }) {
   const [side, setSide] = useState<"all" | "buy" | "sell">("all");
   const [shown, setShown] = useState(PAGE);
   const rows = side === "all" ? fills : fills.filter((fill) => fill.side === side);
@@ -161,7 +165,7 @@ export function FillLog({ fills }: { fills: Fill[] }) {
       </div>
       {rows.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">{fills.length ? `No ${side === "buy" ? "buys" : "sells"} yet.` : "Buys and sells land here."}</p> : null}
       {rows.slice(0, shown).map((fill) => (
-        <FillRow key={fill.id} fill={fill} />
+        <FillRow key={fill.id} fill={fill} journal={journal} />
       ))}
       {rows.length > shown ? (
         <button type="button" onClick={() => setShown((n) => n + 24)} className="h-10 w-full border-t border-line text-sm font-medium text-muted hover:bg-raise hover:text-fg">
@@ -172,7 +176,9 @@ export function FillLog({ fills }: { fills: Fill[] }) {
   );
 }
 
-function FillRow({ fill }: { fill: Fill }) {
+function FillRow({ fill, journal }: { fill: Fill; journal: FillJournal }) {
+  const target = journal.targets.get(fill.id);
+  const written = target ? journal.entries[target.key] : undefined;
   const sell = fill.side === "sell";
   const entry = sell && fill.qty > 0 ? (fill.usd - fill.pnl) / fill.qty : fill.price;
   const change = sell && entry > 0 ? ((fill.price - entry) / entry) * 100 : 0;
@@ -185,7 +191,8 @@ function FillRow({ fill }: { fill: Fill }) {
         <span className="block text-xs text-faint tabular-nums">
           {[`${when} at ${price(fill.price)}`, SOURCE_TEXT[fill.source]].filter(Boolean).join(" · ")}
         </span>
-        {fill.note ? <span className="mt-0.5 block break-words text-xs text-muted">{fill.note}</span> : null}
+        {written ? <TagChips tags={written.tags} /> : null}
+        {written?.note ? <span className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{written.note}</span> : null}
       </span>
       <span className="shrink-0 text-right tabular-nums">
         <span className="block font-semibold">{money(fill.usd)}</span>
@@ -195,6 +202,7 @@ function FillRow({ fill }: { fill: Fill }) {
           </span>
         ) : null}
       </span>
+      {target ? <JournalButton target={target} entries={journal.entries} onOpen={journal.onOpen} /> : null}
       {sell ? (
         <ShareCardButton
           target={{ kind: "trade", fillId: fill.id, symbol: fill.symbol }}
