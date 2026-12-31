@@ -17,7 +17,7 @@ import { WalletManager, type WalletActions } from "@/components/wallet-bar";
 import { LayoutEditor } from "@/components/desk-layout";
 import type { DeskLayoutApi } from "@/lib/use-desk-layout";
 import { exportDeviceSettings, importDeviceSettings, resetDeviceSettings, searchSettings, type SettingsEntry } from "@/lib/settings-tools";
-import { useA11yPrefs, type TextSize } from "@/lib/a11y";
+import { useA11yPrefs, type ButtonShape, type TextSize } from "@/lib/a11y";
 import type { Me } from "@/lib/accounts";
 import { reapplyTheme, DEFAULT_THEME, THEME_FIELDS, THEME_PRESETS, type Theme } from "@/lib/themes";
 import { VENUES, type VenueId } from "@/lib/venues";
@@ -47,6 +47,12 @@ function isTab(value: string | null): value is SettingsTab {
   return TABS.some((tab) => tab.id === value);
 }
 
+
+const BUTTON_SHAPES: { id: ButtonShape; label: string }[] = [
+  { id: "standard", label: "Standard" },
+  { id: "square", label: "Square" },
+  { id: "round", label: "Round" },
+];
 
 const TEXT_SIZES: { id: TextSize; label: string }[] = [
   { id: "default", label: "Default" },
@@ -847,6 +853,12 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
           note="Stops the scrolling ticker, pulsing dots and slide animations. Your device's reduce motion setting is always respected too."
           control={(ids) => <Switch on={prefs.motion === "reduce"} onChange={(on) => setPrefs({ motion: on ? "reduce" : "system" })} {...ids} />}
         />
+      </Card>
+
+      <Card title="Buttons" note="Saved on this device. Applies to every page right away.">
+        <SettingRow title="Button shape" note="Square gives buttons, menus and text boxes straight corners. Round gives them full, curved ends.">
+          <Segmented label="Button shape" options={BUTTON_SHAPES} value={prefs.buttons} onChange={(buttons) => setPrefs({ buttons })} />
+        </SettingRow>
       </Card>
 
       <Card title="Theme" note="Colour sets for the desk. Changes apply immediately.">

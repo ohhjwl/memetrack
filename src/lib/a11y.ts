@@ -8,6 +8,8 @@ import type { Theme } from "@/lib/themes";
  */
 export type TextSize = "default" | "large" | "larger" | "largest";
 export type MotionPref = "system" | "reduce";
+/** Corners of buttons and boxes. "standard" is the mix the desk was designed with. */
+export type ButtonShape = "standard" | "square" | "round";
 
 export type A11yPrefs = {
   textSize: TextSize;
@@ -23,10 +25,11 @@ export type A11yPrefs = {
   underline: boolean;
   /** Single-key shortcuts (P, L, B, /, ?, 1-9). Off for people who use speech input or bump keys. */
   shortcuts: boolean;
+  buttons: ButtonShape;
 };
 
 export const A11Y_KEY = "mt-a11y";
-export const DEFAULT_A11Y: A11yPrefs = { textSize: "default", contrast: false, motion: "system", safeColors: false, spacing: false, bigTargets: false, underline: false, shortcuts: true };
+export const DEFAULT_A11Y: A11yPrefs = { textSize: "default", contrast: false, motion: "system", safeColors: false, spacing: false, bigTargets: false, underline: false, shortcuts: true, buttons: "standard" };
 
 export function readA11y(): A11yPrefs {
   if (typeof window === "undefined") return DEFAULT_A11Y;
@@ -42,6 +45,7 @@ export function readA11y(): A11yPrefs {
       bigTargets: parsed.bigTargets === true,
       underline: parsed.underline === true,
       shortcuts: parsed.shortcuts !== false,
+      buttons: parsed.buttons === "square" || parsed.buttons === "round" ? parsed.buttons : "standard",
     };
   } catch {
     return DEFAULT_A11Y;
@@ -66,6 +70,8 @@ export function applyA11y(prefs: A11yPrefs) {
   else delete root.dataset.motion;
   if (prefs.contrast) root.dataset.contrast = "more";
   else delete root.dataset.contrast;
+  if (prefs.buttons === "standard") delete root.dataset.buttons;
+  else root.dataset.buttons = prefs.buttons;
   const flag = (name: string, on: boolean) => {
     if (on) root.dataset[name] = "on";
     else delete root.dataset[name];
@@ -77,7 +83,7 @@ export function applyA11y(prefs: A11yPrefs) {
 }
 
 /** Runs before React hydrates, so large text and reduced motion never flash. Keep it tiny and dependency free. */
-export const A11Y_BOOT_SCRIPT = `try{var p=JSON.parse(localStorage.getItem("${A11Y_KEY}")||"null")||{},r=document.documentElement;if(p.textSize==="large"||p.textSize==="larger"||p.textSize==="largest")r.dataset.text=p.textSize;if(p.motion==="reduce")r.dataset.motion="reduce";if(p.contrast===true)r.dataset.contrast="more";if(p.safeColors===true)r.dataset.safecolors="on";if(p.spacing===true)r.dataset.spacing="on";if(p.bigTargets===true)r.dataset.targets="on";if(p.underline===true)r.dataset.underline="on"}catch(e){}`;
+export const A11Y_BOOT_SCRIPT = `try{var p=JSON.parse(localStorage.getItem("${A11Y_KEY}")||"null")||{},r=document.documentElement;if(p.textSize==="large"||p.textSize==="larger"||p.textSize==="largest")r.dataset.text=p.textSize;if(p.motion==="reduce")r.dataset.motion="reduce";if(p.contrast===true)r.dataset.contrast="more";if(p.safeColors===true)r.dataset.safecolors="on";if(p.spacing===true)r.dataset.spacing="on";if(p.bigTargets===true)r.dataset.targets="on";if(p.underline===true)r.dataset.underline="on";if(p.buttons==="square"||p.buttons==="round")r.dataset.buttons=p.buttons}catch(e){}`;
 
 export function prefersReducedMotion() {
   if (typeof window === "undefined") return false;
