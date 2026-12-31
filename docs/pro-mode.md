@@ -39,7 +39,7 @@ Each chart keeps its own type. Indicators (EMA 9 / 21, Bollinger, VWAP, volume p
 | --- | --- | --- |
 | Snipe the millisecond a coin launches or migrates | MemeTrack never holds your keys, so a wallet has to approve every trade. New pools are checked about every 6 seconds with MemeTrack open, 15 minutes with it closed | Paper buys by itself. A wallet gets a 2-minute approve prompt |
 | Wallet trailing stops, tiered take profits and DCA that run alone | Same reason | Paper fills by itself. A wallet gets an alert and an approve card. Limit orders on Solana do fill by themselves, through Jupiter |
-| Live posts from X, follower counts, bio changes, caller records | X charges for every post and profile read | Search posts by coin, contract or caller when you ask. Contracts are picked out, with a Buy button |
+| Live posts from X, follower counts, bio changes, caller records | X charges for every post and profile read | One tap opens X's own newest-first search for the contract, ticker or your callers in a window beside the desk (free). Search by hand and a paste box pick out contracts, with a Buy button |
 | Telegram and Discord group calls | Needs a bot inside each group | A paste box that finds the contract in any message |
 | Order book depth | These coins trade in pools and have no order book | An estimate from the pool's liquidity. Hidden on bonding curves |
 | Tape in real time | The free source is read about every 10 seconds and holds the last 300 swaps | The tape and volume delta cover that window |
@@ -51,3 +51,15 @@ Each chart keeps its own type. Indicators (EMA 9 / 21, Bollinger, VWAP, volume p
 ## Private sending (Jito)
 
 Off by default. The wallet signs a swap that carries the tip, the pre-sign check allows exactly one transfer to a known Jito account for no more than the chosen tip (0.02 SOL at most), and `/api/jito` passes the signed bytes on. If Jito doesn't answer, the app follows the signature and never sends the swap publicly.
+
+## Live buys and sells
+
+- `src/lib/live-trades.ts` opens a socket to the free public Solana server the browser already uses and listens to the open coin. Measured on real trades on 2026-12-31: about 1.2 s from trade to screen, 1.6 s at the slow end.
+- pump.fun and PumpSwap write each trade into the transaction log, so those need no second request (`tradesFromLogs`). Other Solana pools are read one transaction at a time, newest first (`swapRow`), so a very busy one can miss some; GeckoTerminal's list fills them in every 10 s.
+- A price more than 20x away from the market is never shown from a log; that transaction is read in full instead.
+- Other chains keep the 10 s list. The socket closes while the tab is hidden and reconnects by itself.
+- The list holds still under the mouse. "over $X" means the coin trades so fast that the list doesn't reach back that far.
+
+## X, if a paid feed is wanted
+
+Checked 2026-12-31 on docs.x.com: $0.005 per post read, $0.010 per profile, the same post is charged once a day, no minimum, a spending cap can be set, filtered stream takes 1 connection and 1,000 rules with 4 to 5 s delay. X's terms keep this plan for small apps ("limited number of end-users"). Sellers that scrape X are cheaper but its rules don't allow showing posts read outside its API.

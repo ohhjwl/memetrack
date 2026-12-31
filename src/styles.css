@@ -626,6 +626,20 @@ html:not([data-safecolors="on"]) .pro-mode {
   --color-pay: var(--color-up);
 }
 
+/* A swap that just landed. The colour fades with Reduce motion on too; nothing moves. */
+@keyframes tape-in {
+  from { background-color: color-mix(in srgb, var(--tape-tone) 16%, transparent); }
+  to { background-color: transparent; }
+}
+.tape-buy,
+.tape-sell {
+  --tape-tone: var(--color-up);
+  animation: tape-in 1.4s ease-out;
+}
+.tape-sell {
+  --tape-tone: var(--color-down);
+}
+
 /* Notch, status bar and home indicator padding. */
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);

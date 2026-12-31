@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { PanelLeftClose, PanelRightClose, Plus, RefreshCw, X } from "lucide-react";
+import { ExternalLink, PanelLeftClose, PanelRightClose, Plus, RefreshCw, X } from "lucide-react";
 import { ChainChip } from "@/components/chain-chip";
 import { chip, Tabs } from "@/components/pro/pro-parts";
 import { findCoins, type FoundCoin } from "@/lib/ca-detect-core";
@@ -13,6 +13,7 @@ import { coinSignals, mergeSignals, passesSignal, SIGNAL_FILTERS, SIGNAL_LABEL, 
 import { bondingEstimate } from "@/lib/pulse";
 import { SIGN_IN_PATH } from "@/lib/auth/gates";
 import { cn, money, pct, shortAddr } from "@/lib/utils";
+import { xHandle, xViews } from "@/lib/x-links-core";
 
 export type RailCoin = { chain: string; address: string; symbol: string };
 type Tab = "signals" | "x" | "coins";
@@ -192,10 +193,19 @@ function readCallers(): string[] {
   }
 }
 
+/** A narrow window at the right edge of the screen. If the browser won't, the link opens a tab. */
+function beside(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || !window.matchMedia("(min-width: 1024px)").matches) return;
+  event.preventDefault();
+  const width = 460;
+  window.open(event.currentTarget.href, "_blank", `popup,noopener,noreferrer,width=${width},height=${window.screen.availHeight},left=${window.screen.availWidth - width},top=0`);
+}
+
 function XTab({ openToken, signedIn, onOpen, onQuickBuy, onSearch, buyLabel }: Props & { buyLabel: string }) {
   const run = useServerFn(loadMentions);
   const [callers, setCallers] = useState<string[]>(readCallers);
   const [draft, setDraft] = useState("");
+  const [callerNote, setCallerNote] = useState("");
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Mention[]>([]);
   const [note, setNote] = useState("");
@@ -236,9 +246,62 @@ function XTab({ openToken, signedIn, onOpen, onQuickBuy, onSearch, buyLabel }: P
     </button>
   );
 
+  const views = xViews(openToken, callers);
+
   return (
     <div className="space-y-3 p-3">
-      <div>
+      <section aria-label="Live on X">
+        <p className="text-xs font-semibold">Live on X</p>
+        <p className="mt-0.5 text-[0.6875rem] text-faint">Opens X's own newest-first search in a window beside MemeTrack.</p>
+        <ul className="mt-1.5 overflow-hidden rounded border border-line">
+          {views.map((view) => (
+            <li key={view.id} className="border-b border-line/60 last:border-b-0">
+              <a href={view.url} target="_blank" rel="noreferrer" onClick={beside} className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-raise focus-visible:-outline-offset-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-medium">{view.label}</span>
+                  <span className="block truncate text-[0.6875rem] text-faint">{view.note}</span>
+                </span>
+                <ExternalLink aria-hidden className="size-3.5 shrink-0 text-faint" />
+              </a>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="mt-1.5 flex gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = xHandle(draft);
+            if (!name) return setCallerNote("That isn't an X username.");
+            if (callers.length >= MAX_CALLERS) return setCallerNote(`${MAX_CALLERS} callers is the most. Remove one first.`);
+            if (!callers.some((row) => row.toLowerCase() === name.toLowerCase())) saveCallers([...callers, name]);
+            setDraft("");
+            setCallerNote("");
+          }}
+        >
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="X username to follow" placeholder="Add a caller, like @name" className="h-7 min-w-0 flex-1 rounded border border-line bg-raise px-2 text-xs outline-none placeholder:text-faint" />
+          <button type="submit" aria-label="Add caller" className="grid size-7 place-items-center rounded bg-raise text-muted hover:bg-chip hover:text-fg">
+            <Plus aria-hidden className="size-3.5" />
+          </button>
+        </form>
+        {callerNote ? (
+          <p role="status" className="mt-1 text-xs text-down">
+            {callerNote}
+          </p>
+        ) : null}
+        {callers.length ? (
+          <ul className="mt-1.5 flex flex-wrap gap-1">
+            {callers.map((name) => (
+              <li key={name} className="flex h-6 items-center rounded bg-raise pl-2 text-xs text-muted">
+                @{name}
+                <button type="button" aria-label={`Stop following @${name}`} onClick={() => saveCallers(callers.filter((row) => row !== name))} className="tap grid size-6 place-items-center text-faint hover:text-fg">
+                  <X aria-hidden className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      <div className="border-t border-line pt-3">
         <label htmlFor="pro-paste" className="text-xs font-semibold">
           Paste a post, message or link
         </label>
@@ -246,44 +309,19 @@ function XTab({ openToken, signedIn, onOpen, onQuickBuy, onSearch, buyLabel }: P
         {pasted.length ? <Found coins={pasted} {...act} /> : paste.trim() ? <p className="text-xs text-faint">No contract or $ticker in that text.</p> : null}
       </div>
       <div className="border-t border-line pt-3">
-        <p className="text-xs font-semibold">Posts on X</p>
+        <p className="text-xs font-semibold">Search posts here</p>
         {signedIn ? (
           <>
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {openToken ? pick(`$${openToken.symbol}`, `$${openToken.symbol}`) : null}
               {openToken ? pick(openToken.address, "This contract") : null}
-              {callers.map((name) => (
-                <span key={name} className="flex items-center">
-                  {pick(`from:${name}`, `@${name}`)}
-                  <button type="button" aria-label={`Stop following @${name}`} onClick={() => saveCallers(callers.filter((row) => row !== name))} className="tap grid size-6 place-items-center text-faint hover:text-fg">
-                    <X aria-hidden className="size-3" />
-                  </button>
-                </span>
-              ))}
+              {callers.map((name) => pick(`from:${name}`, `@${name}`))}
               {query && !busy ? (
                 <button type="button" aria-label="Load these posts again" onClick={() => void load(query)} className="tap grid size-7 place-items-center rounded text-faint hover:bg-raise hover:text-fg">
                   <RefreshCw aria-hidden className="size-3.5" />
                 </button>
               ) : null}
             </div>
-            {callers.length < MAX_CALLERS ? (
-              <form
-                className="mt-1.5 flex gap-1"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const name = draft.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//, "").split(/[/?]/)[0];
-                  if (!/^\w{1,15}$/.test(name)) return setNote("That isn't an X username.");
-                  if (!callers.some((row) => row.toLowerCase() === name.toLowerCase())) saveCallers([...callers, name]);
-                  setDraft("");
-                  setNote("");
-                }}
-              >
-                <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="X username to follow" placeholder="Add a caller, like @name" className="h-7 min-w-0 flex-1 rounded border border-line bg-raise px-2 text-xs outline-none placeholder:text-faint" />
-                <button type="submit" aria-label="Add caller" className="grid size-7 place-items-center rounded bg-raise text-muted hover:bg-chip hover:text-fg">
-                  <Plus aria-hidden className="size-3.5" />
-                </button>
-              </form>
-            ) : null}
             <p className="mt-2 text-xs text-faint" role="status">
               {busy ? "Searching X…" : note || (rows.length ? "" : "Pick one to search. Results refresh when you ask, not live.")}
             </p>

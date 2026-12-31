@@ -61,10 +61,47 @@ export function parseTape(body: unknown, address: string): TapeRow[] {
   return rows.sort((a, b) => b.at - a.at);
 }
 
-/** New rows on top of the ones already on screen. */
-export function mergeTape(old: TapeRow[], fresh: TapeRow[], cap = 400): TapeRow[] {
-  const seen = new Set(fresh.map((row) => row.id));
-  return [...fresh, ...old.filter((row) => !seen.has(row.id))].sort((a, b) => b.at - a.at).slice(0, cap);
+/**
+ * New rows on top of the ones already on screen. The same swap can come from the live socket
+ * (`live:` ids) and from GeckoTerminal: whichever has the transaction first keeps it.
+ */
+export function mergeTape(old: TapeRow[], fresh: TapeRow[], cap = 600): TapeRow[] {
+  const ids = new Set(old.map((row) => row.id));
+  const live = (row: TapeRow) => row.id.startsWith("live:");
+  const liveTx = new Set(old.filter(live).map((row) => row.tx));
+  const otherTx = new Set(old.filter((row) => !live(row)).map((row) => row.tx));
+  const added = fresh.filter((row) => {
+    if (ids.has(row.id) || (live(row) ? otherTx : liveTx).has(row.tx)) return false;
+    ids.add(row.id);
+    return true;
+  });
+  return added.length ? [...added, ...old].sort((a, b) => b.at - a.at).slice(0, cap) : old;
+}
+
+export type FlowWindow = { label: string; ms: number };
+export const FLOW_WINDOWS: FlowWindow[] = [
+  { label: "1m", ms: 60_000 },
+  { label: "5m", ms: 300_000 },
+  { label: "15m", ms: 900_000 },
+  { label: "1h", ms: 3_600_000 },
+];
+
+/**
+ * Buys against sells over the last few minutes. `full` is false when the swaps on hand don't reach
+ * back that far (a busy coin fills the list in seconds), so the totals would be too low.
+ */
+export function tapeFlow(rows: TapeRow[], ms: number, now: number, complete: boolean) {
+  const inside = rows.filter((row) => row.at >= now - ms);
+  const buys = inside.filter((row) => row.side === "buy");
+  const sells = inside.filter((row) => row.side === "sell");
+  return {
+    ...tapeTotals(inside),
+    buys: buys.length,
+    sells: sells.length,
+    buyers: new Set(buys.map((row) => row.wallet)).size,
+    sellers: new Set(sells.map((row) => row.wallet)).size,
+    full: complete || inside.length < rows.length,
+  };
 }
 
 export type TapeWho = { dev: string | null; insiders: ReadonlySet<string>; snipers: ReadonlySet<string>; mine: ReadonlySet<string> };
