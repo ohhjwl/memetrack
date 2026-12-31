@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { HoldersCard } from "@/components/holders-card";
 import { chip, Row, Tabs } from "@/components/pro/pro-parts";
 import type { ChartPosition } from "@/components/coin-chart";
@@ -7,7 +7,7 @@ import { explorerTx } from "@/lib/chains";
 import { TAG_TEXT, type HolderBoard } from "@/lib/holders-core";
 import type { Token } from "@/lib/market";
 import type { Tape } from "@/lib/pool-tape";
-import { passesTape, TAPE_FILTERS, TAPE_TAGS, tapeTags, tapeTotals, type TapeFilter, type TapeTag, type TapeWho } from "@/lib/pro-tape-core";
+import { FLOW_WINDOWS, passesTape, TAPE_FILTERS, TAPE_TAGS, tapeFlow, tapeTags, type TapeFilter, type TapeRow, type TapeTag, type TapeWho } from "@/lib/pro-tape-core";
 import { cn, money, pnl, price, shortAddr } from "@/lib/utils";
 
 export type LiveTab = "tape" | "holders" | "mine";
@@ -58,7 +58,7 @@ export function LiveTabs({
         value={tab}
         onChange={onTab}
         tabs={[
-          { id: "tape", label: "Transactions" },
+          { id: "tape", label: "Buys & sells" },
           { id: "holders", label: "Holders & bubble map" },
           { id: "mine", label: "My position & orders" },
         ]}
@@ -81,18 +81,37 @@ export function LiveTabs({
   );
 }
 
+type TapeLook = "list" | "split";
+type Shown = { row: TapeRow; tags: TapeTag[] };
+
 function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: Tape; who: TapeWho; solUsd: number; onWallet: (address: string) => void }) {
   const [filter, setFilter] = useState<TapeFilter>("all");
   const [min, setMin] = useState(0);
   const [inSol, setInSol] = useState(false);
-  const rows = useMemo(() => tape.rows.map((row) => ({ row, tags: tapeTags(row, who, token.liquidity) })), [tape.rows, who, token.liquidity]);
+  const [look, setLook] = useState<TapeLook>("list");
+  const [span, setSpan] = useState(1);
+  // The list holds still under the mouse, so a wallet or link can be clicked while swaps pour in.
+  const [held, setHeld] = useState<TapeRow[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const list = held ?? tape.rows;
+  const rows = useMemo(() => list.map((row) => ({ row, tags: tapeTags(row, who, token.liquidity) })), [list, who, token.liquidity]);
   const shown = rows.filter(({ row, tags }) => passesTape(row, tags, filter, min));
-  const totals = tapeTotals(shown.map(({ row }) => row));
+  const newest = held?.[0]?.at ?? 0;
+  const missed = held ? tape.rows.filter((row) => row.at > newest).length : 0;
+  const spec = FLOW_WINDOWS[span];
+  // The first read is the pool's latest 300 swaps, so a shorter list is everything from the last day.
+  const flow = tapeFlow(tape.rows, spec.ms, now, tape.at != null && tape.rows.length < 300);
   const supply = token.price > 0 ? token.marketCap / token.price : 0;
   const solana = token.chain === "solana";
-  const day = shown.length > 0 && Date.now() - shown[shown.length - 1].row.at > 20 * 3_600_000;
   // Bars are on a square-root scale, so one whale doesn't hide every other size.
   const biggest = Math.sqrt(Math.max(1, ...shown.slice(0, 150).map(({ row }) => row.usd)));
+  const size = (row: TapeRow) => (inSol && solana && solUsd > 0 ? `${(row.usd / solUsd).toFixed(2)} SOL` : money(row.usd));
+  const mc = (row: TapeRow) => (supply > 0 ? money(row.price * supply) : price(row.price));
+  const shared = { now, chain: token.chain, biggest, size, mc, onWallet: solana ? onWallet : undefined };
   return (
     <>
       <div className="sticky top-0 z-10 border-b border-line bg-panel px-2 py-1.5">
@@ -108,76 +127,87 @@ function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: T
               {usd ? `${money(usd).replace(".00", "")}+` : "Any size"}
             </button>
           ))}
-          {solana && solUsd > 0 ? (
-            <button type="button" aria-pressed={inSol} onClick={() => setInSol((on) => !on)} className={chip(inSol, "ml-auto shrink-0")}>
-              In SOL
+          <span className="ml-auto flex shrink-0 gap-1 pl-2">
+            <button type="button" aria-pressed={look === "split"} title="Buys on the left, sells on the right" onClick={() => setLook(look === "split" ? "list" : "split")} className={chip(look === "split")}>
+              Side by side
             </button>
-          ) : null}
+            {solana && solUsd > 0 ? (
+              <button type="button" aria-pressed={inSol} onClick={() => setInSol((on) => !on)} className={chip(inSol)}>
+                In SOL
+              </button>
+            ) : null}
+          </span>
         </div>
-        {shown.length ? (
-          <p className="mt-1.5 flex items-center gap-2 text-[0.6875rem] tabular-nums text-faint">
-            <span className="text-up">{money(totals.buy)} bought</span>
-            <span aria-hidden className="flex h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-down">
-              <span className="bg-up" style={{ width: `${totals.share * 100}%` }} />
+        {tape.rows.length ? (
+          <div className="mt-1 flex items-center gap-2 text-[0.6875rem] tabular-nums text-faint">
+            <button type="button" title="Change how far back this adds up" onClick={() => setSpan((span + 1) % FLOW_WINDOWS.length)} className="h-5 shrink-0 rounded bg-raise px-1.5 font-semibold text-muted hover:text-fg">
+              Last {spec.label}
+            </button>
+            {flow.buys + flow.sells ? (
+              <>
+                <span className="text-up">
+                  {flow.full ? "" : "over "}
+                  {money(flow.buy)} <span className="max-sm:hidden">from {flow.buyers} {flow.buyers === 1 ? "buyer" : "buyers"}</span>
+                </span>
+                <span aria-hidden className="flex h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-down">
+                  <span className="bg-up" style={{ width: `${flow.share * 100}%` }} />
+                </span>
+                <span className="text-down">
+                  {flow.full ? "" : "over "}
+                  {money(flow.sell)} <span className="max-sm:hidden">from {flow.sellers} {flow.sellers === 1 ? "seller" : "sellers"}</span>
+                </span>
+              </>
+            ) : (
+              <span className="flex-1">No swaps</span>
+            )}
+            <span className="flex shrink-0 items-center gap-1.5 border-l border-line pl-2">
+              <span aria-hidden className={cn("size-1.5 rounded-full", held ? "bg-hot" : tape.live ? "bg-up" : "bg-faint")} />
+              {held ? `Held${missed ? `, ${missed} new` : ""}` : tape.live ? "Live" : tape.failed ? "Retrying" : "Every 10s"}
             </span>
-            <span className="text-down">{money(totals.sell)} sold</span>
-          </p>
+          </div>
         ) : null}
       </div>
       {shown.length ? (
-        <table className="w-full text-xs tabular-nums">
-          <thead className="text-left text-[0.6875rem] text-faint">
-            <tr>
-              <th className="py-1 pl-3 font-normal">{day ? "Time" : "Age"}</th>
-              <th className="font-normal">Side</th>
-              <th className="text-right font-normal">Value</th>
-              <th className="hidden text-right font-normal sm:table-cell">Tokens</th>
-              <th className="text-right font-normal">MC</th>
-              <th className="py-1 pr-3 pl-3 font-normal">Wallet</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, 150).map(({ row, tags }) => {
-              const href = explorerTx(token.chain, row.tx);
-              return (
-                <tr key={row.id} className={cn("border-t border-line/50 hover:bg-raise", tags.includes("dev") && row.side === "sell" && "bg-down/10")}>
-                  <td className="py-1 pl-3 text-faint">
-                    {href ? (
-                      <a href={href} target="_blank" rel="noreferrer" className="hover:text-fg hover:underline">
-                        {age(row.at)}
-                      </a>
-                    ) : (
-                      age(row.at)
-                    )}
-                  </td>
-                  <td className={cn("font-medium", row.side === "buy" ? "text-up" : "text-down")}>{row.side === "buy" ? "Buy" : "Sell"}</td>
-                  <td className={cn("relative text-right font-medium", row.side === "buy" ? "text-up" : "text-down")}>
-                    <span aria-hidden className={cn("absolute inset-y-0.5 right-0 -mr-1.5 rounded-sm opacity-15", row.side === "buy" ? "bg-up" : "bg-down")} style={{ width: `${(Math.sqrt(row.usd) / biggest) * 100}%` }} />
-                    {inSol && solana && solUsd > 0 ? `${(row.usd / solUsd).toFixed(2)} SOL` : money(row.usd)}
-                  </td>
-                  <td className="hidden text-right text-muted sm:table-cell">{compact(row.amount)}</td>
-                  <td className="text-right text-muted">{supply > 0 ? money(row.price * supply) : price(row.price)}</td>
-                  <td className="py-1 pr-3 pl-3">
-                    <span className="flex items-center gap-1">
-                      {solana ? (
-                        <button type="button" onClick={() => onWallet(row.wallet)} className="text-muted hover:text-fg hover:underline">
-                          {shortAddr(row.wallet)}
-                        </button>
-                      ) : (
-                        <span className="text-muted">{shortAddr(row.wallet)}</span>
-                      )}
-                      {tags.map((tag) => (
-                        <span key={tag} className={cn("rounded px-1 text-[0.625rem] font-bold", TAG_TONE[tag])}>
-                          {TAPE_TAGS[tag]}
-                        </span>
-                      ))}
-                    </span>
-                  </td>
+        <div onPointerEnter={(event) => event.pointerType === "mouse" && setHeld(tape.rows)} onPointerLeave={() => setHeld(null)}>
+          {look === "split" ? (
+            <div className="grid grid-cols-2 divide-x divide-line">
+              <SideList side="buy" rows={shown} {...shared} />
+              <SideList side="sell" rows={shown} {...shared} />
+            </div>
+          ) : (
+            <table className="w-full text-xs tabular-nums">
+              <thead className="text-left text-[0.6875rem] text-faint">
+                <tr>
+                  <th className="py-1 pl-3 font-normal">Age</th>
+                  <th className="font-normal">Side</th>
+                  <th className="text-right font-normal">Value</th>
+                  <th className="hidden text-right font-normal sm:table-cell">Tokens</th>
+                  <th className="text-right font-normal">MC</th>
+                  <th className="py-1 pr-3 pl-3 font-normal">Wallet</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {shown.slice(0, 150).map(({ row, tags }) => (
+                  <tr key={row.id} className={cn("border-t border-line/50 hover:bg-raise", tags.includes("dev") && row.side === "sell" && "bg-down/10", isNew(row) && (row.side === "buy" ? "tape-buy" : "tape-sell"))}>
+                    <td className="py-1 pl-3 text-faint">
+                      <When row={row} chain={token.chain} now={now} />
+                    </td>
+                    <td className={cn("font-medium", row.side === "buy" ? "text-up" : "text-down")}>{row.side === "buy" ? "Buy" : "Sell"}</td>
+                    <td className={cn("relative text-right font-medium", row.side === "buy" ? "text-up" : "text-down")}>
+                      <span aria-hidden className={cn("absolute inset-y-0.5 right-0 -mr-1.5 rounded-sm opacity-15", row.side === "buy" ? "bg-up" : "bg-down")} style={{ width: `${(Math.sqrt(row.usd) / biggest) * 100}%` }} />
+                      {size(row)}
+                    </td>
+                    <td className="hidden text-right text-muted sm:table-cell">{compact(row.amount)}</td>
+                    <td className="text-right text-muted">{mc(row)}</td>
+                    <td className="py-1 pr-3 pl-3">
+                      <Who row={row} tags={tags} onWallet={shared.onWallet} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       ) : (
         <p className="p-4 text-center text-xs text-muted">{tape.rows.length ? "No swaps match those filters." : tape.failed ? "The swap feed isn't answering. Trying again…" : tape.at ? "No swaps in the last 24 hours." : token.pair && token.chain !== "paper" ? "Loading swaps…" : "This coin has no public swap feed."}</p>
       )}
@@ -185,8 +215,66 @@ function TapeTab({ token, tape, who, solUsd, onWallet }: { token: Token; tape: T
   );
 }
 
-function age(at: number) {
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+/** Came in on the live socket just now, so it gets a brief wash of colour. */
+const isNew = (row: TapeRow) => row.id.startsWith("live:") && Date.now() - row.at < 5_000;
+
+function When({ row, chain, now }: { row: TapeRow; chain: string; now: number }) {
+  const href = explorerTx(chain, row.tx);
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" title={new Date(row.at).toLocaleTimeString()} className="hover:text-fg hover:underline">
+      {age(row.at, now)}
+    </a>
+  ) : (
+    age(row.at, now)
+  );
+}
+
+function Who({ row, tags, onWallet }: Shown & { onWallet?: (address: string) => void }) {
+  return (
+    <span className="flex items-center gap-1">
+      {onWallet ? (
+        <button type="button" onClick={() => onWallet(row.wallet)} className="text-muted hover:text-fg hover:underline">
+          {shortAddr(row.wallet)}
+        </button>
+      ) : (
+        <span className="text-muted">{shortAddr(row.wallet)}</span>
+      )}
+      {tags.map((tag) => (
+        <span key={tag} className={cn("rounded px-1 text-[0.625rem] font-bold", TAG_TONE[tag])}>
+          {TAPE_TAGS[tag]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function SideList({ side, rows, now, chain, biggest, size, mc, onWallet }: { side: TapeRow["side"]; rows: Shown[]; now: number; chain: string; biggest: number; size: (row: TapeRow) => string; mc: (row: TapeRow) => string; onWallet?: (address: string) => void }) {
+  const own = rows.filter(({ row }) => row.side === side).slice(0, 100);
+  return (
+    <section aria-label={side === "buy" ? "Buys" : "Sells"} className="min-w-0 text-xs tabular-nums">
+      <h3 className={cn("px-3 py-1 text-[0.6875rem] font-semibold", side === "buy" ? "text-up" : "text-down")}>{side === "buy" ? "Buys" : "Sells"}</h3>
+      <ul>
+        {own.map(({ row, tags }) => (
+          <li key={row.id} className={cn("relative flex items-center gap-3 border-t border-line/50 px-3 py-1 hover:bg-raise", isNew(row) && (side === "buy" ? "tape-buy" : "tape-sell"))}>
+            <span aria-hidden className={cn("pointer-events-none absolute inset-y-0.5 left-0 rounded-r-sm opacity-15", side === "buy" ? "bg-up" : "bg-down")} style={{ width: `${(Math.sqrt(row.usd) / biggest) * 100}%` }} />
+            <span className="w-7 shrink-0 text-faint">
+              <When row={row} chain={chain} now={now} />
+            </span>
+            <span className={cn("font-medium", side === "buy" ? "text-up" : "text-down")}>{size(row)}</span>
+            <span className="ml-auto text-muted max-sm:hidden">{mc(row)}</span>
+            <span className="max-md:hidden">
+              <Who row={row} tags={tags} onWallet={onWallet} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {own.length ? null : <p className="px-3 py-2 text-faint">None yet.</p>}
+    </section>
+  );
+}
+
+function age(at: number, now: number) {
+  const s = Math.max(0, Math.round((now - at) / 1000));
   return s < 60 ? `${s}s` : s < 3_600 ? `${Math.floor(s / 60)}m` : s < 86_400 ? `${Math.floor(s / 3_600)}h` : `${Math.floor(s / 86_400)}d`;
 }
 

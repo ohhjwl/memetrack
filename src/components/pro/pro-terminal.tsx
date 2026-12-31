@@ -19,7 +19,8 @@ import { usePoolTape } from "@/lib/pool-tape";
 import { volumeDelta, type TapeWho } from "@/lib/pro-tape-core";
 import { bondingEstimate } from "@/lib/pulse";
 import { LIVE_MS, useRugWatch } from "@/lib/rug-watch";
-import { readFunding } from "@/lib/rug-watch-core";
+import { readFunding, readWatch } from "@/lib/rug-watch-core";
+import { scoreRug } from "@/lib/safety";
 import { cn, money } from "@/lib/utils";
 
 const PRICE_MS = 4_000;
@@ -116,7 +117,7 @@ export function ProTerminal(props: ProTerminalProps) {
 
   const solana = token?.chain === "solana";
   const mint = solana ? token!.address : null;
-  const tape = usePoolTape(token);
+  const tape = usePoolTape(token, exec?.live.solUsd ?? 0);
   const { board, loading: boardLoading } = useHolders(token?.chain ?? "", token?.address ?? null, HOLDERS_MS);
   const { check } = useLaunchCheck(mint, true);
   const watch = useRugWatch(mint, LIVE_MS).watch;
@@ -203,10 +204,18 @@ export function ProTerminal(props: ProTerminalProps) {
           facts={{
             top10: board ? readBoard(board).top10Pct : props.rug?.holders.length ? props.rug.holders.slice(0, 10).reduce((sum, row) => sum + row.pct, 0) : null,
             dev: watch?.dev.nowPct ?? board?.dev.nowPct ?? null,
+            insiders: watch ? readWatch(watch).insiderPct : null,
+            snipers: watch?.snipers.nowPct ?? null,
+            bundle: watch?.bundle.nowPct ?? null,
+            holders: board?.totalHolders ?? props.rug?.totalHolders ?? null,
+            safety: props.rug ? scoreRug(props.rug, check, watch) : null,
+            locked: props.rug?.locked ?? null,
+            curve: bondingEstimate(token),
             mintOn: props.rug?.mintOn ?? null,
             freezeOn: props.rug?.freezeOn ?? null,
             loading: props.rugLoading || boardLoading,
           }}
+          last={tape.rows[0] ?? null}
           starred={props.starred}
           onStar={props.onStar}
           onCopy={props.onCopy}
