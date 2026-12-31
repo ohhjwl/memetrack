@@ -3,13 +3,12 @@ import { footPrice, groupCells, volumeProfile, type ChartType, type FootCell, ty
 import { money } from "@/lib/utils";
 
 /** Chart types the chart library doesn't have, drawn on its canvas. */
-export type Paint = { up: string; down: string; line: string; fg: string; faint: string; panel: string };
+export type Paint = { up: string; down: string; line: string; fg: string; faint: string; panel: string; font: string };
 export type CanvasBar = CustomData<Time> & { bar: ShapedBar; cells?: FootCell[] };
 type Target = Parameters<ICustomSeriesPaneRenderer["draw"]>[0];
 type Spot = { x: number; row: CanvasBar };
 type Y = (price: number) => number;
 
-const FONT = "Inter, ui-sans-serif, system-ui, sans-serif";
 /** "#rrggbb" or any other CSS colour, at this strength. */
 export const faded = (colour: string, strength: number) => `color-mix(in srgb, ${colour} ${Math.round(strength * 100)}%, transparent)`;
 
@@ -156,7 +155,7 @@ function footprintCells(ctx: Ctx, spots: Spot[], y: Y, gap: number, paint: Paint
   const size = GROUPS.find((n) => n * unit >= 13) ?? GROUPS[GROUPS.length - 1];
   const wide = Math.max(3, gap * 0.92);
   const text = wide >= 64;
-  ctx.font = `10px ${FONT}`;
+  ctx.font = `10px ${paint.font}`;
   ctx.textBaseline = "middle";
   for (const { x, row } of spots) {
     const { bar } = row;
@@ -236,7 +235,7 @@ export class ProfileLayer implements ISeriesPrimitive<Time> {
         if (i !== profile.busiest) return;
         ctx.fillStyle = faded(paint.fg, 0.35);
         ctx.fillRect(0, (a + b) / 2, mediaSize.width, 1);
-        ctx.font = `10px ${FONT}`;
+        ctx.font = `10px ${paint.font}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
         ctx.fillStyle = paint.faint;

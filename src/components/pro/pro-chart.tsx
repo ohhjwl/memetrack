@@ -55,7 +55,7 @@ function paintOf(node: Element): Paint {
   // Pro's colours are set on the terminal, not on the page, so read them here.
   const css = getComputedStyle(node);
   const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  return { up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
+  return { font: css.fontFamily, up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
 }
 
 /** Candles for one coin and interval, refreshed on the interval's own clock and ticked by the live price. */
@@ -289,7 +289,7 @@ export function ProChartView({
     const cross = { color: `${paint.faint}99`, width: 1 as const, style: lib.LineStyle.Dashed, labelBackgroundColor: "#2b323c" };
     const chart = lib.createChart(node, {
       autoSize: true,
-      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: paint.faint, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", fontSize: 10, attributionLogo: false, panes: { separatorColor: paint.line, separatorHoverColor: `${paint.faint}33`, enableResize: true } },
+      layout: { background: { type: lib.ColorType.Solid, color: "transparent" }, textColor: paint.faint, fontFamily: paint.font, fontSize: 10, attributionLogo: false, panes: { separatorColor: paint.line, separatorHoverColor: `${paint.faint}33`, enableResize: true } },
       grid: { vertLines: { color: paint.line }, horzLines: { color: paint.line } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.13, bottom: 0.16 } },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: frameSpec(frame).bucket < 60, rightOffset: 4, minBarSpacing: 0.5 },
@@ -341,7 +341,7 @@ export function ProChartView({
     chart.panes().forEach((item, i) => {
       item.setStretchFactor(i === 0 ? 4 : 1);
       const label = i ? LOWER_PANES.find((row) => row.id === wantPanes[i - 1])?.label : null;
-      if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }] });
+      if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: paint.font }] });
     });
     const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: "#0b0e11", title: "" });
     // Footprints need room for their numbers; few, fat Kagi and P&F columns stay a sensible width.

@@ -626,6 +626,46 @@ html:not([data-safecolors="on"]) .pro-mode {
   --color-pay: var(--color-up);
 }
 
+/*
+ * Pro Mode's bare look: black, square, one typeface with fixed-width digits, hairlines and no
+ * decoration. All of it is this block, so taking the "pro-raw" class off in discover.tsx brings the
+ * softer look back.
+ */
+.pro-raw {
+  --font-sans: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: var(--font-sans);
+  --color-bg: #000;
+  --color-panel: #000;
+  --color-raise: #0e0e0e;
+  --color-chip: #1f1f1f;
+  --color-line: #262626;
+  --color-edge: #6b6b6b;
+  --color-grid: #131313;
+  --color-fg: #ececec;
+  --color-muted: #a6a6a6;
+  --color-faint: #878787;
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.pro-raw *,
+.pro-raw *::before,
+.pro-raw *::after {
+  border-radius: 0 !important;
+}
+.pro-raw .pro-dense [role="tab"],
+.pro-raw .pro-dense th {
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+/* Tighter rows where there's a mouse. Phones and tablets keep their finger-sized buttons. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .pro-raw .pro-dense {
+    --spacing: 0.215rem;
+    --text-xs: 0.6875rem;
+    --text-sm: 0.75rem;
+  }
+}
+
 /* What the pointer grabs on a drawing: the same shape again, fat and unseen. */
 .draw-hit {
   cursor: move;

@@ -170,7 +170,7 @@ export function ProTerminal(props: ProTerminalProps) {
     </button>
   );
   const rail = (
-    <div className={cn("min-h-0 w-full flex-col lg:w-72 lg:shrink-0 lg:border-line", prefs.railSide === "left" ? "lg:border-r" : "lg:border-l", pane === "feed" ? "flex" : "hidden", narrowRail ? "lg:max-xl:flex" : "lg:max-xl:hidden", prefs.rail ? "xl:flex" : "xl:hidden")}>
+    <div className={cn("min-h-0 w-full flex-col lg:w-[17.5rem] lg:shrink-0 lg:border-line", prefs.railSide === "left" ? "lg:border-r" : "lg:border-l", pane === "feed" ? "flex" : "hidden", narrowRail ? "lg:max-xl:flex" : "lg:max-xl:hidden", prefs.rail ? "xl:flex" : "xl:hidden")}>
       <AlphaRail
         tokens={tokens}
         openToken={token}
@@ -196,7 +196,7 @@ export function ProTerminal(props: ProTerminalProps) {
   );
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="pro-dense flex min-h-0 min-w-0 flex-1 flex-col">
       <h2 className="sr-only">Pro Mode terminal</h2>
       {token ? (
         <TokenBar
