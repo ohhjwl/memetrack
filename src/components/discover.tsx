@@ -31,7 +31,7 @@ import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CalloutsView, CoinChart, CreateCoin, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, LearnDesk, PaperDesk, preloadViews, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -105,6 +105,8 @@ import { walletPauseMessage } from "@/lib/site-controls";
 import { FirstTradeGuide, GuidesSheet, WelcomeSheet } from "@/components/onboarding";
 import { ONBOARDING_KEY, advance, currentStep, freshState, guideLot, markRead, markStep, pickStarterCoin, readOnboarding, shouldWelcome, type OnboardingState } from "@/lib/onboarding-core";
 import type { GuideAction } from "@/lib/guides";
+import { isComparable } from "@/lib/coin-compare-core";
+import { takeCompareLink, useComparePicks } from "@/lib/use-coin-compare";
 import { useBackClose } from "@/lib/back-close";
 import { WatchAlertSheet, WatchlistPanel } from "@/components/watchlist-panel";
 import { useTokensById, useWatchAlerts, useWatchedTokens } from "@/lib/use-watch-alerts";
@@ -116,7 +118,7 @@ import { LEGAL_DOCS, LEGAL_UPDATED, LegalBody, type LegalDoc } from "@/component
 
 type FilterId = "trending" | "new" | "launches" | "held" | "graduated" | "bonding" | "watch" | "perps" | "pulse" | "made";
 type MobilePane = "hot" | "tokens" | "traders" | "feed";
-type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts" | "create";
+type View = "discover" | "settings" | "paper" | "wallets" | "contest" | "copy" | "admin" | "chain" | "learn" | "market" | "callouts" | "create" | "compare";
 type SavedView = { name: string; filter: FilterId; chain: string; sort: CoinSort; windowKey: WindowKey; up?: boolean; mcMin?: string; mcMax?: string };
 
 const WINDOWS: { id: WindowKey; label: string }[] = [
@@ -506,8 +508,9 @@ export function Discover() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copyReady, me?.userId, stored]);
 
+  const compare = useComparePicks();
   const startRead = useRef(false);
-  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain|market|callouts.
+  // Home-screen shortcuts and short links open a section: /app?tab=tokens|traders|feed|hot|portfolio|copy|learn|settings|wallets|contest|chain|market|callouts|compare.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
@@ -524,7 +527,7 @@ export function Discover() {
     startRead.current = true;
     if (first && ![...params.keys()].some((key) => key !== "source")) {
       const chosen = readDeskPrefs();
-      setView(chosen.start);
+      setView(takeCompareLink() ? "compare" : chosen.start);
       setFilter(chosen.startFilter);
       setWindowKey(chosen.startWindow);
     }
@@ -539,7 +542,10 @@ export function Discover() {
     else if (tab === "create") setView("create");
     else if (tab === "market") setView("market");
     else if (tab === "callouts") setView("callouts");
+    else if (tab === "compare") setView("compare");
     else if (tab === "hot" || tab === "tokens" || tab === "traders" || tab === "feed") setPane(tab);
+    // Read by useComparePicks, whose effect runs before this one.
+    if (tab === "compare") params.delete("coins");
     params.delete("tab");
     params.delete("source");
     const rest = params.toString();
@@ -1361,6 +1367,14 @@ export function Discover() {
     const have = new Set(deskTokens.map((token) => token.id));
     return [...deskTokens, ...watchedTokens.list.filter((token) => !have.has(token.id))];
   }, [deskTokens, watchedTokens.list]);
+
+  // Coins the Compare tab offers before you type: opened lately, starred, then trending.
+  const compareIdeas = useMemo(() => {
+    if (view !== "compare") return [];
+    const byId = new Map(paletteCoins.map((token) => [token.id, token]));
+    const first = [...recentCoins.slice(0, 4), ...watch.slice(0, 4)].flatMap((id) => byId.get(id) ?? []);
+    return [...new Set([...first, ...deskTokens.slice(0, 20)])];
+  }, [view, paletteCoins, recentCoins, watch, deskTokens]);
 
   const visible = useMemo(() => {
     let rows = deskTokens.filter((token) => chain === "all" || token.chain === chain);
@@ -3672,6 +3686,8 @@ export function Discover() {
           onPaperBuy={paperOn ? (token, usd) => tradeBuy(token, usd, "quick") : null}
           sizes={quickUsd}
         />
+      ) : view === "compare" ? (
+        <CompareView picks={compare.picks} pool={priced} suggestions={compareIdeas} onAdd={(token) => compare.add(token.id)} onRemove={compare.remove} onOpen={setSelected} />
       ) : view === "admin" ? (
         <AdminDesk onClose={() => setView("discover")} />
       ) : view === "paper" ? (
@@ -3955,7 +3971,7 @@ export function Discover() {
           }
           if (id === "desk-settings") return openSettingsTab("desk");
           if (id === "display-settings") return openSettingsTab("display");
-          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", settings: "settings" };
+          const views: Record<string, View> = { market: "market", callouts: "callouts", portfolio: "paper", wallets: "wallets", chain: "chain", copy: "copy", contest: "contest", learn: "learn", create: "create", compare: "compare", settings: "settings" };
           if (views[id]) return setView(views[id]);
           setView("discover");
           if (id === "launches") {
@@ -4084,6 +4100,20 @@ export function Discover() {
             onStar: () => toggleWatch(selected),
             onAlerts: () => setAlertFor(selected),
           }}
+          onCompare={
+            isComparable(selected.id)
+              ? () => {
+                  const dropped = compare.add(selected.id);
+                  if (dropped) {
+                    const name = priced.find((token) => token.id === dropped)?.symbol;
+                    toast(`${selected.symbol} replaced ${name ?? "the oldest coin"}`, { description: "Compare holds three coins at a time." });
+                  }
+                  setSelected(null);
+                  setTrader(null);
+                  setView("compare");
+                }
+              : undefined
+          }
           madeCoin={{
             onTrader: (id) => {
               setSelected(null);

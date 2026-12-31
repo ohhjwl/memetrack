@@ -16,6 +16,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-31-compare-coins",
+    date: "2026-12-31",
+    title: "Compare coins side by side",
+    points: [
+      "The new Compare page puts two or three coins next to each other on safety, holders, volume and size, and marks which one is ahead on each figure.",
+      "One chart draws them all from the same starting point, over 1 hour to 30 days, so a $50K coin and a $500M coin can be compared fairly.",
+      "Start from the Compare button on any coin page, or search for coins by name, ticker or address. Copy link shares the comparison.",
+    ],
+    path: "/app?tab=compare",
+  },
+  {
     id: "2026-12-23-market-callouts",
     date: "2026-12-23",
     title: "Market and Callouts pages, your own layouts, deeper settings",
