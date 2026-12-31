@@ -609,7 +609,10 @@ html[data-motion="reduce"] .perp-mask {
   --color-panel: #111418;
   --color-raise: #181c22;
   --color-chip: #232932;
-  --color-line: #20262e;
+  --color-line: #1d232b;
+  /* Outline of a picked control, and the chart grid, which should sit well behind the price. */
+  --color-edge: #343d49;
+  --color-grid: #171c22;
   --color-fg: #f2f5f8;
   --color-muted: #a9b2bf;
   --color-faint: #8993a1;

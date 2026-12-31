@@ -5,11 +5,13 @@
  */
 
 import { isFrameId, type FrameId } from "./chart-core.ts";
+import { BOX_CHOICES, isChartType, type ChartType } from "./chart-types-core.ts";
 
 export type DeskMode = "lite" | "pro";
 export type ProDesk = "spot" | "perps";
 export type ChartGrid = 1 | 2 | 4;
-export type LowerPane = "delta" | "rsi" | "depth";
+export type LowerPane = "delta" | "cvd" | "rsi" | "macd" | "depth";
+export type Overlay = "ema" | "bb" | "vwap" | "profile";
 export type ProFill = "paper" | "wallet";
 
 export type ProPrefs = {
@@ -26,6 +28,12 @@ export type ProPrefs = {
   frame: FrameId;
   /** Panes under the main chart. */
   lower: LowerPane[];
+  /** Drawn over the price on every chart. */
+  overlays: Overlay[];
+  /** Chart type of each cell, main chart first. */
+  chartTypes: ChartType[];
+  /** Box size in percent for Renko and the other price-only charts. 0 picks one. */
+  box: number;
   fill: ProFill;
   /** Coins in chart cells 2 to 4 (cell 1 is always the open coin). */
   cells: string[];
@@ -48,6 +56,9 @@ export const DEFAULT_PRO: ProPrefs = {
   railSide: "left",
   frame: "1m",
   lower: ["delta"],
+  overlays: [],
+  chartTypes: ["candles", "candles", "candles", "candles"],
+  box: 0,
   fill: "paper",
   cells: [],
   jito: false,
@@ -56,10 +67,19 @@ export const DEFAULT_PRO: ProPrefs = {
   quickSol: 0.1,
 };
 
-export const LOWER_PANES: { id: LowerPane; label: string }[] = [
-  { id: "delta", label: "Volume delta" },
-  { id: "rsi", label: "RSI" },
-  { id: "depth", label: "Depth" },
+export const LOWER_PANES: { id: LowerPane; label: string; note: string }[] = [
+  { id: "delta", label: "Volume delta", note: "Bought minus sold, per bar" },
+  { id: "cvd", label: "Cumulative delta", note: "Bought minus sold, added up" },
+  { id: "rsi", label: "RSI", note: "14 bars" },
+  { id: "macd", label: "MACD", note: "12, 26, 9" },
+  { id: "depth", label: "Depth", note: "What each size would move the price" },
+];
+
+export const OVERLAYS: { id: Overlay; label: string; note: string }[] = [
+  { id: "ema", label: "Moving averages", note: "EMA 9 and 21" },
+  { id: "bb", label: "Bollinger Bands", note: "20 bars, 2 deviations" },
+  { id: "vwap", label: "VWAP", note: "Average price by volume" },
+  { id: "profile", label: "Volume profile", note: "Volume at each price on screen" },
 ];
 
 function num(value: unknown, min: number, max: number, fallback: number) {
@@ -84,6 +104,13 @@ export function readPro(raw: string | null): ProPrefs {
     railSide: row.railSide === "right" ? "right" : "left",
     frame: isFrameId(row.frame) ? row.frame : DEFAULT_PRO.frame,
     lower,
+    overlays: Array.isArray(row.overlays) ? OVERLAYS.map((item) => item.id).filter((id) => (row.overlays as unknown[]).includes(id)) : [],
+    chartTypes: DEFAULT_PRO.chartTypes.map((fallback, i) => {
+      const saved = Array.isArray(row.chartTypes) ? (row.chartTypes as unknown[])[i] : null;
+      // Only the open coin has a swap feed to build a footprint from.
+      return isChartType(saved) && (i === 0 || saved !== "footprint") ? saved : fallback;
+    }),
+    box: BOX_CHOICES.includes(row.box as number) ? (row.box as number) : 0,
     fill: row.fill === "wallet" ? "wallet" : "paper",
     cells: Array.isArray(row.cells) ? row.cells.filter((id): id is string => typeof id === "string" && id.includes(":") && id.length < 90).slice(0, 3) : [],
     jito: row.jito === true,
