@@ -1,6 +1,7 @@
 import { readLogMessage, swapRow, tradesFromLogs, isPumpVenue, watchedAddress, type LiveCoin } from "@/lib/live-trades-core";
 import type { TapeRow } from "@/lib/pro-tape-core";
 import { rpc } from "@/lib/solana-rpc";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import type { ParsedTx } from "@/lib/wallet-tracker-core";
 
 /** The same free public server the browser already uses for Solana. No key. */
@@ -37,7 +38,7 @@ export function watchTrades(input: { dex: string; coin: () => LiveCoin; onRows: 
     reading = true;
     while (!stop && waiting.length) {
       const signature = waiting.pop()!;
-      const body = await rpc<{ result: ParsedTx | null }>("getTransaction", [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 1 }]).catch(() => null);
+      const body = await rpc<{ result: ParsedTx | null }>("getTransaction", [signature, TX_READ]).catch(() => null);
       const row = swapRow(body?.result, signature, input.coin());
       if (row) add([row]);
       await new Promise((done) => setTimeout(done, READ_GAP_MS));
