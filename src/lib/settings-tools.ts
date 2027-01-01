@@ -52,6 +52,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { tab: "display", label: "Blue and orange instead of green and red", terms: "colour blind color blindness deuteranopia protanopia accessibility safe" },
   { tab: "display", label: "Roomier text", terms: "spacing dyslexia letter line height accessibility readability" },
   { tab: "display", label: "Bigger buttons", terms: "touch target size tap motor tremor accessibility" },
+  { tab: "display", label: "Button shape", terms: "buttons square round circle rounded corners pill style" },
   { tab: "display", label: "Underline links", terms: "accessibility readability" },
   { tab: "display", label: "Single-key shortcuts", terms: "keyboard hotkeys speech input accessibility turn off" },
   { tab: "display", label: "Theme", terms: "colours colors dark ink lime grey preset" },
@@ -86,6 +87,7 @@ export function searchSettings(query: string, index: SettingsEntry[] = SETTINGS_
  */
 export const DEVICE_SETTING_KEYS = [
   "mt-desk-prefs",
+  "mt-desk-mode",
   "mt-my-layouts",
   "mt-callouts-page",
   "mt-theme",

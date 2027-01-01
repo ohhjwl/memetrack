@@ -1,3 +1,4 @@
+import { coinLinks, type CoinLinks, type RawLinks } from "./x-links-core.ts";
 import { upstreamFetch } from "@/lib/upstream";
 import { fromGoPlus, pickGoPlus, type GoPlusResponse } from "@/lib/evm-safety-core";
 import { balanceByChain, FLOOR_CHAINS, TRENDING_FLOORS, KNOWN_CHAINS, CHAINS as CHAIN_META, geckoTokenAddress, isMemeCandidate, looksLikeMeme, type EvmChainId } from "@/lib/chains";
@@ -30,6 +31,8 @@ export type Token = {
   buys5: number;
   sells5: number;
   description?: string;
+  /** The coin's own pages, as its team listed them on DexScreener. */
+  links?: CoinLinks;
 };
 
 export type Major = { symbol: string; price: number; change: number };
@@ -83,7 +86,7 @@ type DexPair = {
   marketCap?: number;
   fdv?: number;
   pairCreatedAt?: number;
-  info?: { imageUrl?: string; header?: string };
+  info?: { imageUrl?: string; header?: string } & RawLinks;
   txns?: Partial<Record<WindowKey, { buys?: number; sells?: number }>>;
 };
 
@@ -137,6 +140,7 @@ function toToken(pair: DexPair, meta?: FeedMeta): Token | null {
     buys5: pair.txns?.m5?.buys ?? 0,
     sells5: pair.txns?.m5?.sells ?? 0,
     description: meta?.description,
+    links: coinLinks(pair.info),
   };
 }
 
@@ -549,6 +553,7 @@ export async function refreshTokens(tokens: Token[]): Promise<Token[]> {
       image: next.image || old.image,
       header: next.header || old.header,
       description: old.description,
+      links: next.links ?? old.links,
     };
   });
 }

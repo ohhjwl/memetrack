@@ -71,3 +71,25 @@ export async function sendSigned(bytes: Uint8Array): Promise<string> {
   if (signature) return signature;
   throw new Error(body.error ? rpcErrorText(body.error) : "Solana RPC did not answer");
 }
+
+/**
+ * Send signed bytes privately through Jito (/api/jito). A clear "no" throws, and nothing was sent.
+ * With no answer it may be on its way, so the signature is handed back to be followed, like a send
+ * that went through: trying again could buy twice.
+ */
+export async function sendPrivate(bytes: Uint8Array): Promise<string> {
+  let raw = "";
+  for (const b of bytes) raw += String.fromCharCode(b);
+  const own = signatureOf(bytes);
+  let res: Response;
+  try {
+    res = await fetch("/api/jito", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tx: btoa(raw) }) });
+  } catch (err) {
+    if (own) return own;
+    throw err;
+  }
+  const body = (await res.json().catch(() => null)) as { signature?: string; error?: string } | null;
+  if (res.ok && body?.signature) return body.signature;
+  if (own && res.status >= 500 && res.status !== 502) return own;
+  throw new Error(`Private send refused: ${body?.error ?? `error ${res.status}`}`);
+}

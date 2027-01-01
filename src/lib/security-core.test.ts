@@ -22,6 +22,7 @@ import {
   tooManyMessage,
   type SwapMessage,
 } from "./security-core.ts";
+import { JITO_TIP_ACCOUNTS } from "./jito-core.ts";
 import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "./solana-programs.ts";
 
 /* ---------- rate limits ---------- */
@@ -41,6 +42,7 @@ test("routes map to their buckets; signed and self-limited routes are skipped", 
   assert.equal(classifyRequest("/api/auth/sign-in/email")[0].name, "auth");
   assert.equal(classifyRequest("/api/share-image/abc")[0].name, "image");
   assert.equal(classifyRequest("/api/jupiter/swap/v1/quote")[0].name, "jupiter");
+  assert.equal(classifyRequest("/api/jito")[0].name, "jito");
   assert.equal(classifyRequest("/api/solana")[0].name, "solana");
   assert.equal(classifyRequest("/api/health")[0].name, "health");
   assert.equal(classifyRequest("/api/alerts/run")[0].name, "cron");
@@ -168,6 +170,23 @@ test("SOL can only go into your own wrapped SOL account", () => {
   assert.match(String(checkSwapMessage(viaTable, USER, WSOL)), /sends SOL somewhere other/);
   const assign = { ...msg, instructions: [...msg.instructions, { programIdIndex: sys, accounts: [0], data: new Uint8Array([1, 0, 0, 0, ...new Uint8Array(32)]) }] };
   assert.match(String(checkSwapMessage(assign, USER, WSOL)), /does something with your SOL/);
+});
+
+test("a Jito tip passes only when it was asked for, once, to Jito, and no higher", () => {
+  const base = buyMessage();
+  const sys = base.staticKeys.indexOf(SYSTEM_PROGRAM);
+  const withTip = (to: string, lamports: number, times = 1): SwapMessage => {
+    const staticKeys = [...base.staticKeys, to];
+    const ix = { programIdIndex: sys, accounts: [0, staticKeys.length - 1], data: transfer(lamports) };
+    return { ...base, staticKeys, instructions: [...base.instructions, ...Array.from({ length: times }, () => ix)] };
+  };
+  const [jito] = JITO_TIP_ACCOUNTS;
+  assert.equal(checkSwapMessage(withTip(jito, 1_000_000), USER, WSOL, 1_000_000), null);
+  assert.match(String(checkSwapMessage(withTip(jito, 1_000_000), USER, WSOL)), /sends SOL somewhere other/);
+  assert.match(String(checkSwapMessage(withTip(jito, 1_000_001), USER, WSOL, 1_000_000)), /tips more/);
+  assert.match(String(checkSwapMessage(withTip(jito, 500_000, 2), USER, WSOL, 1_000_000)), /sends SOL somewhere other/);
+  assert.match(String(checkSwapMessage(withTip(POOL, 1_000), USER, WSOL, 1_000_000)), /sends SOL somewhere other/);
+  assert.match(String(checkSwapMessage(base, USER, WSOL, 1_000_000)), /tip is missing/);
 });
 
 test("token program calls are limited to wrap/unwrap back to you", () => {

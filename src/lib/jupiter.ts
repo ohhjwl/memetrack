@@ -1,8 +1,9 @@
 import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
 import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
 import { checkSwapMessage } from "@/lib/security-core";
-import { rpc, sendSigned } from "@/lib/solana-rpc";
+import { rpc, sendPrivate, sendSigned } from "@/lib/solana-rpc";
 import { TX_READ } from "@/lib/solana-rpc-core";
+import { cleanTip } from "@/lib/jito-core";
 import {
   AUTO_SLIPPAGE,
   clampSlippage,
@@ -36,6 +37,13 @@ export function setSlippageBps(next: number) {
 
 export function setPrioritySetting(next: PrioritySetting) {
   prioritySetting = next;
+}
+
+/** Jito tip in lamports while Pro Mode's private sending is on; 0 = swaps go out the normal way. */
+let jitoTip = 0;
+
+export function setJitoTip(lamports: number) {
+  jitoTip = cleanTip(lamports);
 }
 
 export function currentPriority(): PrioritySetting {
@@ -288,7 +296,7 @@ function bytesOf(
 }
 
 /** Why a Jupiter swap transaction must not be signed, or null when it is a plain swap. */
-async function refuseSwapTx(tx: import("@solana/web3.js").VersionedTransaction, owner: string): Promise<string | null> {
+async function refuseSwapTx(tx: import("@solana/web3.js").VersionedTransaction, owner: string, tip = 0): Promise<string | null> {
   try {
     const { PublicKey } = await import("@solana/web3.js");
     const [wsol] = await PublicKey.findProgramAddress(
@@ -308,6 +316,7 @@ async function refuseSwapTx(tx: import("@solana/web3.js").VersionedTransaction, 
       },
       owner,
       wsol.toBase58(),
+      tip,
     );
   } catch {
     return "it could not be read.";
@@ -564,6 +573,10 @@ async function quoteAndSend(
   const stage = opts.onStage ?? (() => {});
   const slip = effectiveSlippage(opts.slippageBps ?? slippageSetting, opts.context ?? { liquidityUsd: 0, sizeUsd: 0 });
   const priority = opts.priority ?? prioritySetting;
+  // Read once: turning the switch while the wallet is open must not change how this swap is sent.
+  const tip = jitoTip;
+  if (tip > 0 && !injected.signTransaction)
+    return fail("build", "This wallet can't sign without sending, which private sending needs. Turn Anti-MEV off to use it.", slip);
   stage("quote");
   let quoteRes: Response;
   try {
@@ -585,7 +598,8 @@ async function quoteAndSend(
       "[memetrack] Jupiter quote came back without the platform fee.",
       quote.platformFee,
     );
-  const prioritizationFeeLamports = priorityFeeParam(priority);
+  // Jupiter takes a priority fee or a Jito tip, not both.
+  const prioritizationFeeLamports = tip > 0 ? { jitoTipLamports: tip } : priorityFeeParam(priority);
   let swapRes: Response;
   try {
     swapRes = await jupFetch("/swap/v1/swap", {
@@ -628,14 +642,23 @@ async function quoteAndSend(
   const tx = VersionedTransaction.deserialize(raw);
   // Look before the wallet signs: a plain Jupiter swap, paid by you, SOL only into your own
   // wrapped SOL account. Anything else (a tampered relay or API answer) is stopped here.
-  const refused = await refuseSwapTx(tx, pubkey);
+  const refused = await refuseSwapTx(tx, pubkey, tip);
   if (refused) return fail("build", `MemeTrack stopped this transaction before signing: ${refused}`, slip);
   const outDecimals = await decimalsOf(outputMint);
   const view = quoteView(quote, outDecimals);
   stage("sign");
   let signature: string;
   try {
-    if (injected.signAndSendTransaction) {
+    if (tip > 0) {
+      // Sign only: the wallet would send it to the public queue. It goes to Jito and nowhere else.
+      const signed = await injected.signTransaction(tx);
+      stage("send");
+      try {
+        signature = await sendPrivate(signed.serialize());
+      } catch (err) {
+        return fail("send", err, slip);
+      }
+    } else if (injected.signAndSendTransaction) {
       // The wallet signs and sends in one step, so "send" shows once it hands back a signature.
       signature = (await injected.signAndSendTransaction(tx)).signature;
       stage("send");

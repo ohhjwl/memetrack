@@ -18,6 +18,8 @@ type CreateProps = ComponentProps<typeof import("@/components/create-coin").Crea
 type CalloutsProps = ComponentProps<typeof import("@/components/callouts-view").CalloutsView>;
 type CompareProps = ComponentProps<typeof import("@/components/compare-view").CompareView>;
 type JournalSheetProps = ComponentProps<typeof import("@/components/journal-sheet").JournalSheet>;
+type ProProps = ComponentProps<typeof import("@/components/pro/pro-terminal").ProTerminal>;
+type PerpsProps = ComponentProps<typeof import("@/components/pro/perps-terminal").PerpsTerminal>;
 type ChartProps = ComponentProps<typeof import("@/components/coin-chart").CoinChart>;
 
 const loadChart = () => import("@/components/coin-chart");
@@ -32,6 +34,8 @@ const LazyCreate = lazy(() => import("@/components/create-coin").then((m) => ({ 
 const LazyCallouts = lazy(() => import("@/components/callouts-view").then((m) => ({ default: m.CalloutsView })));
 const LazyCompare = lazy(() => import("@/components/compare-view").then((m) => ({ default: m.CompareView })));
 const LazyJournalSheet = lazy(() => import("@/components/journal-sheet").then((m) => ({ default: m.JournalSheet })));
+const LazyPro = lazy(() => import("@/components/pro/pro-terminal").then((m) => ({ default: m.ProTerminal })));
+const LazyPerps = lazy(() => import("@/components/pro/perps-terminal").then((m) => ({ default: m.PerpsTerminal })));
 const LazyTrader = lazy(() => loadTrader().then((m) => ({ default: m.TraderPanel })));
 const LazyChart = lazy(() => loadChart().then((m) => ({ default: m.CoinChart })));
 
@@ -139,6 +143,24 @@ export function CoinChart(props: ChartProps) {
   return (
     <Suspense fallback={<OverlayLoading label="Loading chart…" />}>
       <LazyChart {...props} />
+    </Suspense>
+  );
+}
+
+/** Pro Mode's terminal. Its own chunk, so Lite never downloads it. */
+export function ProTerminal(props: ProProps) {
+  return (
+    <Suspense fallback={<ViewLoading />}>
+      <LazyPro {...props} />
+    </Suspense>
+  );
+}
+
+/** Pro Mode's perps desk, a chunk of its own too. */
+export function PerpsTerminal(props: PerpsProps) {
+  return (
+    <Suspense fallback={<ViewLoading />}>
+      <LazyPerps {...props} />
     </Suspense>
   );
 }

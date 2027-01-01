@@ -237,6 +237,23 @@ html[data-underline="on"] footer a {
   text-underline-offset: 2px;
 }
 
+/* Button shape (Settings > Display). Unlayered, so it wins over the rounded-* utilities without touching
+   each button. Switches, colour swatches (.swatch) and heatmap tiles keep their own shape. */
+html[data-buttons="square"] :is(button, a, label, select, textarea, input:not([type="range"], [type="radio"], [type="color"]))[class*="rounded"]:not([role="switch"], .swatch),
+html[data-buttons="square"] :is(div, span, nav)[class*="rounded"]:is([class~="p-0.5"], [class~="p-1"]):has(> button),
+html[data-buttons="square"] .bottom-nav button > span.grid,
+html[data-buttons="square"] span:has(> button[class*="rounded-l-"]),
+html[data-buttons="square"] :is(.landing-cta, .landing-ghost, .landing-input, .skip-link) {
+  border-radius: 0;
+}
+
+/* 1.5rem is a full pill on anything up to 48px tall; taller, card-like buttons get soft corners, not a clipped oval. */
+html[data-buttons="round"] :is(button, a, select, input:not([type="range"], [type="radio"], [type="checkbox"], [type="color"]))[class*="rounded"]:not([role="switch"], .swatch, .heat-tile, [class*="rounded-l-"], [class*="rounded-r-"], [class*="rounded-t-"]),
+html[data-buttons="round"] :is(div, span, nav)[class*="rounded"]:is([class~="p-0.5"], [class~="p-1"]):has(> button),
+html[data-buttons="round"] .landing-input {
+  border-radius: 1.5rem;
+}
+
 /* Compact rows and wide pages (Settings > Desk). */
 .coin-row {
   padding-block: 0.5rem;
@@ -601,6 +618,101 @@ html[data-motion="reduce"] .perp-mask {
   .has-bottom-nav {
     --bottom-nav-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* Pro Mode: the terminal's own fixed palette, over whatever theme Lite uses. */
+.pro-mode {
+  --color-bg: #0b0e11;
+  --color-panel: #111418;
+  --color-raise: #181c22;
+  --color-chip: #232932;
+  --color-line: #1d232b;
+  /* Outline of a picked control, and the chart grid, which should sit well behind the price. */
+  --color-edge: #343d49;
+  --color-grid: #171c22;
+  --color-fg: #f2f5f8;
+  --color-muted: #a9b2bf;
+  --color-faint: #8993a1;
+}
+html:not([data-safecolors="on"]) .pro-mode {
+  --color-up: #00e676;
+  --color-down: #ff3b30;
+}
+/* --color-pay is worked out on :root, so it has to be worked out again here. */
+.pro-mode {
+  --color-pay: var(--color-up);
+}
+
+/*
+ * Pro Mode's bare look: black, square, one typeface with fixed-width digits, hairlines and no
+ * decoration. All of it is this block, so taking the "pro-raw" class off in discover.tsx brings the
+ * softer look back.
+ */
+.pro-raw {
+  --font-sans: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: var(--font-sans);
+  --color-bg: #000;
+  --color-panel: #000;
+  --color-raise: #0e0e0e;
+  --color-chip: #1f1f1f;
+  --color-line: #262626;
+  --color-edge: #6b6b6b;
+  --color-grid: #131313;
+  --color-fg: #ececec;
+  --color-muted: #a6a6a6;
+  --color-faint: #878787;
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.pro-raw *,
+.pro-raw *::before,
+.pro-raw *::after {
+  border-radius: 0 !important;
+}
+.pro-raw .pro-dense [role="tab"],
+.pro-raw .pro-dense th {
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+/* Tighter rows where there's a mouse. Phones and tablets keep their finger-sized buttons. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .pro-raw .pro-dense {
+    --spacing: 0.215rem;
+    --text-xs: 0.6875rem;
+    --text-sm: 0.75rem;
+  }
+}
+
+/* What the pointer grabs on a drawing: the same shape again, fat and unseen. */
+.draw-hit {
+  cursor: move;
+  opacity: 0;
+}
+.draw-hit * {
+  stroke-width: 14px;
+  pointer-events: stroke;
+}
+.draw-hit text {
+  stroke-width: 0;
+  pointer-events: all;
+}
+.draw-hit:hover,
+.draw-picked {
+  opacity: 0.22;
+}
+
+/* A swap that just landed. The colour fades with Reduce motion on too; nothing moves. */
+@keyframes tape-in {
+  from { background-color: color-mix(in srgb, var(--tape-tone) 16%, transparent); }
+  to { background-color: transparent; }
+}
+.tape-buy,
+.tape-sell {
+  --tape-tone: var(--color-up);
+  animation: tape-in 1.4s ease-out;
+}
+.tape-sell {
+  --tape-tone: var(--color-down);
 }
 
 /* Notch, status bar and home indicator padding. */

@@ -16,6 +16,7 @@
  */
 
 import { RateLimiter, type RateLimitOptions } from "./public-api-core.ts";
+import { JITO_TIP_ACCOUNTS } from "./jito-core.ts";
 import { ATA_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM } from "./solana-programs.ts";
 
 export { RateLimiter };
@@ -32,6 +33,7 @@ export type LimitName =
   | "image"
   | "jupiter"
   | "solana"
+  | "jito"
   | "health"
   | "cron";
 
@@ -60,6 +62,8 @@ export const RATE_LIMITS: Record<LimitName, RateLimitOptions> = {
   jupiter: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
   /** The backup way to Solana (one swap makes about 40 calls while it waits to land). */
   solana: { capacity: 120, refillPerSec: 2, maxKeys: 20_000 },
+  /** Private sends through Jito, which allows about one a second for the whole server. */
+  jito: { capacity: 6, refillPerSec: 0.2, maxKeys: 5_000 },
   /** Uptime probes. */
   health: { capacity: 30, refillPerSec: 0.5, maxKeys: 5_000 },
   /** The alert runner (one scheduler calling every minute). */
@@ -75,6 +79,10 @@ export const HEAVY_FUNCTIONS: ReadonlySet<string> = new Set([
   "loadLaunchCheck",
   "loadRugWatch",
   "loadCandles",
+  "loadPoolTape",
+  "loadPerpMarkets",
+  "loadPerpCandles",
+  "loadPerpBook",
   "loadSnaps",
   "getPlatformBoard",
   "loadPlatformProfile",
@@ -114,6 +122,7 @@ export function classifyRequest(pathname: string): LimitCheck[] {
   if (path.startsWith("/api/auth/")) return [{ name: "auth", scope: "auth" }];
   if (path.startsWith("/api/share-image/")) return [{ name: "image", scope: "image" }];
   if (path.startsWith("/api/jupiter/")) return [{ name: "jupiter", scope: "jupiter" }];
+  if (path === "/api/jito") return [{ name: "jito", scope: "jito" }];
   if (path === "/api/solana") return [{ name: "solana", scope: "solana" }];
   if (path.startsWith("/api/health")) return [{ name: "health", scope: "health" }];
   if (path.startsWith("/api/alerts/run")) return [{ name: "cron", scope: "cron" }];
@@ -271,10 +280,13 @@ function u32le(data: Uint8Array) {
  *
  * - The user pays the fee and is the only signer.
  * - Only `SWAP_PROGRAMS` are called at the top level (a program can't come from a lookup table).
- * - A System transfer only moves SOL from the user into their own wrapped SOL account.
+ * - A System transfer only moves SOL from the user into their own wrapped SOL account. When the user
+ *   asked for a Jito tip (`tip` lamports), exactly one more transfer may go to a Jito tip account, for
+ *   no more than that.
  * - Token program calls are only SyncNative and CloseAccount back to the user.
  */
-export function checkSwapMessage(msg: SwapMessage, user: string, wsolAccount: string): string | null {
+export function checkSwapMessage(msg: SwapMessage, user: string, wsolAccount: string, tip = 0): string | null {
+  let tipped = false;
   if (msg.staticKeys[0] !== user) return "The transaction is not paid for by your wallet.";
   if (msg.numRequiredSignatures !== 1) return "The transaction asks for more signers than your wallet.";
   const key = (index: number) => (index < msg.staticKeys.length ? msg.staticKeys[index] : null);
@@ -284,6 +296,13 @@ export function checkSwapMessage(msg: SwapMessage, user: string, wsolAccount: st
     if (program === SYSTEM_PROGRAM) {
       // 2 = Transfer { lamports }: accounts [from, to].
       if (u32le(ix.data) !== 2 || ix.data.length !== 12) return "The transaction does something with your SOL a swap never does.";
+      if (tip > 0 && !tipped && key(ix.accounts[0]) === user && JITO_TIP_ACCOUNTS.has(key(ix.accounts[1]) ?? "")) {
+        // Bytes 4 to 11 are the amount, little endian.
+        const lamports = ix.data.slice(4).reduceRight((sum, byte) => sum * 256 + byte, 0);
+        if (lamports > tip) return "The transaction tips more than you picked.";
+        tipped = true;
+        continue;
+      }
       if (key(ix.accounts[0]) !== user || key(ix.accounts[1]) !== wsolAccount)
         return "The transaction sends SOL somewhere other than your own wrapped SOL account.";
     }
@@ -299,6 +318,7 @@ export function checkSwapMessage(msg: SwapMessage, user: string, wsolAccount: st
       return "The transaction moves tokens in a way a swap never does.";
     }
   }
+  if (tip > 0 && !tipped) return "The Jito tip is missing, so it could not be sent privately.";
   return null;
 }
 

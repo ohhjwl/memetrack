@@ -1,5 +1,6 @@
 import type { Sql } from "@/lib/db";
 import { applyPricedFill, livePrices } from "@/lib/paper-ledger.server";
+import { trailTrigger } from "@/lib/wallet-orders-core";
 import {
   MAX_OPEN_ORDERS,
   crossed,
@@ -40,6 +41,8 @@ type Row = {
   fraction: number;
   qty: number;
   group_id: string | null;
+  trail_pct: number | null;
+  peak_price: number | null;
   status: string;
   reason: string | null;
   fill_price: number | null;
@@ -83,6 +86,7 @@ function toOrder(row: Row): PaperOrder {
     usd: num(row.usd),
     fraction: num(row.fraction),
     groupId: row.group_id,
+    trailPct: row.trail_pct == null ? null : num(row.trail_pct),
     status,
     reason: row.reason,
     fillPrice: row.fill_price == null ? null : num(row.fill_price),
@@ -105,7 +109,8 @@ export async function placePaperOrder(sql: Sql, userId: string, input: NewOrder)
   const live = (await livePrices([input.tokenId], CHECK_TTL_MS)).get(input.tokenId) ?? 0;
   const now = live > 0 ? live : input.seenPrice;
   // A market cap target uses the supply the trader saw (mcap / price), which doesn't move.
-  const trigger = triggerPriceOf(input.metric, input.target, input.seenPrice, input.seenMcap);
+  const trail = input.trailPct && now > 0 ? input.trailPct : null;
+  const trigger = trail ? trailTrigger(now, trail) : triggerPriceOf(input.metric, input.target, input.seenPrice, input.seenMcap);
   const problem = orderProblem(input.side, input.kind, trigger, now, { usd: input.usd, fraction: input.fraction });
   if (problem) return { ok: false, reason: problem };
 
@@ -129,9 +134,9 @@ export async function placePaperOrder(sql: Sql, userId: string, input: NewOrder)
   const id = crypto.randomUUID();
   const group = input.stop ? crypto.randomUUID() : null;
   await sql`
-    insert into paper_orders (id, user_id, token_id, chain, address, symbol, side, kind, above, trigger_price, metric, target, usd, fraction, qty, group_id, expires_at)
+    insert into paper_orders (id, user_id, token_id, chain, address, symbol, side, kind, above, trigger_price, metric, target, usd, fraction, qty, group_id, trail_pct, peak_price, expires_at)
     values (${id}, ${userId}, ${input.tokenId}, ${input.chain}, ${input.address}, ${input.symbol}, ${input.side}, ${input.kind},
-      ${firesAbove(input.side, input.kind)}, ${trigger}, ${input.metric}, ${input.target}, ${input.usd}, ${input.fraction}, ${qty}, ${group}, ${expires})
+      ${firesAbove(input.side, input.kind)}, ${trigger}, ${trail ? "price" : input.metric}, ${trail ? trigger : input.target}, ${input.usd}, ${input.fraction}, ${qty}, ${group}, ${trail}, ${trail ? now : null}, ${expires})
   `;
   if (input.stop && group) {
     await sql`
@@ -204,6 +209,7 @@ export async function runPaperOrders(sql: Sql, userId: string | null = null): Pr
 
   // The scheduled run (everyone) always asks for fresh prices; desk checks can share an 8s cache.
   const quick = await livePrices(open.map((row) => row.token_id), userId ? CHECK_TTL_MS : 0);
+  await raiseTrails(sql, open, quick);
   const hits = open.filter((row) => crossed({ above: row.above, triggerPrice: num(row.trigger_price) }, quick.get(row.token_id) ?? 0));
   if (!hits.length) return report;
 
@@ -279,6 +285,22 @@ export async function runPaperOrders(sql: Sql, userId: string | null = null): Pr
     if (updated[0]) report.filled.push({ userId: row.user_id, order: toOrder(updated[0]) });
   }
   return report;
+}
+
+/** Trailing stops follow the highest price seen, and only ever move up. */
+async function raiseTrails(sql: Sql, open: Row[], prices: Map<string, number>) {
+  for (const row of open) {
+    const trail = num(row.trail_pct);
+    const price = prices.get(row.token_id) ?? 0;
+    if (!(trail > 0) || !(price > num(row.peak_price) * 1.0005)) continue;
+    const trigger = trailTrigger(price, trail);
+    await sql`
+      update paper_orders set peak_price = ${price}, trigger_price = ${trigger}, target = ${trigger}
+      where id = ${row.id} and status = 'open' and coalesce(peak_price, 0) < ${price}
+    `;
+    row.peak_price = price;
+    row.trigger_price = trigger;
+  }
 }
 
 /**

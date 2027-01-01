@@ -223,6 +223,8 @@ export function explainSwapError(stage: SwapErrorStage, err: unknown, ctx: { sli
   // The pre-sign check in jupiter.ts (checkSwapMessage) refused the transaction Jupiter built.
   if (text.startsWith("memetrack stopped this transaction"))
     return make("MemeTrack stopped this swap", `${raw.replace(/^MemeTrack stopped this transaction before signing: /, "The transaction Jupiter sent back didn't look like a normal swap: ")} ${NOTHING_MOVED}`, "none");
+  if (/^private send refused|^this wallet can't sign without/.test(text))
+    return make("Couldn't send it privately", `${raw.replace(/^Private send refused: /i, "Jito said: ").replace(/([^.])$/, "$1.")} ${NOTHING_MOVED} Try again, or turn Anti-MEV off.`, "retry");
   if (/user rejected|rejected the request|user denied|declined|cancell?ed|4001|closed the (popup|window)/.test(text))
     return make("You cancelled in your wallet", NOTHING_MOVED, "none");
   if (stage === "wallet" || /not the one you selected|wallet is not connected|no-wallet/.test(text)) {

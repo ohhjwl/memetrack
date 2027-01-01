@@ -64,6 +64,10 @@ test("cleanNewOrder validates and keeps a bracket only on take profits", () => {
   assert.equal(buy.fraction, 0);
   assert.equal(buy.usd, 50.56);
   assert.equal(buy.expiresDays, 90);
+  // A trailing stop needs no target, and only a sell stop can trail.
+  assert.equal(cleanNewOrder({ ...base, target: 0, side: "sell", kind: "stop", fraction: 1, trailPct: 15 })?.trailPct, 15);
+  assert.equal(cleanNewOrder({ ...base, side: "sell", kind: "limit", fraction: 1, trailPct: 15 })?.trailPct, null);
+  assert.equal(cleanNewOrder({ ...base, target: 0, side: "sell", kind: "stop", fraction: 1 }), null);
   assert.equal(cleanNewOrder({ ...base, chain: "doge", side: "buy", kind: "limit" }), null);
   assert.equal(cleanNewOrder({ ...base, side: "hold", kind: "limit" }), null);
 });

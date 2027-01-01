@@ -348,7 +348,7 @@ async function priceTape(tape: TapeTrade[], solUsd: () => Promise<number>): Prom
 
 // ---------------------------------------------------------------- the run
 
-export type CopyNote = { userId: string; key: string; title: string; body: string; tokenId: string };
+export type CopyNote = { userId: string; key: string; title: string; body: string; tokenId: string; /** Opens this page instead of the coin. */ path?: string };
 export type CopyRunReport = { sources: number; copied: number; prompts: number; skipped: number; notes: CopyNote[] };
 
 export async function runCopyTrades(sql: Sql, userId: string | null = null, now = Date.now()): Promise<CopyRunReport> {
@@ -760,7 +760,7 @@ export async function notifyCopies(sql: Sql, notes: CopyNote[]) {
       insert into alert_log (user_id, key) values (${note.userId}, ${note.key}) on conflict do nothing returning key
     `;
     if (!claimed.length) continue;
-    sent += await deliver(note.userId, pref, { title: note.title, body: note.body, tokenId: note.tokenId }).catch(() => 0);
+    sent += await deliver(note.userId, pref, { title: note.title, body: note.body, tokenId: note.tokenId, path: note.path }).catch(() => 0);
   }
   return sent;
 }

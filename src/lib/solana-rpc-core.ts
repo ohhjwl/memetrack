@@ -88,11 +88,8 @@ export function rpcErrorText(error: RpcError): string {
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-/** The id of a signed transaction: its first signature, in base58. Null if it isn't signed. */
-export function signatureOf(bytes: Uint8Array): string | null {
-  if (bytes.length < 65 || bytes[0] < 1 || bytes[0] > 127) return null;
-  const raw = bytes.slice(1, 65);
-  if (raw.every((b) => b === 0)) return null;
+/** Raw bytes (an address, a signature) as Solana writes them. */
+export function encodeBase58(raw: Uint8Array): string {
   let n = 0n;
   for (const b of raw) n = n * 256n + BigInt(b);
   let out = "";
@@ -102,4 +99,11 @@ export function signatureOf(bytes: Uint8Array): string | null {
     out = `1${out}`;
   }
   return out;
+}
+
+/** The id of a signed transaction: its first signature, in base58. Null if it isn't signed. */
+export function signatureOf(bytes: Uint8Array): string | null {
+  if (bytes.length < 65 || bytes[0] < 1 || bytes[0] > 127) return null;
+  const raw = bytes.slice(1, 65);
+  return raw.every((b) => b === 0) ? null : encodeBase58(raw);
 }

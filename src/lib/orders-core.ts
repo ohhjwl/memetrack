@@ -35,6 +35,8 @@ export type PaperOrder = {
   /** Sells: share of the position to sell, 0 to 1. */
   fraction: number;
   groupId: string | null;
+  /** Trailing stop: sells this % under the highest price seen since it was placed. */
+  trailPct?: number | null;
   status: OrderStatus;
   reason: string | null;
   fillPrice: number | null;
@@ -62,6 +64,8 @@ export type NewOrder = {
   fraction: number;
   /** Optional stop-loss placed with a take-profit; the two cancel each other. */
   stop?: { metric: OrderMetric; target: number } | null;
+  /** Sell stops only: trail the price instead of a fixed target. */
+  trailPct?: number | null;
   expiresDays: number;
 };
 
@@ -82,7 +86,8 @@ export function firesAbove(side: OrderSide, kind: OrderKind) {
   return side === "buy" ? kind === "stop" : kind === "limit";
 }
 
-export function orderLabel(order: Pick<PaperOrder, "side" | "kind">) {
+export function orderLabel(order: Pick<PaperOrder, "side" | "kind" | "trailPct">) {
+  if (order.side === "sell" && order.kind === "stop" && order.trailPct) return "Trailing stop";
   if (order.side === "buy") return order.kind === "limit" ? "Limit buy" : "Breakout buy";
   return order.kind === "limit" ? "Take profit" : "Stop loss";
 }
@@ -161,8 +166,10 @@ export function cleanNewOrder(input: unknown): NewOrder | null {
   const kind = row.kind === "limit" || row.kind === "stop" ? row.kind : null;
   if (!side || !kind) return null;
   const metric: OrderMetric = row.metric === "mcap" ? "mcap" : "price";
+  const trailRaw = num(row.trailPct);
+  const trailPct = side === "sell" && kind === "stop" && trailRaw > 0 ? Math.min(90, Math.max(1, Math.round(trailRaw))) : null;
   const target = num(row.target);
-  if (!(target > 0)) return null;
+  if (!(target > 0) && !trailPct) return null;
   let stop: NewOrder["stop"] = null;
   if (side === "sell" && kind === "limit" && row.stop && typeof row.stop === "object") {
     const s = row.stop as Record<string, unknown>;
@@ -184,6 +191,7 @@ export function cleanNewOrder(input: unknown): NewOrder | null {
     usd: side === "buy" ? Math.round(Math.max(0, num(row.usd)) * 100) / 100 : 0,
     fraction: side === "sell" ? Math.min(1, Math.max(0, num(row.fraction))) : 0,
     stop,
+    trailPct,
     expiresDays: days > 0 ? Math.min(90, Math.max(1, Math.round(days))) : DEFAULT_EXPIRY_DAYS,
   };
 }
