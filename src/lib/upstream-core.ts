@@ -22,6 +22,7 @@ export type SourceId =
   | "goplus"
   | "kyberswap"
   | "evm-rpc"
+  | "hyperliquid"
   | "other";
 
 export type SourceSpec = {
@@ -54,6 +55,8 @@ export const SOURCES: Record<SourceId, SourceSpec> = {
   kyberswap: { id: "kyberswap", name: "KyberSwap", powers: "Wallet swaps on EVM chains", perSecond: 2, burst: 4 },
   // Public EVM RPCs (publicnode and chain defaults): top holder balances and dev transfers.
   "evm-rpc": { id: "evm-rpc", name: "EVM RPC", powers: "Top holders and dev wallet on EVM chains", perSecond: 5, burst: 12 },
+  // Hyperliquid allows 1,200 weight a minute per IP; its market list and candles cost about 20 each.
+  hyperliquid: { id: "hyperliquid", name: "Hyperliquid", powers: "Perp prices, funding and order books", perSecond: 1.5, burst: 12 },
   other: { id: "other", name: "Other", powers: "", perSecond: 5, burst: 10 },
 };
 
@@ -68,6 +71,7 @@ const HOSTS: [RegExp, SourceId][] = [
   [/(^|\.)kraken\.com$/, "kraken"],
   [/(^|\.)gopluslabs\.io$/, "goplus"],
   [/(^|\.)kyberswap\.com$/, "kyberswap"],
+  [/(^|\.)hyperliquid\.xyz$/, "hyperliquid"],
   [/^(mainnet\.base\.org|bsc-dataseed[0-9]*\.[a-z.]+|(base|bsc|ethereum|arbitrum-one|avalanche-c-chain)-(rpc|evm)\.publicnode\.com)$/, "evm-rpc"],
   [/(solana|helius|triton|quiknode|quicknode|alchemy|publicnode|ankr|shyft|syndica|extrnode)/, "solana-rpc"],
 ];

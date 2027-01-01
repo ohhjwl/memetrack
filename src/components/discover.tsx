@@ -32,7 +32,7 @@ import { listPaperCoins, tradePaperCoin, usePaperCoins } from "@/lib/paper-coins
 import { DESK_CHAINS, chainLabel } from "@/lib/chains";
 import { useChainCoins } from "@/lib/chain-coins";
 import { ChainChip } from "@/components/chain-chip";
-import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, preloadViews, ProTerminal, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
+import { AdminDesk, CalloutsView, CoinChart, CompareView, CreateCoin, JournalSheet, LearnDesk, PaperDesk, PerpsTerminal, preloadViews, ProTerminal, SettingsPage, TraderPanel, WalletDesk } from "@/components/lazy-views";
 import { useSchedulerNudge } from "@/lib/scheduled-run";
 import { InstagramSupport } from "@/components/ig-support";
 import { UserButton } from "@/lib/auth/gates";
@@ -48,6 +48,7 @@ import { NarrativesPanel } from "@/components/narratives-panel";
 import { isNarrativeId } from "@/lib/narrative-alerts-core";
 import { DeskGrid, LayoutDrawer, LayoutRail } from "@/components/desk-layout";
 import { useDeskLayout } from "@/lib/use-desk-layout";
+import { DeskSwitch } from "@/components/pro/desk-switch";
 import { ModeToggle } from "@/components/pro/mode-toggle";
 import type { RailCoin } from "@/components/pro/alpha-rail";
 import type { TicketLive } from "@/components/trade-ticket";
@@ -565,6 +566,10 @@ export function Discover() {
       if (!tab) setPane("hot");
     }
     params.delete("narrative");
+    // Perps alerts link to /app?perps=<market>: open Pro Mode's perps desk on it.
+    const perp = params.get("perps");
+    if (perp && /^[A-Za-z0-9]{1,20}$/.test(perp)) savePro({ mode: "pro", desk: "perps", perp });
+    params.delete("perps");
     // A plain visit opens on the page, filter and window picked in Settings > Desk. A link to something keeps its own.
     // Once: this effect strips the link's parameters, so a second run (React dev mode) would look like a plain visit.
     const first = !startRead.current;
@@ -575,8 +580,9 @@ export function Discover() {
       setFilter(chosen.startFilter);
       setWindowKey(chosen.startWindow);
     }
-    if (!tab && !params.has("source") && !narrative) return;
-    if (tab === "portfolio") setView("paper");
+    if (!tab && !params.has("source") && !narrative && !perp) return;
+    if (perp) setView("discover");
+    else if (tab === "portfolio") setView("paper");
     else if (tab === "copy") setView("copy");
     else if (tab === "learn") setView("learn");
     else if (tab === "settings") setView("settings");
@@ -594,7 +600,7 @@ export function Discover() {
     params.delete("source");
     const rest = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
-  }, []);
+  }, [savePro]);
 
   // First-trade guide: tick steps off as the paper book, open coin and view change.
   useEffect(() => {
@@ -4160,6 +4166,11 @@ export function Discover() {
         />
       ) : (
       proOn ? (
+        <>
+        <DeskSwitch desk={pro.desk} onDesk={(desk) => savePro({ desk })} />
+        {pro.desk === "perps" ? (
+        <PerpsTerminal prefs={pro} onPrefs={savePro} signedIn={me != null} />
+        ) : (
         <ProTerminal
           token={selected}
           tokens={deskTokens}
@@ -4221,6 +4232,8 @@ export function Discover() {
           }}
           onPortfolio={() => setView("paper")}
         />
+        )}
+        </>
       ) : (
       <div className="flex min-h-0 min-w-0 flex-1">
         <LayoutRail api={deskLayout} onCustomize={() => setLayoutOpen(true)} />
@@ -4305,6 +4318,8 @@ export function Discover() {
         }}
       />
       {onboard && onboard.status === "guide" && !welcomeOpen ? (() => {
+        // Its steps are all about buying a coin, and it would sit on top of the positions here.
+        if (proView && pro.desk === "perps") return null;
         const lot = guideLot(onboard, book.fills, book.lots);
         const lotPx = lot ? markPrice(lot.tokenId) : 0;
         const lotValue = lot ? lot.qty * (lotPx || lot.cost / Math.max(lot.qty, 1e-12)) : 0;

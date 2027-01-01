@@ -68,6 +68,18 @@ export async function runScheduledJobs() {
   } catch (err) {
     console.error("[recurring] run failed", err);
   }
+  // Paper perps: funding, liquidations, stops and limits since the last look.
+  let perps: unknown = null;
+  try {
+    const { getSql } = await import("@/lib/db");
+    const { runPerps } = await import("@/lib/perps.server");
+    const { notifyCopies } = await import("@/lib/copy-trade.server");
+    const sql = await getSql();
+    const { notes, ...counts } = await runPerps(sql);
+    perps = { ...counts, sent: await notifyCopies(sql, notes) };
+  } catch (err) {
+    console.error("[perps] run failed", err);
+  }
   // Track record: grade rug-watch flags that are a day old.
   let trackRecord: unknown = null;
   try {
@@ -87,7 +99,7 @@ export async function runScheduledJobs() {
   }
   // One line per run, so Vercel logs show the scheduler is calling us.
   console.log("[alerts] run", JSON.stringify({ users: report.users, sent: report.sent, launches: report.launches ?? 0, wallets: report.wallets ?? 0 }));
-  return { ok: true, ...report, contests, copy, sniper, walletOrders, recurring, trackRecord, status };
+  return { ok: true, ...report, contests, copy, sniper, walletOrders, recurring, perps, trackRecord, status };
 }
 
 /** Runs the jobs if nobody else took the lease in the last LEASE_MS. One winner across instances. */
