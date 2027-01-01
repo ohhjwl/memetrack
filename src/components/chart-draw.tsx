@@ -221,7 +221,7 @@ export function ChartStudio({
               aria-label={`${swatch} ink`}
               aria-pressed={color === swatch}
               onClick={() => setColor(swatch)}
-              className={cn("tap size-4 rounded-full", color === swatch && "ring-2 ring-fg ring-offset-2 ring-offset-bg")}
+              className={cn("tap swatch size-4 rounded-full", color === swatch && "ring-2 ring-fg ring-offset-2 ring-offset-bg")}
               style={{ background: paint(swatch) }}
             />
           ))}

@@ -237,6 +237,23 @@ html[data-underline="on"] footer a {
   text-underline-offset: 2px;
 }
 
+/* Button shape (Settings > Display). Unlayered, so it wins over the rounded-* utilities without touching
+   each button. Switches, colour swatches (.swatch) and heatmap tiles keep their own shape. */
+html[data-buttons="square"] :is(button, a, label, select, textarea, input:not([type="range"], [type="radio"], [type="color"]))[class*="rounded"]:not([role="switch"], .swatch),
+html[data-buttons="square"] :is(div, span, nav)[class*="rounded"]:is([class~="p-0.5"], [class~="p-1"]):has(> button),
+html[data-buttons="square"] .bottom-nav button > span.grid,
+html[data-buttons="square"] span:has(> button[class*="rounded-l-"]),
+html[data-buttons="square"] :is(.landing-cta, .landing-ghost, .landing-input, .skip-link) {
+  border-radius: 0;
+}
+
+/* 1.5rem is a full pill on anything up to 48px tall; taller, card-like buttons get soft corners, not a clipped oval. */
+html[data-buttons="round"] :is(button, a, select, input:not([type="range"], [type="radio"], [type="checkbox"], [type="color"]))[class*="rounded"]:not([role="switch"], .swatch, .heat-tile, [class*="rounded-l-"], [class*="rounded-r-"], [class*="rounded-t-"]),
+html[data-buttons="round"] :is(div, span, nav)[class*="rounded"]:is([class~="p-0.5"], [class~="p-1"]):has(> button),
+html[data-buttons="round"] .landing-input {
+  border-radius: 1.5rem;
+}
+
 /* Compact rows and wide pages (Settings > Desk). */
 .coin-row {
   padding-block: 0.5rem;
