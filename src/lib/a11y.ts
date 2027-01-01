@@ -110,7 +110,7 @@ export function contrastRatio(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-function mix(from: string, to: string, amount: number) {
+export function mix(from: string, to: string, amount: number) {
   const out = [0, 1, 2].map((index) => Math.round(channel(from, index) + (channel(to, index) - channel(from, index)) * amount));
   return `#${out.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }

@@ -3,7 +3,7 @@ import { footPrice, groupCells, volumeProfile, type ChartType, type FootCell, ty
 import { money } from "@/lib/utils";
 
 /** Chart types the chart library doesn't have, drawn on its canvas. */
-export type Paint = { up: string; down: string; line: string; fg: string; faint: string; panel: string; font: string };
+export type Paint = { up: string; down: string; line: string; fg: string; faint: string; panel: string; hot: string; font: string };
 export type CanvasBar = CustomData<Time> & { bar: ShapedBar; cells?: FootCell[] };
 type Target = Parameters<ICustomSeriesPaneRenderer["draw"]>[0];
 type Spot = { x: number; row: CanvasBar };

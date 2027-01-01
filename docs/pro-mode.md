@@ -42,7 +42,7 @@ Each chart keeps its own type. Indicators (EMA 9 / 21, Bollinger, VWAP, volume p
 
 ## The bare look
 
-Black, square corners, IBM Plex Mono, hairlines, tighter rows with a mouse. It is only the `.pro-raw` block in `styles.css` plus that class in `discover.tsx`. Take the class off and the earlier look is back.
+IBM Plex Mono, hairlines, tighter rows with a mouse (`.pro-raw` and `.pro-dense` in `styles.css`). Buttons are round unless Settings > Display > Button shape is Square. With the default theme (Ink) Pro is black; any other theme or custom colour sets `data-theme` on `<html>` (`applyTheme`) and Pro wears that theme, perps and charts included. Don't write fixed colours in Pro: use the theme's, and `proExtras` for the picked outline and chart grid.
 
 ## What can't work as the spec asked, and what it does instead
 

@@ -16,8 +16,8 @@ const TAG_TONE: Record<TapeTag, string> = {
   you: "bg-hot/20 text-hot",
   dev: "bg-down/20 text-down",
   insider: "bg-down/10 text-down",
-  sniper: "bg-[#f0b429]/20 text-[#f0b429]",
-  whale: "bg-[#5aa9ff]/20 text-[#5aa9ff]",
+  sniper: "bg-[#f0b429]/20 text-[color-mix(in_srgb,#f0b429_65%,var(--color-fg))]",
+  whale: "bg-[#5aa9ff]/20 text-[color-mix(in_srgb,#5aa9ff_65%,var(--color-fg))]",
 };
 const MIN_SIZES = [0, 100, 1_000, 5_000];
 

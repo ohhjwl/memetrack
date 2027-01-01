@@ -144,7 +144,7 @@ function SignIn({ text }: { text: string }) {
 
 function SideSwitch({ side, onSide }: { side: "buy" | "sell"; onSide: (side: "buy" | "sell") => void }) {
   return (
-    <div role="group" aria-label="Side" className="grid h-9 grid-cols-2 rounded bg-raise">
+    <div role="group" aria-label="Side" className="grid h-9 grid-cols-2 rounded bg-raise p-0.5">
       <button type="button" aria-pressed={side === "buy"} onClick={() => onSide("buy")} className={cn("rounded text-sm font-semibold", side === "buy" ? "bg-up/15 text-up shadow-[inset_0_0_0_1px_var(--color-up)]" : "text-muted hover:text-fg")}>
         Buy
       </button>

@@ -50,12 +50,14 @@ const GROUPS: ChartTypeGroup[] = ["Candles", "Lines", "Price only", "Order flow"
 const EMA_FAST = "#5aa9ff";
 const EMA_SLOW = "#b58cff";
 const VWAP = "#f0b429";
+/** The same colour as words: pulled toward the theme's text colour, so it reads on light themes too. */
+const words = (colour: string) => ({ color: `color-mix(in srgb, ${colour} 65%, var(--color-fg))` });
 
 function paintOf(node: Element): Paint {
   // Pro's colours are set on the terminal, not on the page, so read them here.
   const css = getComputedStyle(node);
   const colour = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  return { font: css.fontFamily, up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
+  return { font: css.fontFamily, hot: colour("--color-hot", "#c8f169"), up: colour("--color-up", "#00E676"), down: colour("--color-down", "#FF3B30"), line: colour("--color-grid", "#171c22"), fg: colour("--color-fg", "#f2f5f8"), faint: colour("--color-faint", "#8993a1"), panel: colour("--color-panel", "#111418") };
 }
 
 /** Candles for one coin and interval, refreshed on the interval's own clock and ticked by the live price. */
@@ -343,7 +345,7 @@ export function ProChartView({
       const label = i ? LOWER_PANES.find((row) => row.id === wantPanes[i - 1])?.label : null;
       if (label) lib.createTextWatermark(item, { horzAlign: "left", vertAlign: "top", lines: [{ text: label, color: paint.faint, fontSize: 10, fontFamily: paint.font }] });
     });
-    const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: "#0b0e11", title: "" });
+    const now = series.createPriceLine({ price: 0, color: paint.faint, lineWidth: 1, lineStyle: lib.LineStyle.Dotted, axisLabelVisible: true, axisLabelTextColor: paint.panel, title: "" });
     // Footprints need room for their numbers; few, fat Kagi and P&F columns stay a sensible width.
     const fit = () => {
       const bars = barsRef.current.length;
@@ -521,10 +523,11 @@ export function ProChartView({
     const d = drawn.current;
     if (!d || !lib) return;
     const [orderRows, entryRows] = JSON.parse(lineKey) as [[string, number, string, "up" | "down" | "entry"][], [string, number][]];
+    const hot = host.current ? paintOf(host.current).hot : "#c8f169";
     d.lines.forEach((row) => d.main.removePriceLine(row));
     d.lines = [
-      ...entryRows.map(([source, entry]) => d.main.createPriceLine({ price: entry, color: "#c8f169", lineWidth: 1, lineStyle: lib.LineStyle.Solid, axisLabelVisible: true, title: `${source === "paper" ? "Paper" : "Wallet"} entry` })),
-      ...orderRows.map(([, at, label, kind]) => d.main.createPriceLine({ price: at, color: kind === "entry" ? "#c8f169" : tone(kind === "up"), lineWidth: 1, lineStyle: kind === "entry" ? lib.LineStyle.Solid : lib.LineStyle.Dashed, axisLabelVisible: true, title: label })),
+      ...entryRows.map(([source, entry]) => d.main.createPriceLine({ price: entry, color: hot, lineWidth: 1, lineStyle: lib.LineStyle.Solid, axisLabelVisible: true, title: `${source === "paper" ? "Paper" : "Wallet"} entry` })),
+      ...orderRows.map(([, at, label, kind]) => d.main.createPriceLine({ price: at, color: kind === "entry" ? hot : tone(kind === "up"), lineWidth: 1, lineStyle: kind === "entry" ? lib.LineStyle.Solid : lib.LineStyle.Dashed, axisLabelVisible: true, title: label })),
     ];
   }, [lineKey, lib, ready]);
 
@@ -688,11 +691,11 @@ export function ProChartView({
               </div>
               {overlays.includes("ema") ? (
                 <div className="flex gap-1.5">
-                  <dt style={{ color: EMA_FAST }}>EMA 9</dt>
-                  <dd style={{ color: EMA_SLOW }}>EMA 21</dd>
+                  <dt style={words(EMA_FAST)}>EMA 9</dt>
+                  <dd style={words(EMA_SLOW)}>EMA 21</dd>
                 </div>
               ) : null}
-              {overlays.includes("vwap") ? <div style={{ color: VWAP }}>VWAP</div> : null}
+              {overlays.includes("vwap") ? <div style={words(VWAP)}>VWAP</div> : null}
             </dl>
           ) : null}
           {failed || !bars.length ? (
