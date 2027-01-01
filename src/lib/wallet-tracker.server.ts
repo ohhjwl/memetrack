@@ -3,6 +3,7 @@
  * swaps from the chain, priced with DexScreener. Read-only, no keys.
  */
 import { rpc, solPriceUsd } from "@/lib/payments/solana.server";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import { cacheSet } from "@/lib/bounded-cache";
 import type { WalletSnapshot } from "@/lib/multi-wallet-core";
 import {
@@ -117,11 +118,12 @@ export async function coinMeta(mints: string[]): Promise<Map<string, Meta>> {
 
 type Sig = { signature: string; blockTime?: number | null; err?: unknown };
 
-export async function signatures(address: string, opts: { limit: number; before?: string; until?: string }) {
+/** `recent`: a frequent check for new trades, which doesn't need history older than a day. */
+export async function signatures(address: string, opts: { limit: number; before?: string; until?: string; recent?: boolean }) {
   const config: Record<string, unknown> = { limit: opts.limit, commitment: "confirmed" };
   if (opts.before) config.before = opts.before;
   if (opts.until) config.until = opts.until;
-  const rows = await rpc<Sig[]>("getSignaturesForAddress", [address, config]);
+  const rows = await rpc<Sig[]>("getSignaturesForAddress", [address, config], { recent: opts.recent });
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -142,7 +144,7 @@ export async function swapsFor(address: string, sigs: Sig[], concurrency = 5): P
       try {
         const tx = await rpc<ParsedTx | null>("getTransaction", [
           row.signature,
-          { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
+          TX_READ,
         ]);
         const swap = parseSwap(tx, address, row.signature);
         if (tx) cacheSet(txCache, key, swap);
@@ -177,7 +179,8 @@ export function priceSwaps(swaps: RawSwap[], meta: Map<string, Meta>, sol: numbe
 
 /** Recent swaps for a wallet, newest first. */
 export async function recentTrades(address: string, opts: { limit: number; before?: string }) {
-  const sigs = await signatures(address, { limit: opts.limit, before: opts.before });
+  // If full history can't be reached, the last day is still worth showing.
+  const sigs = await signatures(address, opts).catch(() => signatures(address, { ...opts, recent: true }));
   const swaps = await swapsFor(address, sigs);
   const [meta, sol] = await Promise.all([coinMeta(swaps.map((swap) => swap.mint)), solUsd()]);
   return {

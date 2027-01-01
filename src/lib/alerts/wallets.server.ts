@@ -75,7 +75,7 @@ async function checkWallet(
   now: number,
 ) {
   const sql = await getSql();
-  const sigs = await signatures(address, { limit: SIGS_PER_WALLET, until: lastSig || undefined });
+  const sigs = await signatures(address, { limit: SIGS_PER_WALLET, until: lastSig || undefined, recent: Boolean(lastSig) });
   const newest = sigs[0]?.signature;
   if (newest) {
     await sql`

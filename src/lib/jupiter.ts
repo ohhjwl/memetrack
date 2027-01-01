@@ -2,6 +2,7 @@ import { SWAP_FEE_BPS, SWAP_FEE_LABEL } from "./swap-fee";
 import { TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM } from "@/lib/solana-programs";
 import { checkSwapMessage } from "@/lib/security-core";
 import { rpc, sendSigned } from "@/lib/solana-rpc";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import {
   AUTO_SLIPPAGE,
   clampSlippage,
@@ -816,7 +817,7 @@ export async function swapFill(signature: string, owner: string, mint: string): 
   try {
     const data = await rpc<{ result?: Parameters<typeof fillFromTx>[0] }>("getTransaction", [
       signature,
-      { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
+      TX_READ,
     ]);
     return fillFromTx(data.result ?? null, owner, mint, SOL);
   } catch {

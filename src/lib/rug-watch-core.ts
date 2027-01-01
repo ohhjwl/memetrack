@@ -78,7 +78,7 @@ export type FundedWallet = {
 };
 
 /** `busy`: funders with so many transactions they are an exchange or service, not a person: ignored. */
-export type Funding = { checkedAt: number; openAt: number | null; wallets: FundedWallet[]; busy?: string[] };
+export type Funding = { checkedAt: number; openAt: number | null; wallets: FundedWallet[]; busy?: string[]; /** SCAN_VERSION it was read with. */ v?: number };
 
 export type RugWatch = {
   mint: string;

@@ -38,6 +38,8 @@ export type UpstreamInit = RequestInit & {
   source?: SourceId;
   /** false skips our own pacing (a paid RPC with its own, higher limits). Cooldowns still apply. */
   pace?: boolean;
+  /** Slower pacing than the source's own, for a host that allows less. Always pass the same one for a host. */
+  rate?: { perSecond: number; burst: number };
 };
 
 /**
@@ -86,7 +88,7 @@ function busy(lane: Lane) {
 
 export async function upstreamFetch(input: string | URL, init: UpstreamInit = {}): Promise<Response> {
   const url = String(input);
-  const { timeoutMs = 10_000, retry, maxWaitMs = 4_000, source: forced, pace = true, ...rest } = init;
+  const { timeoutMs = 10_000, retry, maxWaitMs = 4_000, source: forced, pace = true, rate, ...rest } = init;
   const source = forced ?? sourceOf(url);
   const lane = laneOf(url, source);
   const method = (rest.method ?? "GET").toUpperCase();
@@ -96,7 +98,7 @@ export async function upstreamFetch(input: string | URL, init: UpstreamInit = {}
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (isCooling(store.states.get(lane), Date.now())) return busy(lane);
 
-    const { bucket, waitMs } = pace ? takeToken(store.buckets.get(lane), SOURCES[source], Date.now()) : { bucket: null, waitMs: 0 };
+    const { bucket, waitMs } = pace ? takeToken(store.buckets.get(lane), rate ?? SOURCES[source], Date.now()) : { bucket: null, waitMs: 0 };
     if (bucket) store.buckets.set(lane, bucket);
     if (bucket && waitMs > 0) {
       if (waited + waitMs > maxWaitMs) {

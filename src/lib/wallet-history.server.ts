@@ -6,6 +6,7 @@
  */
 import { getSql } from "@/lib/db";
 import { rpc } from "@/lib/payments/solana.server";
+import { TX_READ } from "@/lib/solana-rpc-core";
 import { upstreamFetch } from "@/lib/upstream";
 import { parseSwap, type ParsedTx, type RawSwap } from "./wallet-tracker-core";
 import { coinMeta, signatures, solUsd } from "./wallet-tracker.server";
@@ -19,13 +20,14 @@ import {
   type StoredSwap,
 } from "./wallet-history-core";
 
-/** Signatures read per page while walking back. */
-const PAGE = 50;
+/** Signatures read per page while walking back. Progress is saved per page, and full history allows about 3 reads a second. */
+const PAGE = 24;
 /** Time one scan step may spend. */
 const BUDGET_MS = 8_000;
 /** A finished wallet is checked for new swaps at most this often. */
 const CATCH_UP_MS = 45_000;
-const CONCURRENCY = 6;
+/** Full history answers in about 4 seconds, so several reads wait at once (upstreamFetch paces them). */
+const CONCURRENCY = 12;
 
 type ScanRow = {
   address: string;
@@ -82,7 +84,7 @@ async function readSwaps(address: string, sigs: Sig[]) {
         try {
           tx = await rpc<ParsedTx | null>("getTransaction", [
             row.signature,
-            { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 },
+            TX_READ,
           ]);
           break;
         } catch {

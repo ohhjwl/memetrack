@@ -234,7 +234,7 @@ type Read = { trades: SourceTrade[]; next: string };
 
 async function readWallet(address: string, lastRef: string, now: number, solUsd: () => Promise<number>): Promise<Read> {
   const { signatures, swapsFor, coinMeta } = await import("@/lib/wallet-tracker.server");
-  const sigs = await signatures(address, { limit: SIGS_PER_WALLET, until: lastRef || undefined });
+  const sigs = await signatures(address, { limit: SIGS_PER_WALLET, until: lastRef || undefined, recent: Boolean(lastRef) });
   const next = sigs[0]?.signature ?? lastRef;
   // First sight: remember where history ends, copy nothing.
   if (!lastRef || sigs.length === 0) return { trades: [], next };
