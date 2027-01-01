@@ -1,4 +1,4 @@
-import { withContrast, withSafeColors } from "@/lib/a11y";
+import { mix, withContrast, withSafeColors } from "@/lib/a11y";
 import { setThemeColor } from "@/lib/pwa";
 
 export type Theme = {
@@ -275,6 +275,11 @@ export const THEME_PRESETS: { id: string; label: string; theme: Theme }[] = [
   },
 ];
 
+/** The two colours only Pro Mode uses: the outline of a picked control, and the chart's grid lines. Plain hex, because the chart can't read color-mix(). */
+export function proExtras(theme: Theme) {
+  return { edge: mix(theme.panel, theme.fg, 0.4), grid: mix(theme.panel, theme.fg, 0.07) };
+}
+
 let lastTheme: Theme | null = null;
 
 export function applyTheme(theme: Theme) {
@@ -286,6 +291,12 @@ export function applyTheme(theme: Theme) {
   (Object.keys(shown) as (keyof Theme)[]).forEach((key) => {
     root.style.setProperty(`--color-${key}`, shown[key]);
   });
+  // Pro Mode keeps its own black for the default theme and wears any other one (see .pro-mode in styles.css).
+  if (sameTheme(theme, DEFAULT_THEME)) delete root.dataset.theme;
+  else root.dataset.theme = "picked";
+  const extra = proExtras(shown);
+  root.style.setProperty("--color-edge", extra.edge);
+  root.style.setProperty("--color-grid", extra.grid);
   // Phone status bar and app switcher match the desk background.
   setThemeColor(theme.bg);
 }

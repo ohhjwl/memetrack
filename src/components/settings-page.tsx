@@ -856,12 +856,12 @@ function DisplaySection({ theme, onThemeField, onThemeReset, onThemeImport }: Se
       </Card>
 
       <Card title="Buttons" note="Saved on this device. Applies to every page right away.">
-        <SettingRow title="Button shape" note="Square gives buttons, menus and text boxes straight corners. Round gives them full, curved ends.">
+        <SettingRow title="Button shape" note="Square gives buttons, menus and text boxes straight corners. Round gives them full, curved ends. Pro Mode is round unless you pick Square.">
           <Segmented label="Button shape" options={BUTTON_SHAPES} value={prefs.buttons} onChange={(buttons) => setPrefs({ buttons })} />
         </SettingRow>
       </Card>
 
-      <Card title="Theme" note="Colour sets for the desk. Changes apply immediately.">
+      <Card title="Theme" note="Colour sets for the desk, in Lite and Pro Mode. Pro Mode shows Ink as plain black. Changes apply immediately.">
         <div role="radiogroup" aria-label="Theme preset" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {THEME_PRESETS.map((preset) => {
             const selected = THEME_FIELDS.every((field) => preset.theme[field.key].toLowerCase() === theme[field.key].toLowerCase());
