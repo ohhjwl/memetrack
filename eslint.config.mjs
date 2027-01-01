@@ -47,6 +47,7 @@ export default tseslint.config(
   {
     files: [
       "src/components/{contest-desk,desk-layout,lazy-views,leaderboard,legal,platform-board,pnl-curve,profile-parts,season-public,swap-status}.tsx",
+      "src/components/pro/pro-parts.tsx",
       "src/lib/share-image.server.tsx",
     ],
     rules: { "react-refresh/only-export-components": "off" },

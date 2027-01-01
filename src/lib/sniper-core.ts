@@ -9,7 +9,12 @@
  */
 
 export type SnipeMode = "paper" | "wallet";
-export type SnipeVenue = "all" | "pump" | "dex";
+/** "migrated": new PumpSwap pools, where a pump.fun coin goes when its bonding curve fills. */
+export type SnipeVenue = "all" | "pump" | "dex" | "migrated";
+
+export function readVenue(value: unknown): SnipeVenue {
+  return value === "pump" || value === "dex" || value === "migrated" ? value : "all";
+}
 
 export type SnipeRule = {
   id: string;
@@ -201,7 +206,7 @@ export function cleanSnipeRule(input: unknown): { ok: true; rule: SnipeRuleInput
       minMcap,
       maxMcap,
       maxAgeMin: step(MAX_AGE_STEPS, row.maxAgeMin, 10),
-      venue: row.venue === "pump" || row.venue === "dex" ? row.venue : "all",
+      venue: readVenue(row.venue),
       minBuys5: Math.round(num(row.minBuys5, 0, 10_000)),
       stopLossPct: num(row.stopLossPct, 0, 95),
       takeProfitPct: num(row.takeProfitPct, 0, 10_000),
@@ -222,6 +227,7 @@ export function screenLaunch(rule: SnipeRule, row: SnipeLaunch, now: number): { 
   if (!row.created || now - row.created > rule.maxAgeMin * 60_000) return { ok: false, reason: "too old" };
   if (!(row.price > 0)) return { ok: false, reason: "no price" };
   if (rule.venue === "pump" && !isPump(row.dex)) return { ok: false, reason: "not on pump.fun" };
+  if (rule.venue === "migrated" && row.dex !== "pumpswap") return { ok: false, reason: "not a PumpSwap pool" };
   if (rule.venue === "dex" && isPump(row.dex)) return { ok: false, reason: "on pump.fun" };
   if (rule.minLiquidity > 0 && row.liquidity < rule.minLiquidity) return { ok: false, reason: "liquidity too low" };
   if (rule.minMcap > 0 && row.marketCap < rule.minMcap) return { ok: false, reason: "market cap too low" };

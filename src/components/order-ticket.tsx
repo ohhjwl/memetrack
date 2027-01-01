@@ -31,6 +31,8 @@ export type PaperOrderInput = {
   usd: number;
   fraction: number;
   stop: { metric: OrderMetric; target: number } | null;
+  /** Sell stops: trail this % under the high instead of using `target`. */
+  trailPct?: number | null;
   expiresDays: number;
 };
 

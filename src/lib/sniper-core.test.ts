@@ -67,6 +67,8 @@ test("screen: age, venue, liquidity, market cap, buyers", () => {
   assert.equal(screenLaunch(r, launch({ created: undefined }), NOW).ok, false);
   assert.equal(screenLaunch(rule({ venue: "dex" }), launch(), NOW).ok, false);
   assert.equal(screenLaunch(rule({ venue: "pump" }), launch({ dex: "raydium" }), NOW).ok, false);
+  assert.equal(screenLaunch(rule({ venue: "migrated" }), launch({ dex: "pumpfun" }), NOW).ok, false);
+  assert.equal(screenLaunch(rule({ venue: "migrated" }), launch({ dex: "pumpswap" }), NOW).ok, true);
   assert.equal(screenLaunch(r, launch({ liquidity: 4_000 }), NOW).ok, false);
   assert.equal(screenLaunch(rule({ maxMcap: 50_000 }), launch(), NOW).ok, false);
   assert.equal(screenLaunch(r, launch({ buys5: 3 }), NOW).ok, false);

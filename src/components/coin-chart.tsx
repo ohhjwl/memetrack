@@ -241,7 +241,10 @@ export function CoinChart({
   watchlist,
   onOpenWallet,
   onCompare,
+  modeToggle,
 }: {
+  /** The desk's Lite / Pro switch. */
+  modeToggle?: ReactNode;
   /** Put this coin in the Compare tab and open it. */
   onCompare?: () => void;
   /** Star this coin and open its own alert rule (Watchlist). */
@@ -1029,6 +1032,7 @@ export function CoinChart({
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {modeToggle}
           <ShareCoinButton chain={token.chain} address={token.address} symbol={token.symbol} />
           <div className="text-right" aria-live="off">
             <div className="text-lg font-semibold tracking-tight tabular-nums">{money(token.marketCap)} <span className="text-xs font-medium text-faint">MC</span></div>

@@ -1,7 +1,7 @@
 import { cacheSet } from "@/lib/bounded-cache";
 import { readCandles, type FrameQuery, type FrameResult } from "@/lib/candle-read";
 import { loadCandles } from "@/lib/candles";
-import { DEFAULT_FRAME, isFrameId, type Candle, type FrameId } from "@/lib/chart-core";
+import { DEFAULT_FRAME, isFrameId, type AnyFrame, type Candle, type FrameId } from "@/lib/chart-core";
 
 /**
  * How the browser gets candles fast:
@@ -33,7 +33,7 @@ type Coin = { chain: string; pair: string; address: string };
 const keyOf = (query: FrameQuery) => `${query.chain}:${query.pair || query.address}:${query.frame}`;
 const sleep = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
-export function frameQuery(coin: Coin, frame: FrameId, before = 0): FrameQuery {
+export function frameQuery(coin: Coin, frame: AnyFrame, before = 0): FrameQuery {
   return { chain: coin.chain, pair: coin.pair, address: coin.address, frame, before };
 }
 
@@ -54,11 +54,11 @@ export function peekCandles(query: FrameQuery): Candle[] | null {
 }
 
 /** Never throws: a failure is `status: "down"`. */
-export function fetchCandles(query: FrameQuery): Promise<FrameResult> {
+export function fetchCandles(query: FrameQuery, /** Ask again even if the last read is seconds old. */ again = false): Promise<FrameResult> {
   if (query.before > 0) return race(query);
   const key = keyOf(query);
   const hit = memory.get(key);
-  if (hit && Date.now() - hit.at < REUSE_MS) return Promise.resolve({ status: "ok", candles: hit.candles });
+  if (!again && hit && Date.now() - hit.at < REUSE_MS) return Promise.resolve({ status: "ok", candles: hit.candles });
   const running = inflight.get(key);
   if (running) return running;
   const job = race(query)

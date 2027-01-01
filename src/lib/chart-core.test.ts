@@ -11,6 +11,7 @@ import {
   filterFills,
   frameSpec,
   groupFills,
+  isAnyFrame,
   lowerPanes,
   macd,
   mergeLive,
@@ -272,4 +273,31 @@ test("the rough path runs through the reported changes and invents nothing", () 
   assert.ok(young[0].time >= now - 1260);
   assert.deepEqual(estimatePath(2, { m5: 5, h1: 5, h6: 5, h24: 5 }, (now - 20) * 1000, now), []);
   assert.deepEqual(estimatePath(0, { m5: 5, h1: 5, h6: 5, h24: 5 }, undefined, now), []);
+});
+
+test("any interval: parses, picks candles to build from, and refuses sizes that make no sense", () => {
+  for (const id of ["1s", "4s", "7m", "45m", "5H", "20D", "2W", "9M", "12M", "1Y", "10Y", ...CHART_FRAMES.map((row) => row.id)]) assert.ok(isAnyFrame(id), id);
+  for (const id of ["0m", "60m", "24H", "31D", "13M", "11Y", "05m", "5", "m", "1h", "1.5H", "", null, 5]) assert.equal(isAnyFrame(id), false, String(id));
+  const from = (id: string) => {
+    const spec = frameSpec(id);
+    return [spec.timeframe, spec.aggregate, spec.bucket, spec.limit];
+  };
+  assert.deepEqual(from("4s"), ["second", 4, 4, 300]);
+  assert.deepEqual(from("7m"), ["minute", 1, 420, 1000]);
+  assert.deepEqual(from("10m"), ["minute", 5, 600, 800]);
+  assert.deepEqual(from("45m"), ["minute", 15, 2700, 1000]);
+  assert.deepEqual(from("8H"), ["hour", 4, 28_800, 800]);
+  assert.deepEqual(from("2Y").slice(0, 2), ["day", 1]);
+  for (const row of CHART_FRAMES) assert.equal(frameSpec(row.id), row);
+});
+
+test("any interval: months and years start on calendar edges, weeks on Mondays", () => {
+  const start = (id: string, day: string) => new Date(bucketStart(Date.parse(`${day}T15:00:00Z`) / 1000, frameSpec(id)) * 1000).toISOString().slice(0, 10);
+  assert.equal(start("1M", "2026-11-17"), "2026-11-01");
+  assert.equal(start("3M", "2026-11-17"), "2026-10-01");
+  assert.equal(start("12M", "2026-11-17"), "2026-01-01");
+  assert.equal(start("1Y", "2026-11-17"), "2026-01-01");
+  assert.equal(start("5Y", "2026-11-17"), "2025-01-01");
+  assert.equal(start("1W", "2026-11-18"), "2026-11-16");
+  assert.equal(new Date(`${start("2W", "2026-11-18")}T00:00:00Z`).getUTCDay(), 1);
 });
